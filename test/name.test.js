@@ -137,7 +137,12 @@ test("the app's identity is Parachute's own", () => {
 });
 
 test("no code reads a variable with the old name", () => {
-  assert.deepEqual(left("OPENSKY_", "app", "bin", "scripts"), []);
+  // The search ignores case, and opensky_local is MonstarX Studio's field,
+  // not a variable. Only the capital form is one.
+  const variables = left("OPENSKY_", "app", "bin", "scripts").filter((line) =>
+    line.includes("OPENSKY_"),
+  );
+  assert.deepEqual(variables, []);
 });
 
 test("the article follows the new name", () => {
