@@ -38,7 +38,7 @@
     "screenshots": "node scripts/start.js scripts/screenshots.js",
     "dist:linux": "electron-builder --linux deb --x64 --publish never && electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Parachute-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
     "test:gnome": "node scripts/start.js scripts/check-gnome.js",
-    "dist:win": "npm run servers && electron-builder --win nsis zip --x64 --publish never"
+    "dist:win": "npm run servers && node scripts/dist-win.js"
   },
   "build": {
     "appId": "ai.collectiviq.parachute",
