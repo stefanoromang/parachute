@@ -1,3 +1,4 @@
 # Lines that keep the old name. Each is: path<TAB>exact text.
 # The rename leaves these alone, and test/name.test.js checks they are still there.
 LICENSE	Saad Kamal and Opensky contributors
+test/gemini.test.js	"Opensky",

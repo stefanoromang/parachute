@@ -37,6 +37,23 @@ const keep = fs.existsSync(allowFile)
       .map((line) => line.split("\t"))
   : [];
 
+// Only Opensky's own snapshot carries Opensky's version. Parachute counts its
+// own, so a copy that was renamed before keeps whatever version it has.
+const packFile = path.join(dir, "package.json");
+const original = fs.existsSync(packFile)
+  ? JSON.parse(fs.readFileSync(packFile, "utf8"))
+  : {};
+const theirs = /opensky/i.test(original.name ?? "")
+  ? original.version
+  : undefined;
+// The whole number only: 0.9.19, but not 10.9.19 or 0.9.190.
+const theirVersion =
+  theirs &&
+  new RegExp(
+    `(?<!\\d)(?<!\\d\\.)${theirs.replaceAll(".", "\\.")}(?!\\d|\\.\\d)`,
+    "g",
+  );
+
 const cased = (old) =>
   old === old.toUpperCase()
     ? "PARACHUTE"
@@ -66,14 +83,20 @@ function content(file, text) {
   const mine = keep.filter(([where]) => where === file).map(([, what]) => what);
   // A text file has no NUL, so these marks can't be mistaken for its words.
   mine.forEach((what, i) => (text = text.replaceAll(what, `\0${i}\0`)));
+  const json = file === "package.json" || file === "package-lock.json";
   text = rename(text);
+  // Download links and “this guide describes version …” follow the app. A
+  // dependency in the lockfile can have the same number, so that file is left.
+  if (theirVersion && !json) text = text.replace(theirVersion, version);
   mine.forEach((what, i) => (text = text.replaceAll(`\0${i}\0`, what)));
-  if (file !== "package.json" && file !== "package-lock.json") return text;
-  // Parachute counts its own versions. Forcing the same one on every snapshot
-  // keeps Opensky's version bumps from ever conflicting with ours.
+  if (!json) return text;
   const data = JSON.parse(text);
-  data.version = version;
-  if (data.packages?.[""]) data.packages[""].version = version;
+  // Every snapshot gets the same version, so Opensky's version bumps never
+  // conflict with ours.
+  if (theirs) {
+    data.version = version;
+    if (data.packages?.[""]) data.packages[""].version = version;
+  }
   if (typeof data.author === "string" && data.author.includes("Saad Kamal"))
     data.author = "Stefano Roman, Saad Kamal and contributors";
   const end = text.endsWith("\n") ? "\n" : "";

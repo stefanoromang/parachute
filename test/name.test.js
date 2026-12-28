@@ -209,6 +209,30 @@ test("no address still points at Opensky's owner with our name", () => {
   assert.deepEqual(left("saadkamal(\\\\?[/.]|%2F)(github|parachute)"), []);
 });
 
+test("the rename moves version numbers in addresses and file names", () => {
+  const dir = scratch();
+  git(dir, "init", "-q", "-b", "main");
+  write(
+    dir,
+    "package.json",
+    JSON.stringify({ name: "opensky", version: "0.9.19" }),
+  );
+  write(
+    dir,
+    "page.md",
+    "[Opensky 0.9.19](https://github.com/saadkamal/opensky/releases/tag/v0.9.19) · " +
+      "releases/download/v0.9.19/Opensky-0.9.19-mac-arm64.dmg\n" +
+      "Opensky 0.9.18 fixed scrolling. Electron 45.7.0 stays. Updating from 0.8.0?\n",
+  );
+  rename(dir);
+  assert.equal(
+    fs.readFileSync(path.join(dir, "page.md"), "utf8"),
+    "[Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0) · " +
+      "releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.dmg\n" +
+      "Parachute 0.9.18 fixed scrolling. Electron 45.7.0 stays. Updating from 0.8.0?\n",
+  );
+});
+
 test("the rename leaves the lines on the allow list alone", () => {
   const dir = sample();
   rename(dir);
