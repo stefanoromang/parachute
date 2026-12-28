@@ -68,6 +68,10 @@ test(
   () => {
     const made = make();
     assert.equal(made.status, 0, made.stderr);
+    // The last thing it does is say so. If it died there, the keychain would
+    // stay behind and the script would refuse to make another.
+    assert.match(made.stdout, /Its fingerprint is in /);
+    assert.equal(made.stderr, "");
     const pem = certificate(keychain);
     const nineYears = String(9 * 365 * 86400);
     const lasts = run(
