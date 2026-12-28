@@ -34,8 +34,8 @@ const { takeProviderEnvironment } = require("./providers");
 const { proxyVariables } = require("./proxy");
 const { connectorPath } = require("./connector");
 
-// Opensky shares its sign-in with the person's own Codex, and Codex reads their
-// settings with it. Their tools would act without Opensky's checks, so the AI
+// Parachute shares its sign-in with the person's own Codex, and Codex reads their
+// settings with it. Their tools would act without Parachute's checks, so the AI
 // gets the desktop tool and nothing else. Codex ignores a name it doesn't know.
 const settings = [
   'model_provider="openai"',
@@ -104,12 +104,12 @@ function command() {
     if (win && existsSync(js)) return ["node.exe", [js]];
   }
   throw Error(
-    "Sign in with ChatGPT in Settings first. Opensky adds the Codex CLI for you.",
+    "Sign in with ChatGPT in Settings first. Parachute adds the Codex CLI for you.",
   );
 }
 
 // OpenAI lists the oldest Codex that can use each model. GPT-6.3 Astra needs
-// this one, and every other model that Opensky suggests needs less. An older
+// this one, and every other model that Parachute suggests needs less. An older
 // Codex falls back on its built-in list, which can name retired models.
 const oldest = [0, 177];
 function tooOld(userAgent) {
@@ -121,7 +121,7 @@ const needsNewer =
 const refusedModel =
   /model_not_found|not supported when using Codex|newer version of Codex/i;
 
-const signInNeeded = "Sign in with ChatGPT in Opensky Settings.";
+const signInNeeded = "Sign in with ChatGPT in Parachute Settings.";
 // Why ChatGPT couldn't answer. When a turn fails, Codex names a code or the
 // status of ChatGPT's answer. Before that they're in its data or in its text.
 function reasonFor({ message, codexErrorInfo, data }) {
@@ -136,7 +136,7 @@ function reasonFor({ message, codexErrorInfo, data }) {
   };
 }
 // Codex's own words can hold addresses, folders and request numbers. People get
-// Opensky's instead, unless Codex says something it has no code for.
+// Parachute's instead, unless Codex says something it has no code for.
 function failure(error, otherwise) {
   const { message = "" } = error ?? {};
   const { code, status } = reasonFor(error ?? {});
@@ -266,8 +266,8 @@ class Server {
   async open() {
     const about = await this.request("initialize", {
       clientInfo: {
-        name: "opensky",
-        title: "Opensky",
+        name: "parachute",
+        title: "Parachute",
         version: require("../package.json").version,
       },
       capabilities: { experimentalApi: true },

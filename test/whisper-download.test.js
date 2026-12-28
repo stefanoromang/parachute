@@ -27,7 +27,7 @@ const busy = (after) =>
   });
 
 function build(t, replies, cached, platform = "win32", arch = "x64") {
-  const output = fs.mkdtempSync(join(tmpdir(), "opensky-speech-"));
+  const output = fs.mkdtempSync(join(tmpdir(), "parachute-speech-"));
   t.after(() => fs.rmSync(output, { recursive: true, force: true }));
   const file = join(output, platform === "darwin" ? "ggml-model.bin" : base);
   if (cached) fs.writeFileSync(file, cached);

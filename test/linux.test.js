@@ -177,7 +177,7 @@ test("Hyprland returns the keyboard to one window and leaves the mouse where it 
   await driver.steady();
   await driver.quiet(signal);
   const [steady, quiet] = calls.splice(0);
-  // Only Opensky's own windows, never one that a browser gave this title.
+  // Only Parachute's own windows, never one that a browser gave this title.
   for (const [command, script] of [steady, quiet]) {
     assert.equal(command, "eval");
     assert.match(script, /match = \{ title = title, xwayland = true \}/);
@@ -185,7 +185,7 @@ test("Hyprland returns the keyboard to one window and leaves the mouse where it 
     const titles = [...script.matchAll(/rule\("[a-z-]+", ("[^"]*")/g)];
     assert.deepEqual(
       titles.map(([, title]) => title),
-      ['"^Opensky( Overlay)?$"', '"^Opensky$"', '"^Opensky$"'],
+      ['"^Parachute( Overlay)?$"', '"^Parachute$"', '"^Parachute$"'],
     );
   }
   // They draw their own round edge. The desktop's would be a box around it, and
@@ -418,7 +418,7 @@ test("Hyprland rechecks the native target after a slow final guard", async () =>
 // Put harmless stand-ins on an otherwise empty PATH and in empty folders for
 // Flatpak, so no real app opens.
 async function opened(t, name, installed, env, mode = 0o755) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-apps-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-apps-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const bin of installed) {
     const file = path.join(dir, bin);

@@ -229,10 +229,10 @@ async function recognize(
 async function benchmark() {
   const [folder, file] = process.argv.slice(2);
   if (!folder) throw Error("Pass the path to the whisper folder.");
-  const check = process.env.OPENSKY_VOICE_VALIDATION === "1";
-  const root = process.env.OPENSKY_VOICE_SAMPLES;
-  const context = process.env.OPENSKY_VOICE_CONTEXT;
-  const dictation = process.env.OPENSKY_VOICE_TYPING;
+  const check = process.env.PARACHUTE_VOICE_VALIDATION === "1";
+  const root = process.env.PARACHUTE_VOICE_SAMPLES;
+  const context = process.env.PARACHUTE_VOICE_CONTEXT;
+  const dictation = process.env.PARACHUTE_VOICE_TYPING;
   if ([root, context, check, dictation].filter(Boolean).length > 1)
     throw Error("Choose just one voice suite.");
   let suite = "commands",
@@ -256,8 +256,8 @@ async function benchmark() {
   } else if (dictation)
     throw Error("Choose 1 or validation for the typing suite.");
   const request = context ? contextRequest(context) : fetch;
-  const voices = (process.env.OPENSKY_VOICES || defaults).split(",");
-  const language = process.env.OPENSKY_LANGUAGE || "auto";
+  const voices = (process.env.PARACHUTE_VOICES || defaults).split(",");
+  const language = process.env.PARACHUTE_LANGUAGE || "auto";
   const samples = root ? recordings(root) : synthetic(voices, items);
   const rows = [];
   const info = await recognize(
@@ -271,7 +271,7 @@ async function benchmark() {
         ...score(item, text, language),
       };
       rows.push(row);
-      if (!root && process.env.OPENSKY_SHOW)
+      if (!root && process.env.PARACHUTE_SHOW)
         console.log(JSON.stringify({ ...row, say: item.say, text }));
     },
   );

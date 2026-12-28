@@ -437,12 +437,12 @@ test("Windows bounds unresponsive helpers and doesn't take silence for a no", as
 test("reading Windows buttons starts one ready-made program", () => {
   const at = (root) => helperPath("x64", root + "\\app\\controls");
   assert.equal(
-    at("C:\\Programs\\Opensky\\resources\\app.asar"),
-    "C:\\Programs\\Opensky\\resources\\controls\\opensky-controls.exe",
+    at("C:\\Programs\\Parachute\\resources\\app.asar"),
+    "C:\\Programs\\Parachute\\resources\\controls\\parachute-controls.exe",
   );
   assert.equal(
-    at("C:\\code\\opensky"),
-    "C:\\code\\opensky\\vendor\\controls\\win-x64\\opensky-controls.exe",
+    at("C:\\code\\parachute"),
+    "C:\\code\\parachute\\vendor\\controls\\win-x64\\parachute-controls.exe",
   );
   const code = fs.readFileSync(require.resolve("../app/controls/windows"));
   assert.doesNotMatch(String(code), /powershell|Add-Type|csc\.exe/i);
@@ -450,7 +450,7 @@ test("reading Windows buttons starts one ready-made program", () => {
 
 // Windows and antivirus programs show these details when they ask about a file.
 test(
-  "the Windows helper says who made it, like Opensky.exe",
+  "the Windows helper says who made it, like Parachute.exe",
   { skip: process.platform !== "win32" },
   () => {
     const details = fs.readFileSync(helper).toString("utf16le");
@@ -489,10 +489,10 @@ test(
   "the Windows helper refuses impossible places",
   { skip: process.platform !== "win32" },
   (t) => {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-helper-"));
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-helper-"));
     t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
     const at = (name) => path.join(folder, name);
-    fs.copyFileSync(helper, at("opensky-controls.exe"));
+    fs.copyFileSync(helper, at("parachute-controls.exe"));
     fs.writeFileSync(
       at("check.cs"),
       // Also where Windows writes a comma in numbers, as in Brazil or Germany.
@@ -524,7 +524,7 @@ static class Check {
       [
         "/nologo",
         "/out:" + at("check.exe"),
-        "/reference:" + at("opensky-controls.exe"),
+        "/reference:" + at("parachute-controls.exe"),
         "/reference:" + path.join(net, "WPF/WindowsBase.dll"),
         "/reference:" + path.join(net, "System.Web.Extensions.dll"),
         at("check.cs"),
@@ -943,7 +943,7 @@ test(
       // reply can already have arrived before this test starts listening.
       const warming = access.warm();
       const child = children.at(-1);
-      // The helper unrefs itself so it cannot keep Opensky alive. After it
+      // The helper unrefs itself so it cannot keep Parachute alive. After it
       // has answered, that can empty the event loop before Stop's close.
       child.ref();
       const closed = once(child, "close");

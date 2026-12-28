@@ -14,7 +14,7 @@ const { Gemini } = require("../app/gemini");
 const { windowsApps, openWindowsApp } = require("../app/windows-apps");
 
 // Run the real request, review and input code on a simulated Windows desktop.
-// Time only passes while Opensky waits, so every race here happens every time.
+// Time only passes while Parachute waits, so every race here happens every time.
 const [ENTER, SHIFT, CTRL, A, N] = [13, 16, 17, 65, 78];
 function desktop(t, { locale = "en", gap = 8, access } = {}) {
   const state = {
@@ -108,7 +108,7 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
     move() {},
     click: () => {
       state.sent.push(["click"]);
-      state.clicks++; // Windows counts Opensky's own presses too.
+      state.clicks++; // Windows counts Parachute's own presses too.
       state.onClick?.();
     },
   };
@@ -477,7 +477,7 @@ test("a connection that drops just after Enter doesn’t take the new request al
   assert.deepEqual(asked, ["What is on my screen?"]);
 });
 
-test("a connection that drops while Opensky looks for a late result keeps the answer", async (t) => {
+test("a connection that drops while Parachute looks for a late result keeps the answer", async (t) => {
   const desk = working(t);
   const client = desk.api.localVoice();
   await desk.api.look();
@@ -731,7 +731,7 @@ test("changing focus or stopping during the first spoken request prevents input"
   }
 });
 
-test("Opensky's own Escape never stops it, even if another app looks at each key first", async (t) => {
+test("Parachute's own Escape never stops it, even if another app looks at each key first", async (t) => {
   const escape = { action: "press", text: "escape" };
   // How long a text expander or a keyboard remapper keeps the key.
   for (const kept of [0, 10, 100]) {
@@ -759,7 +759,7 @@ test("Opensky's own Escape never stops it, even if another app looks at each key
   }
 });
 
-test("Stop still counts while Opensky's own Escape is on its way", async (t) => {
+test("Stop still counts while Parachute's own Escape is on its way", async (t) => {
   const desk = slowBlur(t, 1);
   assert.ok(await desk.api.listen(true));
   desk.api.arm();
@@ -1400,7 +1400,7 @@ test("an app that opens on the other screen is where the work goes on", async (t
       { action: "type", text: "hello" },
     ];
     const result = await desk.api.bound(steps);
-    // The person went there themselves, so Opensky doesn't follow them.
+    // The person went there themselves, so Parachute doesn't follow them.
     if (touched) assert.match(result, /Something else may have the keyboard/);
     else assert.match(result, /on another display now/);
     assert.equal(desk.api.shared(), touched ? 2 : 1);
@@ -1638,7 +1638,7 @@ const chord = (desk) => {
   desk.later(140, () => desk.down.clear());
 };
 for (const answer of ["click", "keys"]) {
-  // The gap can open as the question closes, or right before Opensky looks.
+  // The gap can open as the question closes, or right before Parachute looks.
   for (const at of [0, 80, 130, 220])
     test(`allowing with ${answer} isn’t a takeover when no window is named at ${at} ms`, async (t) => {
       for (const step of [type, press, click]) {
@@ -1737,7 +1737,7 @@ test("a microphone that Windows blocks is explained before anything starts", asy
     assert.equal(desk.api.voice, false);
     assert.deepEqual(ends(desk), ["notice"]);
     const { notice } = desk.ended[0];
-    assert.equal(notice.title, "Opensky can’t hear you");
+    assert.equal(notice.title, "Parachute can’t hear you");
     assert.deepEqual(notice.right, { label: "Turn on", act: "mic" });
     // The menu says so as well, and opens the switch in Windows.
     desk.api.choose("mic");
@@ -1787,7 +1787,7 @@ test("a sentence never follows the person into another window or box", async (t)
     desk.front = window;
     desk.frame++;
   };
-  // Nobody touches anything. Opensky's own click doesn't count.
+  // Nobody touches anything. Parachute's own click doesn't count.
   const alone = await go((desk) => {
     desk.onClick = desk.onType = () => void desk.frame++;
   });
@@ -2128,7 +2128,7 @@ test("a result can show while the AI is already answering", async (t) => {
   }
 });
 
-test("Stop while Opensky looks for a late result ends the request", async (t) => {
+test("Stop while Parachute looks for a late result ends the request", async (t) => {
   const desk = working(t);
   const client = desk.api.localVoice();
   await desk.api.look();
@@ -2506,7 +2506,7 @@ test("a local reply still requires the original target and an untouched bar", as
   }
 });
 
-test("new speech restores only a bar hidden by Opensky and leaves focus alone", async (t) => {
+test("new speech restores only a bar hidden by Parachute and leaves focus alone", async (t) => {
   for (const hiddenByUser of [false, true]) {
     const { desk, client, push } = await spokenRequest(t);
     if (hiddenByUser) desk.bar.hide();
@@ -2549,7 +2549,7 @@ test("a late ChatGPT voice startup error stays quiet after Stop", async (t) => {
   const pending = Promise.withResolvers();
   const session = desk.api.chatVoice({ voiceReady: () => pending.promise });
   desk.api.stop();
-  pending.reject(Error("Sign in with ChatGPT in Opensky Settings."));
+  pending.reject(Error("Sign in with ChatGPT in Parachute Settings."));
   assert.equal(await session, undefined);
   assert.equal(desk.api.voice, false);
   assert.deepEqual(desk.ended, []);
@@ -2604,7 +2604,7 @@ test("clicking the bar between two spoken requests isn’t a takeover", async (t
   assert.equal(desk.front, "bar");
   assert.deepEqual(ends(desk), ["paused"]);
   desk.ended.length = 0;
-  // Opening the bar while Opensky works still pauses, also between steps.
+  // Opening the bar while Parachute works still pauses, also between steps.
   desk.api.busy = true;
   focusBar();
   desk.api.arm();

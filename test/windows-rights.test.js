@@ -222,7 +222,7 @@ test("a click stays a click when the mouse buttons are swapped", () => {
   assert.deepEqual(flags("right", 1), left);
 });
 
-test("both halves of Opensky's own double click count as one press", (t) => {
+test("both halves of Parachute's own double click count as one press", (t) => {
   // Windows says once that a button went down since the last look.
   let presses = [];
   t.after(() => (calls.GetAsyncKeyState = () => 0));
