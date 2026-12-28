@@ -129,6 +129,54 @@ test("the typefaces are loaded from the app and from nowhere else", () => {
   }
 });
 
+// A page's own rule decides what it may load. One that asks for the typefaces
+// and forbids them would fall back to a system face without a word.
+test("every page that asks for the typefaces is allowed to load them", () => {
+  for (const page of [
+    "bar.html",
+    "coach.html",
+    "helper.html",
+    "menu.html",
+    "setup.html",
+    "controls/review.html",
+  ]) {
+    const html = read("app/" + page);
+    if (!/fonts\.css/.test(html)) continue;
+    const [, policy] =
+      /Content-Security-Policy"\s+content="([^"]+)"/.exec(html) ?? [];
+    assert.ok(policy, page + " has a policy");
+    const rule = (name) =>
+      policy
+        .split(";")
+        .map((part) => part.trim().split(/\s+/))
+        .find(([key]) => key === name);
+    const fonts = rule("font-src") ?? rule("default-src");
+    assert.ok(fonts?.includes("'self'"), page + " may load its own fonts");
+  }
+});
+
+test("the approval sheet still loads nothing but its own files", () => {
+  // It shows what is about to be sent, paid or deleted. Its rule stays the
+  // strictest in the app: nothing by default, and no source but the app.
+  const html = read("app/controls/review.html");
+  const [, policy] = /Content-Security-Policy"\s+content="([^"]+)"/.exec(html);
+  assert.match(policy, /default-src 'none'/);
+  for (const part of policy
+    .split(";")
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    const [name, ...sources] = part.split(/\s+/);
+    for (const source of sources)
+      assert.ok(
+        ["'none'", "'self'", "data:"].includes(source),
+        `${name} allows ${source}`,
+      );
+    // Only pictures may come from data, for the preview of the target.
+    if (sources.includes("data:")) assert.equal(name, "img-src");
+  }
+  assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|https?:|\*/);
+});
+
 test("headings use the display face and everything else uses Inter", () => {
   const { font } = JSON.parse(read("design/tokens.json"));
   assert.match(font.display.$value, /^"Zen Dots"/);
