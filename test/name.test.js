@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-// Parachute is a fork of Opensky. The old name stays only where the license
+// Parachute's code began from Opensky's. The old name stays only where the license
 // or the credit needs it, and those places are listed one by one.
 const root = path.join(__dirname, "..");
 const scripts = (file) => path.join(root, "scripts", file);
@@ -37,7 +37,7 @@ const allowed = () =>
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => line.split("\t"));
 // The tools and this test have to spell the old name to find it. The rest
-// are Parachute's own words about the project it is a fork of.
+// are Parachute's own words about the project its code began from.
 const tools = [
   "scripts/rename.js",
   "scripts/sync-upstream.sh",
@@ -133,6 +133,24 @@ test("the README says what inspired Parachute, and credits where its code began"
   assert.match(readme, /Opensky's copyright notice/);
   assert.doesNotMatch(readme, /\bfork/i);
   assert.match(readme, /<h1 align="center">Parachute<\/h1>/);
+});
+
+test("no file calls Parachute a fork", () => {
+  // It is told as "inspired by". The license's credit stays, in its own words.
+  const said = RegExp("fork" + "(ed)? (of|from) |is a " + "fork", "i");
+  const files = spawnSync("git", ["ls-files", "-z"], {
+    cwd: root,
+    encoding: "utf8",
+  })
+    .stdout.split("\0")
+    .filter((file) => /\.(md|js|json|yml|html|css|sh|txt)$/.test(file))
+    .filter((file) => file !== "package-lock.json");
+  assert.ok(files.length > 100);
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    const line = text.split("\n").find((each) => said.test(each));
+    assert.equal(line, undefined, file);
+  }
 });
 
 test("the license still names who wrote what Parachute began from", () => {
