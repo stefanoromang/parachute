@@ -78,7 +78,6 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   driver.cursorPixels ??= cursor;
   driver.monitorPixels ??= (rect) => rect;
   stub("../app/native", driver);
-  stub("../app/linux", { linux: () => driver });
   stub("../app/controls/platform", {
     platformAccess: () => options.access ?? { close() {} },
   });
