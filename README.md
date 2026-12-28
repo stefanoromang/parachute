@@ -388,4 +388,4 @@ I built Parachute with **[GPT-6.3 Astra](https://developers.openai.com/api/docs/
 
 Parachute is an independent project. You can use, change and fork the app under the [MIT license](LICENSE). The desktop drivers, tests and artwork are here too. You don’t need a Parachute account or a private backend. Third-party tools, models and hosted services have their own terms. [Benchmark credits](demo/README.md#credits).
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

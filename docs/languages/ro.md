@@ -236,4 +236,4 @@ Când raportezi o eroare, include sistemul de operare, intrarea pe care ai înce
 
 Licența MIT permite utilizarea, modificarea și crearea de versiuni derivate ale Parachute. Nu ai nevoie de un cont Parachute sau server privat. Serviciile și modelele terțe au condiții proprii. [MIT](../../LICENSE) · [Credite de referință](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

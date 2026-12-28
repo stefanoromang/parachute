@@ -236,4 +236,4 @@ Kai pranešate apie klaidą, įtraukite savo operacinę sistemą, bandytą įved
 
 MIT licencija leidžia naudoti, keisti ir kurti savo „Parachute“ versijas. „Parachute“ paskyros ar privataus serverio nereikia. Trečiųjų šalių paslaugoms ir modeliams taikomos jų sąlygos. [MIT](../../LICENSE) · [Bendrosios vertės kreditai](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

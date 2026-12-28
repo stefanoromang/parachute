@@ -236,4 +236,4 @@ Ilmoittaessasi virheen, sisälly operaatiosysteemisi, yritetty sisällö ja mit�
 
 MIT-lisenssi sallii Parachute-sovelluksen käytön, muokkaamisen ja omien versioiden tekemisen. Parachute-tiliä tai yksityistä taustapalvelua ei tarvita. Kolmansien osapuolten palveluihin ja malleihin sovelletaan niiden omia ehtoja. [MIT](../../LICENSE) · [Vertailukrediitit](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

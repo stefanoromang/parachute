@@ -236,4 +236,4 @@ Ha hibát jelentesz, szerezd be az operációs rendszert, a beadványt, amit meg
 
 Az MIT-licenc engedi az Parachute használatát, módosítását és saját változatok készítését. Parachute-fiók és privát háttérszolgáltatás nélkül is működik. A külső eszközöknek, modelleknek és szolgáltatásoknak saját feltételeik vannak. [MIT](../../LICENSE) · [Mutatási hitelek](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

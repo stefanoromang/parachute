@@ -236,4 +236,4 @@ npm start
 
 Η άδεια MIT επιτρέπει τη χρήση, τροποποίηση και δημιουργία παραλλαγών του Parachute. Δεν απαιτείται λογαριασμός Parachute ή ιδιωτικός διακομιστής. Οι υπηρεσίες και τα μοντέλα τρίτων έχουν δικούς τους όρους. [MIT](../../LICENSE) · [Πιστώσεις αναφοράς](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

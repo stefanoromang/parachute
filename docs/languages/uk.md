@@ -236,4 +236,4 @@ npm start
 
 Ліцензія MIT дозволяє користуватися Parachute, змінювати його й створювати власні версії. Обліковий запис Parachute та приватний сервер не потрібні. Сторонні сервіси й моделі мають власні умови. [MIT](../../LICENSE) · [Базові кредити](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

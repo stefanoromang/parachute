@@ -236,4 +236,4 @@ npm start
 
 MIT разрешава използване, промени и създаване на собствени версии на Parachute. За приложението не е нужна регистрация в Parachute или частен сървър. Услугите и моделите на трети страни имат собствени условия. [MIT](../../LICENSE) · [Сравнителни кредити](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

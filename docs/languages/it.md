@@ -236,4 +236,4 @@ Quando segnala un bug, include il tuo sistema operativo, l'ingresso che hai prov
 
 La licenza MIT consente di usare, modificare e creare versioni derivate di Parachute. Non servono un account Parachute o un server privato. I servizi e i modelli di terze parti hanno condizioni proprie. [MIT](../../LICENSE) · [Crediti di riferimento](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.
