@@ -185,6 +185,30 @@ test("the rename covers names, paths, variables, IDs and the article", () => {
   );
 });
 
+test("the rename finds addresses written as patterns too", () => {
+  const dir = scratch();
+  git(dir, "init", "-q", "-b", "main");
+  write(
+    dir,
+    "pattern.js",
+    String.raw`/^https:\/\/api.github.com\/repos\/saadkamal\/opensky\/releases\?/;
+/href="https:\/\/saadkamal\.github\.io\/opensky\/#demo"/;
+"https%3A%2F%2Fgithub.com%2Fsaadkamal%2Fopensky";
+` + "\n",
+  );
+  rename(dir);
+  const text = fs.readFileSync(path.join(dir, "pattern.js"), "utf8");
+  assert.doesNotMatch(text, /saadkamal/);
+  assert.match(text, /repos\\\/stefanoromang\\\/parachute\\\/releases/);
+  assert.match(text, /github\\\.com\\\/stefanoromang\\\/parachute\\\/#demo/);
+  assert.match(text, /github\.com%2Fstefanoromang%2Fparachute/);
+});
+
+test("no address still points at Opensky's owner with our name", () => {
+  // The owner can be followed by a slash, an escaped one, or an encoded one.
+  assert.deepEqual(left("saadkamal(\\\\?[/.]|%2F)(github|parachute)"), []);
+});
+
 test("the rename leaves the lines on the allow list alone", () => {
   const dir = sample();
   rename(dir);

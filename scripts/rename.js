@@ -47,11 +47,14 @@ const rename = (text) =>
   text
     // Also the development build's ID, which only adds ".dev".
     .replaceAll("app.opensky.desktop", "ai.collectiviq.parachute")
-    .replaceAll(
-      "saadkamal.github.io/opensky",
-      "github.com/stefanoromang/parachute",
+    // An address can also be a pattern (saadkamal\/opensky) or part of a
+    // link (saadkamal%2Fopensky), so the separator is kept as it was written.
+    .replace(
+      /saadkamal(\\?\.)github(\\?\.)io(\\?\/|%2F)opensky/g,
+      (_, dot, __, slash) =>
+        `github${dot}com${slash}stefanoromang${slash}parachute`,
     )
-    .replaceAll("saadkamal/opensky", "stefanoromang/parachute")
+    .replace(/saadkamal(\\?\/|%2F)opensky/g, "stefanoromang$1parachute")
     // Speech can split the name in two: “Hey Para chute, scroll down”.
     .replaceAll("open\\s*sky", "para\\s*chute")
     .replaceAll("opensky|open sky", "parachute|para chute")
