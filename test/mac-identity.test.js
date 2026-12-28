@@ -119,6 +119,97 @@ test(
   },
 );
 
+// Two kinds of code inside one app, as in the real one: a helper app, and a
+// loose program in Resources. Both must be signed before the app around them.
+function bundle(label) {
+  const app = build(label, 1, "-");
+  const helper = path.join(app, "Contents/Frameworks/Helper.app");
+  fs.mkdirSync(path.join(helper, "Contents/MacOS"), { recursive: true });
+  fs.copyFileSync("/usr/bin/true", path.join(helper, "Contents/MacOS/Helper"));
+  fs.writeFileSync(
+    path.join(helper, "Contents/Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>` +
+      `<key>CFBundleExecutable</key><string>Helper</string>` +
+      `<key>CFBundleIdentifier</key><string>ai.collectiviq.parachute.helper</string>` +
+      `</dict></plist>`,
+  );
+  fs.mkdirSync(path.join(app, "Contents/Resources/speech"), {
+    recursive: true,
+  });
+  fs.copyFileSync(
+    "/usr/bin/true",
+    path.join(app, "Contents/Resources/speech/server"),
+  );
+  fs.writeFileSync(path.join(app, "Contents/Resources/model.bin"), "weights");
+  return app;
+}
+const sign = (app, env = {}) =>
+  spawnSync(process.execPath, [script("sign-mac.js"), app], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PARACHUTE_SIGN_KEYCHAIN: keychain,
+      PARACHUTE_SIGN_PASSWORD: "only-for-this-test",
+      ...env,
+    },
+  });
+const details = (target) =>
+  run("codesign", "--display", "--verbose=4", "--requirements", "-", target);
+
+test("the whole app is signed with the identity, inside out", only, () => {
+  const app = bundle("whole");
+  const done = sign(app);
+  assert.equal(done.status, 0, done.stderr);
+  const checked = run("codesign", "--verify", "--deep", "--strict", app);
+  assert.equal(checked.status, 0, checked.stderr);
+  for (const inside of [
+    app,
+    path.join(app, "Contents/Frameworks/Helper.app"),
+    path.join(app, "Contents/Resources/speech/server"),
+  ]) {
+    const { stderr, stdout } = details(inside);
+    assert.match(stderr, /Authority=Parachute Self-Signed/, inside);
+    // The hardened runtime is what keeps other code out of the process.
+    assert.match(stderr, /flags=0x10000\(runtime\)/, inside);
+    assert.doesNotMatch(stdout + stderr, /cdhash H"/, inside);
+  }
+});
+
+test("the app keeps the microphone and its other entitlements", only, () => {
+  const app = bundle("rights");
+  assert.equal(sign(app).status, 0);
+  const rights = run(
+    "codesign",
+    "--display",
+    "--entitlements",
+    "-",
+    "--xml",
+    app,
+  );
+  assert.match(rights.stdout, /com\.apple\.security\.device\.audio-input/);
+});
+
+test("a signed app keeps its permissions when it is signed again", only, () => {
+  const first = bundle("again-first");
+  const second = bundle("again-second");
+  fs.writeFileSync(path.join(second, "Contents/Resources/model.bin"), "newer");
+  assert.equal(sign(first).status, 0);
+  assert.equal(sign(second).status, 0);
+  const checked = run(script("check-mac-identity.sh"), first, second);
+  assert.equal(checked.status, 0, checked.stderr);
+});
+
+test("signing stops with a reason when the identity isn't there", only, () => {
+  const app = bundle("nobody");
+  const done = sign(app, {
+    PARACHUTE_SIGN_KEYCHAIN: path.join(dir, "no-such.keychain-db"),
+  });
+  assert.notEqual(done.status, 0);
+  assert.match(done.stderr, /scripts\/make-mac-identity\.sh/);
+  // And it leaves the app as it found it, so nobody ships half a signature.
+  assert.match(details(app).stderr, /Signature=adhoc/);
+});
+
 test(
   "the committed fingerprint is the real identity's",
   { skip: only.skip || (!fs.existsSync(real) && "the identity isn't here") },
