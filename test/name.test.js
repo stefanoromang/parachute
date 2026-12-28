@@ -1,0 +1,281 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+// Parachute is a fork of Opensky. The old name stays only where the license
+// or the credit needs it, and those places are listed one by one.
+const root = path.join(__dirname, "..");
+const scripts = (file) => path.join(root, "scripts", file);
+const git = (cwd, ...args) => {
+  const done = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(done.status, 0, `git ${args.join(" ")}\n${done.stderr}`);
+  return done.stdout;
+};
+// git grep leaves out binary files with -I, like the rename does.
+const grep = (pattern, ...paths) => {
+  const found = spawnSync(
+    "git",
+    ["grep", "-I", "-n", "-i", "-E", pattern, "--", ...paths],
+    { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 },
+  );
+  return found.stdout.split("\n").filter(Boolean);
+};
+const allowFile = path.join(root, "packaging", "name-allow.txt");
+const allowed = () =>
+  fs
+    .readFileSync(allowFile, "utf8")
+    .split("\n")
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => line.split("\t"));
+// The tools and this test have to spell the old name to find it.
+const tools = [
+  "scripts/rename.js",
+  "scripts/sync-upstream.sh",
+  "packaging/name-allow.txt",
+  "test/name.test.js",
+];
+const left = (pattern, ...paths) =>
+  grep(pattern, ...(paths.length ? paths : ["."])).filter((line) => {
+    const [file, , ...rest] = line.split(":");
+    const text = rest.join(":");
+    return (
+      !tools.includes(file) &&
+      !allowed().some(([where, what]) => where === file && text.includes(what))
+    );
+  });
+
+test("no text file names Opensky outside the allow list", () => {
+  assert.deepEqual(left("open[ -]?sky"), []);
+});
+
+test("no tracked file has the old name in its path", () => {
+  const paths = git(root, "ls-files").split("\n");
+  assert.deepEqual(
+    paths.filter((file) => /opensky/i.test(file)),
+    [],
+  );
+});
+
+test("every line on the allow list is still there", () => {
+  for (const [file, text] of allowed())
+    assert.ok(
+      fs.readFileSync(path.join(root, file), "utf8").includes(text),
+      `${file} no longer has: ${text}`,
+    );
+});
+
+test("the app's identity is Parachute's own", () => {
+  const pack = JSON.parse(fs.readFileSync(path.join(root, "package.json")));
+  assert.equal(pack.name, "parachute");
+  assert.equal(pack.productName, "Parachute");
+  assert.equal(pack.build.appId, "ai.collectiviq.parachute");
+  assert.equal(pack.version, "0.1.0");
+  assert.match(pack.scripts.pack, /ai\.collectiviq\.parachute\.dev/);
+  const lock = JSON.parse(
+    fs.readFileSync(path.join(root, "package-lock.json")),
+  );
+  assert.equal(lock.name, "parachute");
+  assert.equal(lock.version, "0.1.0");
+  assert.equal(lock.packages[""].version, "0.1.0");
+});
+
+test("no code reads a variable with the old name", () => {
+  assert.deepEqual(left("OPENSKY_", "app", "bin", "scripts"), []);
+});
+
+test("the article follows the new name", () => {
+  assert.deepEqual(grep("\\ban Parachute\\b"), []);
+});
+
+test("a spoken greeting with the new name is still dropped", () => {
+  const { withoutCommandPrefix } = require("../app/languages");
+  assert.equal(
+    withoutCommandPrefix("Hey Parachute, scroll down"),
+    "scroll down",
+  );
+  assert.equal(
+    withoutCommandPrefix("Hey, Para chute. Scroll down"),
+    "Scroll down",
+  );
+  assert.equal(withoutCommandPrefix("parachute scroll down"), "scroll down");
+});
+
+function scratch() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-name-"));
+  test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+const write = (dir, file, text) => {
+  fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  fs.writeFileSync(path.join(dir, file), text);
+};
+const rename = (dir) => {
+  const done = spawnSync(
+    process.execPath,
+    [scripts("rename.js"), dir, "--plain"],
+    {
+      encoding: "utf8",
+    },
+  );
+  assert.equal(done.status, 0, done.stderr);
+};
+const snapshot = (dir) =>
+  git(dir, "ls-files", "-co", "--exclude-standard")
+    .split("\n")
+    .filter(Boolean)
+    .sort()
+    .map((file) => [file, fs.readFileSync(path.join(dir, file), "utf8")]);
+
+function sample() {
+  const dir = scratch();
+  git(dir, "init", "-q", "-b", "main");
+  write(
+    dir,
+    "package.json",
+    JSON.stringify({
+      name: "opensky",
+      productName: "Opensky",
+      version: "0.9.19",
+      scripts: { pack: "x --config.appId=app.opensky.desktop.dev" },
+      build: { appId: "app.opensky.desktop" },
+    }),
+  );
+  write(dir, "bin/opensky-cli.js", "process.env.OPENSKY_MODEL;\n");
+  write(
+    dir,
+    "notes.md",
+    "Install an Opensky build. An Opensky update. Hey Open Sky!\n",
+  );
+  write(
+    dir,
+    "LICENSE",
+    "Copyright (c) 2026 Saad Kamal and Opensky contributors\n",
+  );
+  write(
+    dir,
+    "packaging/name-allow.txt",
+    "LICENSE\tSaad Kamal and Opensky contributors\n",
+  );
+  write(dir, "site.md", "See https://github.com/saadkamal/opensky/issues/1\n");
+  return dir;
+}
+
+test("the rename covers names, paths, variables, IDs and the article", () => {
+  const dir = sample();
+  rename(dir);
+  const read = (file) => fs.readFileSync(path.join(dir, file), "utf8");
+  const pack = JSON.parse(read("package.json"));
+  assert.equal(pack.name, "parachute");
+  assert.equal(pack.productName, "Parachute");
+  assert.equal(pack.version, "0.1.0");
+  assert.equal(pack.build.appId, "ai.collectiviq.parachute");
+  assert.match(pack.scripts.pack, /=ai\.collectiviq\.parachute\.dev$/);
+  assert.equal(read("bin/parachute-cli.js"), "process.env.PARACHUTE_MODEL;\n");
+  assert.equal(fs.existsSync(path.join(dir, "bin/opensky-cli.js")), false);
+  assert.equal(
+    read("notes.md"),
+    "Install a Parachute build. A Parachute update. Hey Parachute!\n",
+  );
+  assert.match(
+    read("site.md"),
+    /github\.com\/stefanoromang\/parachute\/issues\/1/,
+  );
+});
+
+test("the rename leaves the lines on the allow list alone", () => {
+  const dir = sample();
+  rename(dir);
+  assert.equal(
+    fs.readFileSync(path.join(dir, "LICENSE"), "utf8"),
+    "Copyright (c) 2026 Saad Kamal and Opensky contributors\n",
+  );
+});
+
+test("renaming twice changes nothing", () => {
+  const dir = sample();
+  rename(dir);
+  const once = snapshot(dir);
+  rename(dir);
+  assert.deepEqual(snapshot(dir), once);
+});
+
+test("an upstream change to a line with the old name merges cleanly", () => {
+  // Upstream: a repository that still uses the old name.
+  const upstream = scratch();
+  git(upstream, "init", "-q", "-b", "main");
+  const author = ["-c", "user.name=Test", "-c", "user.email=test@example.org"];
+  write(
+    upstream,
+    "notes.md",
+    "one\nOpensky asks first.\ntwo\nthree\nfour\nfive\n",
+  );
+  write(upstream, "other.md", "untouched\n");
+  git(upstream, "add", "-A");
+  git(upstream, ...author, "commit", "-q", "-m", "first");
+
+  // The fork: a clone with the tools, synced once.
+  const fork = scratch();
+  git(fork, "clone", "-q", upstream, ".");
+  git(fork, "remote", "rename", "origin", "upstream");
+  git(fork, "config", "user.name", "Test");
+  git(fork, "config", "user.email", "test@example.org");
+  for (const file of ["scripts/rename.js", "scripts/sync-upstream.sh"])
+    write(fork, file, fs.readFileSync(path.join(root, file), "utf8"));
+  fs.chmodSync(path.join(fork, "scripts/sync-upstream.sh"), 0o755);
+  write(fork, "packaging/name-allow.txt", "");
+  git(fork, "add", "-A");
+  git(fork, "commit", "-q", "-m", "tools");
+  const sync = () =>
+    spawnSync("bash", ["scripts/sync-upstream.sh", "upstream/main"], {
+      cwd: fork,
+      encoding: "utf8",
+      env: { ...process.env, PARACHUTE_RENAME_PLAIN: "1" },
+    });
+  let done = sync();
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  const notes = () => fs.readFileSync(path.join(fork, "notes.md"), "utf8");
+  assert.equal(notes(), "one\nParachute asks first.\ntwo\nthree\nfour\nfive\n");
+
+  // The fork changes one line and upstream the line with the name. They are
+  // lines apart, because git reads two neighboring changes as one conflict.
+  write(
+    fork,
+    "notes.md",
+    "one\nParachute asks first.\ntwo\nthree\nfour\nfive, ours\n",
+  );
+  git(fork, "commit", "-q", "-am", "ours");
+  write(
+    upstream,
+    "notes.md",
+    "one\nOpensky always asks first.\ntwo\nthree\nfour\nfive\n",
+  );
+  git(upstream, ...author, "commit", "-q", "-am", "theirs");
+  git(fork, "fetch", "-q", "upstream");
+  done = sync();
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  assert.equal(
+    notes(),
+    "one\nParachute always asks first.\ntwo\nthree\nfour\nfive, ours\n",
+  );
+  assert.equal(git(fork, "status", "--porcelain"), "");
+});
+
+test("syncing refuses to start with changes that aren't committed", () => {
+  const fork = scratch();
+  git(fork, "init", "-q", "-b", "main");
+  write(
+    fork,
+    "scripts/sync-upstream.sh",
+    fs.readFileSync(scripts("sync-upstream.sh"), "utf8"),
+  );
+  write(fork, "loose.md", "not committed\n");
+  const done = spawnSync("bash", ["scripts/sync-upstream.sh"], {
+    cwd: fork,
+    encoding: "utf8",
+  });
+  assert.notEqual(done.status, 0);
+  assert.match(done.stderr, /commit|stash/i);
+});
