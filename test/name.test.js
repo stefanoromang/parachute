@@ -10,7 +10,13 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const scripts = (file) => path.join(root, "scripts", file);
 const git = (cwd, ...args) => {
-  const done = spawnSync("git", args, { cwd, encoding: "utf8" });
+  // Like this repository, which pins its line endings in .gitattributes. A
+  // scratch repository has no such file, and git on Windows would otherwise
+  // turn every line ending into two characters on the way out.
+  const done = spawnSync("git", ["-c", "core.autocrlf=false", ...args], {
+    cwd,
+    encoding: "utf8",
+  });
   assert.equal(done.status, 0, `git ${args.join(" ")}\n${done.stderr}`);
   return done.stdout;
 };
@@ -371,7 +377,13 @@ test("an upstream change to a line with the old name merges cleanly", () => {
     spawnSync("bash", ["scripts/sync-upstream.sh", "upstream/main"], {
       cwd: fork,
       encoding: "utf8",
-      env: { ...process.env, PARACHUTE_RENAME_PLAIN: "1" },
+      env: {
+        ...process.env,
+        PARACHUTE_RENAME_PLAIN: "1",
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: "core.autocrlf",
+        GIT_CONFIG_VALUE_0: "false",
+      },
     });
   let done = sync();
   assert.equal(done.status, 0, done.stdout + done.stderr);
@@ -426,7 +438,13 @@ test("a better rename reaches a snapshot that was already taken", () => {
     spawnSync("bash", ["scripts/sync-upstream.sh", "upstream/main"], {
       cwd: fork,
       encoding: "utf8",
-      env: { ...process.env, PARACHUTE_RENAME_PLAIN: "1" },
+      env: {
+        ...process.env,
+        PARACHUTE_RENAME_PLAIN: "1",
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: "core.autocrlf",
+        GIT_CONFIG_VALUE_0: "false",
+      },
     });
   const notes = () => fs.readFileSync(path.join(fork, "notes.md"), "utf8");
   let done = sync();

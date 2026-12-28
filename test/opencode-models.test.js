@@ -176,15 +176,19 @@ test("names and addresses from that file can't smuggle anything in", (t) => {
 });
 
 test("the files it looks at are OpenCode's own, in the home folder", () => {
-  const files = configFiles({ home: "/Users/sample", env: {} });
-  assert.deepEqual(files, [
-    "/Users/sample/.config/opencode/opencode.json",
-    "/Users/sample/.config/opencode/opencode.jsonc",
-    "/Users/sample/.config/opencode/config.json",
-  ]);
+  // Joined the way this system joins a path, so it holds on Windows too.
+  const home = path.join(path.sep, "Users", "sample");
+  const files = configFiles({ home, env: {} });
+  assert.deepEqual(
+    files,
+    ["opencode.json", "opencode.jsonc", "config.json"].map((name) =>
+      path.join(home, ".config", "opencode", name),
+    ),
+  );
   // Where somebody moved their settings, that folder is used instead.
+  const moved = path.join(path.sep, "x");
   assert.equal(
-    configFiles({ home: "/Users/sample", env: { XDG_CONFIG_HOME: "/x" } })[0],
-    "/x/opencode/opencode.json",
+    configFiles({ home, env: { XDG_CONFIG_HOME: moved } })[0],
+    path.join(moved, "opencode", "opencode.json"),
   );
 });
