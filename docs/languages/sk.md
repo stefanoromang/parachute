@@ -236,4 +236,4 @@ Pri hlásení chyby zahrnite svoj operačný systém, vstup, ktorý ste vyskúš
 
 Licencia MIT dovoľuje používať, upravovať a vytvárať vlastné verzie Parachute. Nepotrebujete účet Parachute ani súkromný server. Služby a modely tretích strán majú vlastné podmienky. [MIT](../../LICENSE) · [Referenčné úvery](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

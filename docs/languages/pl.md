@@ -238,4 +238,4 @@ Kiedy zgłaszasz błąd, włącz swój system operacyjny, dane wejściowe, któr
 
 Licencja MIT pozwala używać Parachute, wprowadzać zmiany i tworzyć własne wersje. Nie potrzeba konta Parachute ani prywatnego serwera. Modele i usługi innych dostawców mają własne warunki. [MIT](../../LICENSE) · [Kredyty referencyjne](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

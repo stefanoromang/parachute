@@ -236,4 +236,4 @@ Quan informeu un error, inclure el vostre sistema operatiu, la entrada que heu i
 
 La llicència MIT et permet utilitzar l’Parachute, modificar-lo i crear-ne variants. L’aplicació funciona sense un compte d’Parachute ni un servidor privat. Els serveis i models de tercers tenen condicions pròpies. [MIT](../../LICENSE) · [Crédits de referència](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

@@ -19,8 +19,8 @@ using System.Windows.Automation;
 [assembly: AssemblyTitle("Parachute screen controls")]
 [assembly: AssemblyProduct("Parachute")]
 [assembly: AssemblyDescription("Reads the buttons of the window in front for Parachute.")]
-[assembly: AssemblyCompany("Saad Kamal and Parachute contributors")]
-[assembly: AssemblyCopyright("Copyright \u00a9 2026 Saad Kamal and Parachute contributors")]
+[assembly: AssemblyCompany("Saad Kamal and Opensky contributors")]
+[assembly: AssemblyCopyright("Copyright \u00a9 2026 Saad Kamal and Opensky contributors")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
 public sealed class ControlInfo {

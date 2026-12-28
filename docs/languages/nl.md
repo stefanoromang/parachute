@@ -236,4 +236,4 @@ Bij het melden van een fout, omvatten uw besturingssysteem, de input die u hebt 
 
 De MIT-licentie staat toe Parachute te gebruiken, te wijzigen en eigen versies te maken. Een Parachute-account of privéserver is niet nodig. Diensten en modellen van derden hebben eigen voorwaarden. [MIT](../../LICENSE) · [Referentiekredieten](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

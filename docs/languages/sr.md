@@ -236,4 +236,4 @@ npm start
 
 MIT лиценца дозвољава коришћење, измену и израду сопствених верзија Parachute-ја. Нису потребни налог за Parachute ни приватни сервер. Услуге и модели трећих страна имају сопствене услове. [MIT](../../LICENSE) · [Промерни кредити](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

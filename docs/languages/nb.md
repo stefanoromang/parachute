@@ -236,4 +236,4 @@ Når du rapporterer en feil, inkluder operativsystemet ditt, inngangen du prøvd
 
 MIT-lisensen tillater bruk, endring og egne varianter av Parachute. Du trenger verken en Parachute-konto eller en privat server. Tredjepartstjenester og -modeller har egne vilkår. [MIT](../../LICENSE) · [Benchmark-kreditter](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

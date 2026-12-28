@@ -236,4 +236,4 @@ Pri poročanju o napaki vključite operacijski sistem, vnos, ki ste ga poskusili
 
 Licenca MIT dovoljuje uporabo, spreminjanje in izdelavo lastnih različic Parachuteja. Ne potrebuješ računa Parachute ali zasebnega strežnika. Storitve in modeli drugih ponudnikov imajo lastne pogoje. [MIT](../../LICENSE) · [Referenčne kredite](../../demo/README.md#credits)
 
-Copyright 2026 Saad Kamal and Parachute contributors.
+Copyright 2026 Saad Kamal and Opensky contributors.

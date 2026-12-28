@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Control your desktop by voice or text",
-  "author": "Stefano Roman, Saad Kamal and contributors",
+  "author": "Saad Kamal and Opensky contributors",
   "main": "app/main.js",
   "scripts": {
     "start": "node scripts/start.js",
