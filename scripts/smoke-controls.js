@@ -13,7 +13,6 @@ const { getPriority } = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
 const { approve, patchMatches, reviewing } = require("../app/controls/review");
 const { translate } = require("../app/i18n");
-const { portalDisplay } = require("../app/gnome");
 
 module.exports = async function checkControls(bar) {
   const isolated = (window) =>
@@ -41,7 +40,7 @@ module.exports = async function checkControls(bar) {
     bounds: { ...primary.bounds, x: primary.bounds.x + primary.bounds.width },
     workArea: { ...primary.workArea, width: primary.workArea.width - 80 },
   };
-  const display = portalDisplay([primary, selected], selected.bounds);
+  const display = selected;
   for (const allow of [false, true]) {
     const controller = new AbortController();
     const signal = AbortSignal.any([

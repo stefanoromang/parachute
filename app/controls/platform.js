@@ -211,12 +211,6 @@ function platformAccess() {
         4800,
       );
     }
-    case "linux":
-      return new Access(
-        require("./linux"),
-        900,
-        new Access(require("./linux"), 900),
-      );
     default:
       return new Access(null);
   }

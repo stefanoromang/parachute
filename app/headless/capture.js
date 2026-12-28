@@ -5,7 +5,9 @@ const { execFile } = require("node:child_process");
 const fs = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
-const { linux } = require("../linux");
+const linux = () => {
+  throw Error("Parachute runs on Mac and Windows.");
+};
 
 // A cancel stops the helper, so the files it writes can be removed.
 function run(file, args, signal) {

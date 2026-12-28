@@ -17,8 +17,10 @@ const {
 // The request must survive failed session detection. Exit before registering
 // provider handlers or loading saved auto-listen preferences on any fallback.
 const waylandOnly = process.env.PARACHUTE_WAYLAND_LOCAL === "1";
-const linux = process.platform === "linux";
-const driver = linux ? require("./linux").linux() : require("./native");
+// Parachute runs on Mac and Windows. Opensky's Linux branches below are left
+// as they are, so its fixes still merge, and none of them is reached.
+const linux = false;
+const driver = require("./native");
 const { wayland } = driver;
 if (waylandOnly && !wayland) {
   console.error(
@@ -26,14 +28,15 @@ if (waylandOnly && !wayland) {
   );
   return app.exit(1);
 }
-const {
-  portalDisplay,
-  portalPoint,
-  portalSource,
-  needsX11Relaunch,
-  relaunchX11,
-  hyprlandScale,
-} = require("./gnome");
+const noLinux = () => {
+  throw Error("Parachute runs on Mac and Windows.");
+};
+const portalDisplay = noLinux,
+  portalPoint = noLinux,
+  portalSource = noLinux,
+  relaunchX11 = noLinux,
+  hyprlandScale = noLinux;
+const needsX11Relaunch = () => false;
 // Electron selects its display platform before running this file. Relaunch
 // before loading providers or taking the single-instance lock so both the
 // browser and GPU process start on X11, with the original environment intact.
@@ -188,7 +191,8 @@ const {
 } = require("./input-guard");
 const { typeLiterally } = require("./input-method");
 const { idleSince } = require("./idle");
-const { x11Idle } = require("./x11-idle");
+// Only X11 can say exactly when someone last used the mouse or keyboard.
+const x11Idle = () => async () => null;
 const { language, translate } = require("./i18n");
 // By default, each address of a server gets a quarter of a second to answer. On
 // a slow or busy line none of them makes it, and every download and request
