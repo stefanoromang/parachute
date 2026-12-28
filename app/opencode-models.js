@@ -92,7 +92,10 @@ function localModels(files = configFiles()) {
         80,
       );
       for (const [id, model] of Object.entries(provider.models)) {
-        if (!id || id.length > 200 || /[\p{Cc}]/u.test(id)) continue;
+        // The ID is shown when there's no name. Marks that turn text around
+        // or begin a new line would make one model read as another.
+        if (!id || id.length > 200 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(id))
+          continue;
         const about = isObject(model) ? model : {};
         const inputs = about.modalities?.input;
         const item = {
@@ -115,10 +118,15 @@ function localModels(files = configFiles()) {
     }
   }
   const all = [...found.values()];
-  return [
-    ...all.filter((entry) => entry.preferred),
-    ...all.filter((entry) => !entry.preferred),
-  ].map((entry) => entry.item);
+  return (
+    [
+      ...all.filter((entry) => entry.preferred),
+      ...all.filter((entry) => !entry.preferred),
+    ]
+      .map((entry) => entry.item)
+      // Setup draws every one of these. A person picks from a short list.
+      .slice(0, 50)
+  );
 }
 
 module.exports = { localModels, configFiles };

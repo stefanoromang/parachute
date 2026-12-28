@@ -1087,7 +1087,9 @@ const screens = {
       return () => mine === token && run === attempt;
     }
     async function connect() {
-      const tested = address.value.trim();
+      // On CollectivIQ's step the page says where the key goes. Send it
+      // there, whatever the hidden box holds.
+      const tested = fixed ? fixed.address : address.value.trim();
       const secret = key.value;
       const name = named.value.trim();
       const current = begin(name ? tr("Testing") : tr("Connecting"));

@@ -520,6 +520,29 @@ test("the key goes to CollectivIQ's own address and to no other", async () => {
   assert.deepEqual(asked[0].slice(1, 3), [gateway, "sample-key"]);
 });
 
+test("a changed hidden address can't send the CollectivIQ key somewhere else", async () => {
+  // The page tells them their screen goes to CollectivIQ. What is sent has to
+  // be that address, whatever the hidden box holds by then.
+  const { view, find, go, calls, settle } = await page(fresh, async (name) =>
+    name === "inspectServer"
+      ? { root: gateway, models: [{ id: "model-a", sees: true }] }
+      : {},
+  );
+  go("collectiviq");
+  const boxes = find(view, "input");
+  const [key] = boxes.filter((field) => !field.hidden);
+  const hidden = boxes.find((field) => field.hidden && field.value === gateway);
+  assert.ok(hidden, "The address is in a hidden box");
+  hidden.value = "https://elsewhere.example/v1";
+  key.value = "sample-key";
+  key.oninput({});
+  await find(view, "button.btn").at(-1).onclick({});
+  await settle();
+  const asked = calls.filter(([name]) => name === "inspectServer");
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0][1], gateway);
+});
+
 test("the status has a row of its own once the key box is put away", async () => {
   const { view, find, go, settle } = await page(fresh, async (name) =>
     name === "inspectServer"

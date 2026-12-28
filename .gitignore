@@ -14,3 +14,6 @@ vendor/
 *.key
 coverage/
 preferences.json
+*.keychain
+*.keychain-db
+*.b64

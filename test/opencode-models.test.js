@@ -175,6 +175,43 @@ test("names and addresses from that file can't smuggle anything in", (t) => {
   assert.ok(model.service.length <= 80);
 });
 
+test("a model's ID can't reorder or break the line it is shown on", (t) => {
+  // With no name, the ID is what the row shows. Marks that turn text around
+  // or start a new line would make one model read as another.
+  const file = config(t, {
+    provider: {
+      splash: {
+        ...local,
+        models: {
+          "good-model": {},
+          "evil\u202Eledom": {},
+          "two\u2028lines": {},
+          "hidden\u200Bgap": {},
+          "para\u2029graph": {},
+        },
+      },
+    },
+  });
+  assert.deepEqual(
+    localModels([file]).map((model) => model.id),
+    ["good-model"],
+  );
+});
+
+test("a file that names thousands of models offers only the first fifty", (t) => {
+  const models = Object.fromEntries(
+    Array.from({ length: 5000 }, (_, i) => ["model-" + i, {}]),
+  );
+  const file = config(t, {
+    model: "splash/model-4999",
+    provider: { splash: { ...local, models } },
+  });
+  const offered = localModels([file]);
+  assert.equal(offered.length, 50);
+  // The one somebody uses in OpenCode is kept, and still comes first.
+  assert.equal(offered[0].id, "model-4999");
+});
+
 test("the files it looks at are OpenCode's own, in the home folder", () => {
   // Joined the way this system joins a path, so it holds on Windows too.
   const home = path.join(path.sep, "Users", "sample");

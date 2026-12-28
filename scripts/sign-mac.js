@@ -22,12 +22,17 @@ const entitlements = path.join(
   "packaging",
   "entitlements.mac.plist",
 );
-const run = (program, args, options = {}) =>
-  execFileSync(program, args, {
+// Nothing this starts needs the keychain's password, so none of it is given
+// the password.
+const run = (program, args, options = {}) => {
+  const { PARACHUTE_SIGN_PASSWORD: _, ...env } = process.env;
+  return execFileSync(program, args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    env,
     ...options,
   });
+};
 
 // Everything macOS loads as code: Mach-O files and the bundles around them.
 function isProgram(file) {
@@ -72,7 +77,7 @@ const keychainFile = () =>
 // Whether this computer has the keychain at all. Opening it comes later.
 const hasIdentity = () => fs.existsSync(keychainFile());
 
-function keychain() {
+function keychain(run) {
   const file = keychainFile();
   if (!fs.existsSync(file))
     throw Error(
@@ -96,27 +101,41 @@ function keychain() {
     }
   // An unlocked keychain signs without a dialog. security takes the password
   // as an argument only, so other programs of this user can see it briefly.
-  run("security", ["unlock-keychain", "-p", password, file]);
+  try {
+    run("security", ["unlock-keychain", "-p", password, file]);
+  } catch {
+    // The failure's own words repeat the command, password and all.
+    throw Error(`The password didn’t open the signing keychain at ${file}.`);
+  }
   const listed = run("security", ["find-identity", "-p", "codesigning", file]);
   if (!listed.includes(`"${name}"`))
     throw Error(`${file} has no identity called “${name}”.`);
   return file;
 }
 
-function sign(app) {
+function sign(app, start = run) {
   if (!fs.existsSync(path.join(app, "Contents", "Info.plist")))
     throw Error(`${app} isn't an app.`);
-  // Find the identity before the first change, so a failure leaves the app
-  // as it was.
-  const from = keychain();
-  const base = ["--force", "--sign", name, "--keychain", from];
-  // --timestamp=none: Apple's timestamp server only answers for its own
-  // certificates. --options runtime turns on the hardened runtime.
-  const hardened = [...base, "--options", "runtime", "--timestamp=none"];
-  for (const inside of codeIn(app))
-    run("codesign", [...hardened, "--entitlements", entitlements, inside]);
-  run("codesign", [...hardened, "--entitlements", entitlements, app]);
-  run("codesign", ["--verify", "--deep", "--strict", app]);
+  const file = keychainFile();
+  try {
+    // Find the identity before the first change, so a failure leaves the app
+    // as it was.
+    const from = keychain(start);
+    const base = ["--force", "--sign", name, "--keychain", from];
+    // --timestamp=none: Apple's timestamp server only answers for its own
+    // certificates. --options runtime turns on the hardened runtime.
+    const hardened = [...base, "--options", "runtime", "--timestamp=none"];
+    for (const inside of codeIn(app))
+      start("codesign", [...hardened, "--entitlements", entitlements, inside]);
+    start("codesign", [...hardened, "--entitlements", entitlements, app]);
+    start("codesign", ["--verify", "--deep", "--strict", app]);
+  } finally {
+    // Left open, any program of this user could sign as Parachute.
+    if (fs.existsSync(file))
+      try {
+        start("security", ["lock-keychain", file]);
+      } catch {}
+  }
 }
 
 if (require.main === module) {
@@ -133,4 +152,4 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-module.exports = { sign, codeIn, hasIdentity };
+module.exports = { sign, codeIn, hasIdentity, run };
