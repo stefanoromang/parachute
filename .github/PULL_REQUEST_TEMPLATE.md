@@ -3,6 +3,7 @@
 <!-- Please start the title with one of these, so it’s easy to see what your PR is about:
 [BUG - WIN]    a bug on Windows
 [BUG - MACOS]  a bug on a Mac
+[BUG - LINUX]  a bug on Linux
 [BUG - GEN]    a bug on more than one system, or not tied to one
 [FEATURE]      something new
 [DOCS]         only changes guides or translations

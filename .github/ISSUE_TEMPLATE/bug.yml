@@ -1,5 +1,5 @@
 name: 🐞 Bug on more than one system, or not sure
-description: Something doesn’t work, and it isn’t only about Windows or only about a Mac.
+description: Something doesn’t work, and it isn’t only about Windows, Mac or Linux.
 title: "[BUG - GEN] "
 body:
   - type: markdown

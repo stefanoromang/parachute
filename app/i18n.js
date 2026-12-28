@@ -1120,10 +1120,24 @@ const korean = {
   "This model can’t see pictures, so it can’t help on screen.":
     "이 모델은 이미지를 볼 수 없어 화면에서 도울 수 없습니다.",
   "That couldn’t be saved.": "저장하지 못했습니다.",
-  "Parachute runs on Mac and Windows.":
-    "Parachute는 Mac과 Windows에서 실행됩니다.",
   "Recommended. Add your CollectivIQ API key":
     "추천. CollectivIQ API 키를 추가하세요",
+  "Paused · Open the app in Wayland mode to type.":
+    "일시 정지 · 입력하려면 앱을 Wayland 모드로 여세요.",
+  "Paused · GNOME couldn’t confirm your keyboard layout.":
+    "일시 중지 · GNOME에서 키보드 배열을 확인할 수 없습니다.",
+  "Use one active display on niri or Sway.":
+    "niri 또는 Sway에서는 디스플레이 하나만 활성화하세요.",
+  "Check your niri or Sway session.": "niri 또는 Sway 세션을 확인하세요.",
+  "Cannot read the Wayland session.": "Wayland 세션을 읽을 수 없습니다.",
+  "Input requires GNOME, Hyprland or an X11 session.":
+    "클릭과 입력은 GNOME, Hyprland 또는 X11 세션에서만 사용할 수 있습니다.",
+  "Hyprland rejected the action. Check your Hyprland version.":
+    "Hyprland가 작업을 거부했습니다. Hyprland 버전을 확인하세요.",
+  "Hyprland control currently requires a single active output.":
+    "Hyprland에서는 현재 화면을 하나만 켠 상태에서 제어할 수 있습니다.",
+  "Cannot read the Hyprland pointer.":
+    "Hyprland에서 마우스 포인터 위치를 읽을 수 없습니다.",
 };
 
 const simplifiedChinese = {
@@ -2200,10 +2214,23 @@ const simplifiedChinese = {
   "This model can’t see pictures, so it can’t help on screen.":
     "这个模型看不到图片，所以无法在屏幕上帮忙。",
   "That couldn’t be saved.": "无法保存。",
-  "Parachute runs on Mac and Windows.":
-    "Parachute 可在 Mac 和 Windows 上运行。",
   "Recommended. Add your CollectivIQ API key":
     "推荐。添加你的 CollectivIQ API 密钥",
+  "Paused · Open the app in Wayland mode to type.":
+    "已暂停 · 请以 Wayland 模式打开应用以便输入。",
+  "Paused · GNOME couldn’t confirm your keyboard layout.":
+    "已暂停 · GNOME 无法确认当前的键盘布局。",
+  "Use one active display on niri or Sway.":
+    "在 niri 或 Sway 中，请只启用一台显示器。",
+  "Check your niri or Sway session.": "请检查 niri 或 Sway 会话。",
+  "Cannot read the Wayland session.": "无法读取 Wayland 会话。",
+  "Input requires GNOME, Hyprland or an X11 session.":
+    "只有在 GNOME、Hyprland 或 X11 会话中才能点击和输入。",
+  "Hyprland rejected the action. Check your Hyprland version.":
+    "Hyprland 拒绝了该操作。请检查 Hyprland 的版本。",
+  "Hyprland control currently requires a single active output.":
+    "在 Hyprland 中，目前只有启用单个显示器时才能控制。",
+  "Cannot read the Hyprland pointer.": "无法读取 Hyprland 的鼠标指针位置。",
 };
 
 const traditionalChinese = {
@@ -3280,10 +3307,23 @@ const traditionalChinese = {
   "This model can’t see pictures, so it can’t help on screen.":
     "這個模型看不到圖片，所以無法在螢幕上幫忙。",
   "That couldn’t be saved.": "無法儲存。",
-  "Parachute runs on Mac and Windows.":
-    "Parachute 可在 Mac 和 Windows 上執行。",
   "Recommended. Add your CollectivIQ API key":
     "推薦。加入你的 CollectivIQ API 金鑰",
+  "Paused · Open the app in Wayland mode to type.":
+    "已暫停 · 請以 Wayland 模式開啟應用程式以便輸入。",
+  "Paused · GNOME couldn’t confirm your keyboard layout.":
+    "已暫停 · GNOME 無法確認目前的鍵盤配置。",
+  "Use one active display on niri or Sway.":
+    "在 niri 或 Sway 中，請只啟用一台顯示器。",
+  "Check your niri or Sway session.": "請檢查 niri 或 Sway 工作階段。",
+  "Cannot read the Wayland session.": "無法讀取 Wayland 工作階段。",
+  "Input requires GNOME, Hyprland or an X11 session.":
+    "只有在 GNOME、Hyprland 或 X11 工作階段中才能點按和輸入。",
+  "Hyprland rejected the action. Check your Hyprland version.":
+    "Hyprland 拒絕了該操作。請檢查 Hyprland 的版本。",
+  "Hyprland control currently requires a single active output.":
+    "在 Hyprland 中，目前只有啟用單一顯示器時才能控制。",
+  "Cannot read the Hyprland pointer.": "無法讀取 Hyprland 的滑鼠指標位置。",
 };
 
 const translations = {

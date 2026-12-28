@@ -124,8 +124,10 @@ function selectProvider(options, env = process.env, table = providers) {
   };
 }
 
-function defaultDriver() {
-  return require("../native");
+function defaultDriver(platform = process.platform) {
+  return platform === "linux"
+    ? require("../linux").linux()
+    : require("../native");
 }
 
 function describe(event) {

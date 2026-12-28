@@ -1,36 +1,6 @@
-# What Parachute removed from Opensky on purpose. One path or folder per line.
+# What Parachute left out of the project it started from, on purpose. One path or folder per line.
 # scripts/sync-upstream.sh keeps these removed when Opensky changes them, and
 # test/platforms.test.js checks they are gone.
-# Linux
-app/gnome.js
-app/gnome-portal.py
-app/linux.js
-app/pipewire.py
-app/wayland.js
-app/x11.js
-app/x11-idle.js
-app/x11-keys.js
-app/controls/linux.js
-packaging/omarchy/
-docs/linux.md
-.github/workflows/linux-downloads.yml
-scripts/check-gnome.js
-scripts/check-linux-launch.js
-scripts/verify-linux-launch.sh
-scripts/smoke-wayland.js
-scripts/x11-capture.js
-scripts/two-screens.conf
-test/gnome.test.js
-test/gnome-pointer.py
-test/gtk-delivery.py
-test/linux.test.js
-test/linux-controls.test.js
-test/linux-launch.test.js
-test/wayland.test.js
-test/x11-capture.test.js
-test/x11-fields.py
-test/x11-idle.test.js
-test/x11-keys.test.js
 # Opensky's own announcement and how its maintainer decides
 ANNOUNCEMENT.md
 GOVERNANCE.md

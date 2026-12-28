@@ -37,7 +37,13 @@ if (require.main === module) {
 }
 
 function verifyResources(root, electronPlatformName, cpu, projectDir) {
-  const entries = verifySources(join(root, "app.asar"), projectDir, []);
+  const entries = verifySources(
+    join(root, "app.asar"),
+    projectDir,
+    electronPlatformName === "linux"
+      ? ["assets/icon.png", "packaging/omarchy/parachute.lua"]
+      : [],
+  );
   const extra = entries.find(
     (s) => !/^\/(app|assets|node_modules|package\.json)(\/|$)/.test(s),
   );
@@ -74,6 +80,7 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
     "/app/menu-preload.js",
     "/app/tokens.css",
     "/app/controls/mac.js",
+    "/app/controls/linux.js",
     "/app/controls/windows.js",
     "/app/label-worker.js",
     "/node_modules/tesseract-wasm/dist/tesseract-core.wasm",

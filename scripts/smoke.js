@@ -81,9 +81,27 @@ if (process.platform === "linux")
   });
 // Speech servers are simulated here. npm run test:whisper runs the real one.
 process.env.PARACHUTE_WHISPER_PORT = "8178";
+if (process.platform === "linux") {
+  const probe = require("node:path").join(__dirname, "smoke-wayland.js");
+  for (const scenario of ["stale-hyprland", "no-display", "niri"]) {
+    const { status, stderr, stdout } = require("node:child_process").spawnSync(
+      process.execPath,
+      [probe, dir, scenario],
+      { encoding: "utf8", timeout: 8000 },
+    );
+    assert.equal(status, scenario === "niri" ? 0 : 1, scenario + "\n" + stderr);
+    if (scenario === "niri") assert.match(stdout, /Local commands only/);
+    else assert.match(stderr, /PARACHUTE_WAYLAND_LOCAL requires/);
+  }
+  console.log("Wayland local-only startup passed");
+}
 // Keep a reference to the same driver the command handler uses so tests
-// can intercept all input.
-const driver = require("../app/native");
+// can intercept all input, including the Linux factory's return value.
+const driver =
+  process.platform === "linux"
+    ? require("../app/linux").linux()
+    : require("../app/native");
+if (process.platform === "linux") require("../app/linux").linux = () => driver;
 require("../app/codex").Server = class {
   async account() {
     return false;
