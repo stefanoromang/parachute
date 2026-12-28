@@ -137,6 +137,7 @@ test("every page that asks for the typefaces is allowed to load them", () => {
     "coach.html",
     "helper.html",
     "menu.html",
+    "overlay.html",
     "setup.html",
     "controls/review.html",
   ]) {
@@ -175,6 +176,17 @@ test("the approval sheet still loads nothing but its own files", () => {
     if (sources.includes("data:")) assert.equal(name, "img-src");
   }
   assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|https?:|\*/);
+});
+
+test("the labels drawn over somebody's apps use the same typeface as the rest", () => {
+  // The marks and labels on the screen are what people see most of Parachute.
+  const css = read("app/label.css");
+  assert.doesNotMatch(css, /font-family:\s*system-ui/);
+  assert.match(css, /font-family:\s*var\(--font-ui\)/);
+  const html = read("app/overlay.html");
+  assert.match(html, /fonts\.css/);
+  // fonts.css must come before the page's own styles, which use its faces.
+  assert.ok(html.indexOf("fonts.css") < html.indexOf("label.css"));
 });
 
 test("headings use the display face and everything else uses Inter", () => {
