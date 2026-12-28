@@ -277,7 +277,7 @@ test("README animations and play previews link to their own players", () => {
     const page = readFileSync(join(root, file), "utf8");
     assert.match(
       page,
-      /href="https:\/\/saadkamal\.github\.io\/parachute\/#demo"><img src="(?:docs|\.\.)\/demo\/parachute\.gif"/,
+      /href="https:\/\/github\.com\/stefanoromang\/parachute\/#demo"><img src="(?:docs|\.\.)\/demo\/parachute\.gif"/,
       file,
     );
     for (const [demo, anchor] of [
@@ -294,7 +294,7 @@ test("translated READMEs keep installation, provider and support details current
   const downloads = (page) =>
     new Set(
       page.match(
-        /https:\/\/github\.com\/saadkamal\/parachute\/releases\/download\/[^)\s"]+/g,
+        /https:\/\/github\.com\/stefanoromang\/parachute\/releases\/download\/[^)\s"]+/g,
       ),
     );
   const expected = downloads(

@@ -96,7 +96,7 @@ function fixture(answers, overrides = {}) {
     request: async (url) => {
       assert.match(
         url,
-        /^https:\/\/api.github.com\/repos\/saadkamal\/parachute\/releases\?/,
+        /^https:\/\/api.github.com\/repos\/stefanoromang\/parachute\/releases\?/,
       );
       return Response.json([mac]);
     },
