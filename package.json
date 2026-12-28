@@ -42,6 +42,7 @@
   },
   "build": {
     "appId": "ai.collectiviq.parachute",
+    "copyright": "Copyright (c) 2026 Saad Kamal and Opensky contributors, Stefano Roman and Parachute contributors",
     "files": [
       "app/**",
       "assets/**",

@@ -113,7 +113,11 @@ test("every copyright notice Opensky wrote is still word for word", () => {
   for (const [file, count] of theirs) {
     const here = file.replace(/opensky/gi, "parachute");
     if (!fs.existsSync(path.join(root, here))) continue;
-    assert.equal(now.get(here), count, here);
+    // Parachute may name them more often than Opensky did, never less.
+    assert.ok(
+      Number(now.get(here) ?? 0) >= Number(count),
+      `${here} names them ${now.get(here) ?? 0} times, and Opensky ${count}`,
+    );
   }
 });
 
@@ -142,6 +146,29 @@ test("the license still names who wrote what Parachute began from", () => {
     /Copyright \(c\) 2026 Stefano Roman and Parachute contributors/,
   );
   assert.match(license, /Permission is hereby granted, free of charge/);
+});
+
+test("what the installers say about the app is in plain letters", () => {
+  // The Windows installer is put together through a .cmd file, which reads
+  // its arguments again. A copyright sign there has ended a quoted string
+  // early and stopped the build. These words go to every installer.
+  const pack = JSON.parse(fs.readFileSync(path.join(root, "package.json")));
+  for (const [name, text] of [
+    ["copyright", pack.build.copyright],
+    ["description", pack.description],
+    ["productName", pack.productName],
+    ["author", pack.author],
+  ]) {
+    assert.equal(typeof text, "string", name + " is set");
+    assert.doesNotMatch(text, /[^\x20-\x7e]/, name);
+    assert.doesNotMatch(text, /["%^&|<>]/, name);
+  }
+  // Both who wrote what Parachute began from, and who wrote Parachute.
+  assert.match(pack.build.copyright, /Saad Kamal and Opensky contributors/);
+  assert.match(
+    pack.build.copyright,
+    /Stefano Roman and Parachute contributors/,
+  );
 });
 
 test("every picture in the README is in the repository, with words for it", () => {
