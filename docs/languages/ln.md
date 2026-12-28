@@ -22,13 +22,13 @@
 
 ## Kozwa Parachute
 
-[Parachute 0.9.19](https://github.com/stefanoromang/parachute/releases/tag/v0.9.19) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/SHA256SUMS) · [Linux / Omarchy](../linux.md)
+[Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/SHA256SUMS) · [Linux / Omarchy](../linux.md)
 
 | Sistɛmɛ | Kozwa Parachute | Kokɔtisa |
 | --- | --- | --- |
-| macOS · Apple Silicon · 0.9.19 | [**DMG**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.zip) | Fungolá DMG, bendá Parachute na **Applications**. |
-| Windows · x64 · 0.9.19 | [**EXE**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64.zip) | Bandisá `Setup.exe`. Mpo na ZIP, bimisé dosye mobimba, fungolá `Parachute.exe`. |
-| Linux · x64 · 0.9.19 | [**AppImage**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.AppImage) · [**tar.gz**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.tar.gz) | Tyá [bisaleli ya biro](../linux.md), bimisé bafichye mpe bandisá `./parachute`. Mpo na kobandisa AppImage (`chmod +x Parachute-0.9.19-linux-x64.AppImage && ./Parachute-0.9.19-linux-x64.AppImage`). |
+| macOS · Apple Silicon · 0.1.0 | [**DMG**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.zip) | Fungolá DMG, bendá Parachute na **Applications**. |
+| Windows · x64 · 0.1.0 | [**EXE**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64.zip) | Bandisá `Setup.exe`. Mpo na ZIP, bimisé dosye mobimba, fungolá `Parachute.exe`. |
+| Linux · x64 · 0.1.0 | [**AppImage**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.AppImage) · [**tar.gz**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.tar.gz) | Tyá [bisaleli ya biro](../linux.md), bimisé bafichye mpe bandisá `./parachute`. Mpo na kobandisa AppImage (`chmod +x Parachute-0.1.0-linux-x64.AppImage && ./Parachute-0.1.0-linux-x64.AppImage`). |
 
 Bapakɛ ya Mac mpe Windows ezali na sinyatire. Apple endimi aplikasyo ya Mac na elilingi ya disiki. X11 esalelaka `xdotool`. Na Omarchy landá buku ya Hyprland mpo barre etikalaka likoló mpe mpo na banzela ya mokuse. Hyprland esɛngi ekran moko oyo ezali kosala.
 

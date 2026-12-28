@@ -22,15 +22,15 @@
 
 ## 下載
 
-[Parachute 0.9.19](https://github.com/stefanoromang/parachute/releases/tag/v0.9.19) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/SHA256SUMS) · [Linux / Omarchy](../linux.md)
+[Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/SHA256SUMS) · [Linux / Omarchy](../linux.md)
 
 喺系統匣或者 **Settings → More → Updates** 搵更新。Parachute 每日會喺 GitHub 攞一次新版本，你關閉佢嗰陣就會安裝。`tar.gz` 要自己更新。
 
 | OS | 下載 | 安裝 |
 | --- | --- | --- |
-| macOS · Apple Silicon · 0.9.19 | [DMG](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.zip) | 打開 DMG，將 Parachute 拖入「應用程式」（**Applications**）。 |
-| Windows · x64 · 0.9.19 | [Setup EXE](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64.zip) | 執行安裝程式。用 ZIP 嘅話就解壓成個資料夾，再開 `Parachute.exe`。 |
-| Linux · x64 · 0.9.19 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.AppImage) · [tar.gz](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.tar.gz) | 用 AppImage 就行 `chmod +x Parachute-0.9.19-linux-x64.AppImage && ./Parachute-0.9.19-linux-x64.AppImage`. **tar.gz** · 裝好[桌面工具](../linux.md)，解壓後喺個資料夾入面執行 `./parachute`。 |
+| macOS · Apple Silicon · 0.1.0 | [DMG](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.zip) | 打開 DMG，將 Parachute 拖入「應用程式」（**Applications**）。 |
+| Windows · x64 · 0.1.0 | [Setup EXE](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64.zip) | 執行安裝程式。用 ZIP 嘅話就解壓成個資料夾，再開 `Parachute.exe`。 |
+| Linux · x64 · 0.1.0 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.AppImage) · [tar.gz](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.tar.gz) | 用 AppImage 就行 `chmod +x Parachute-0.1.0-linux-x64.AppImage && ./Parachute-0.1.0-linux-x64.AppImage`. **tar.gz** · 裝好[桌面工具](../linux.md)，解壓後喺個資料夾入面執行 `./parachute`。 |
 
 Mac 同 Windows 嘅下載檔都有簽署。Apple 已經公證 Mac 應用程式同磁碟映像檔。用 Omarchy / Hyprland 嗰陣，只可以開一個螢幕。X11 用 `xdotool`。
 

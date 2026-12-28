@@ -22,13 +22,13 @@
 
 ## Downloaden en installeren
 
-[Parachute 0.9.19](https://github.com/stefanoromang/parachute/releases/tag/v0.9.19) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/SHA256SUMS) · [Bouwen vanuit de broncode](#build-from-source)
+[Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/SHA256SUMS) · [Bouwen vanuit de broncode](#build-from-source)
 
 | Plattform | Download | Installatie |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.zip) | Sleep op de Mac Parachute vanuit het DMG-bestand naar **Applications**. |
-| Windows · x64 | [Setup.exe](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64.zip) | Start onder Windows `Setup.exe`. Voor de draagbare ZIP, haal de hele map uit en start `Parachute.exe`. |
-| Linux · x64 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.AppImage) · [tar.gz](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.tar.gz) | **AppImage** — `chmod +x Parachute-0.9.19-linux-x64.AppImage` → `./Parachute-0.9.19-linux-x64.AppImage`. **tar.gz** — Installeer onder Linux de hulpmiddelen, pak het archief uit en voer `./parachute` uit. [Linux gids](../linux.md) |
+| macOS · Apple Silicon | [DMG](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.zip) | Sleep op de Mac Parachute vanuit het DMG-bestand naar **Applications**. |
+| Windows · x64 | [Setup.exe](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64.zip) | Start onder Windows `Setup.exe`. Voor de draagbare ZIP, haal de hele map uit en start `Parachute.exe`. |
+| Linux · x64 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.AppImage) · [tar.gz](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.tar.gz) | **AppImage** — `chmod +x Parachute-0.1.0-linux-x64.AppImage` → `./Parachute-0.1.0-linux-x64.AppImage`. **tar.gz** — Installeer onder Linux de hulpmiddelen, pak het archief uit en voer `./parachute` uit. [Linux gids](../linux.md) |
 
 Zoek updates via het systeemvak of onder **Settings → More → Updates**. Parachute haalt één keer per dag nieuwe versies van GitHub en installeert ze wanneer je het afsluit. Het `tar.gz`-archief werk je zelf bij.
 

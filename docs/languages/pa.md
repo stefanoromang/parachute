@@ -22,15 +22,15 @@
 
 ## ਡਾਊਨਲੋਡ
 
-[Parachute 0.9.19](https://github.com/stefanoromang/parachute/releases/tag/v0.9.19) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/SHA256SUMS) · [Linux / Omarchy](../linux.md)
+[Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/SHA256SUMS) · [Linux / Omarchy](../linux.md)
 
 ਟ੍ਰੇ ਤੋਂ ਜਾਂ **Settings → More → Updates** ਵਿੱਚ ਅੱਪਡੇਟ ਲੱਭੋ। Parachute ਦਿਨ ਵਿੱਚ ਇੱਕ ਵਾਰ GitHub ਤੋਂ ਨਵੇਂ ਸੰਸਕਰਣ ਲਿਆਉਂਦਾ ਹੈ ਅਤੇ ਤੁਹਾਡੇ ਬੰਦ ਕਰਨ ’ਤੇ ਇੰਸਟਾਲ ਕਰਦਾ ਹੈ। `tar.gz` ਨੂੰ ਖੁਦ ਅੱਪਡੇਟ ਕਰੋ।
 
 | OS | ਡਾਊਨਲੋਡ | ਇੰਸਟਾਲ ਕਰੋ |
 | --- | --- | --- |
-| macOS · Apple Silicon · 0.9.19 | [DMG](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.zip) | DMG ਖੋਲ੍ਹ ਕੇ Parachute ਨੂੰ **Applications** ਫੋਲਡਰ ਵਿੱਚ ਖਿੱਚੋ। |
-| Windows · x64 · 0.9.19 | [Setup EXE](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64.zip) | ਇੰਸਟਾਲਰ ਚਲਾਓ। ZIP ਹੋਵੇ ਤਾਂ ਪੂਰਾ ਫੋਲਡਰ ਕੱਢ ਕੇ `Parachute.exe` ਚਲਾਓ। |
-| Linux · x64 · 0.9.19 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.AppImage) · [tar.gz](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.tar.gz) | AppImage ਲਈ `chmod +x Parachute-0.9.19-linux-x64.AppImage && ./Parachute-0.9.19-linux-x64.AppImage`. **tar.gz** · [ਡੈਸਕਟਾਪ ਟੂਲ](../linux.md) ਇੰਸਟਾਲ ਕਰੋ, ਆਰਕਾਈਵ ਕੱਢੋ ਅਤੇ `./parachute` ਚਲਾਓ। |
+| macOS · Apple Silicon · 0.1.0 | [DMG](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.zip) | DMG ਖੋਲ੍ਹ ਕੇ Parachute ਨੂੰ **Applications** ਫੋਲਡਰ ਵਿੱਚ ਖਿੱਚੋ। |
+| Windows · x64 · 0.1.0 | [Setup EXE](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64.zip) | ਇੰਸਟਾਲਰ ਚਲਾਓ। ZIP ਹੋਵੇ ਤਾਂ ਪੂਰਾ ਫੋਲਡਰ ਕੱਢ ਕੇ `Parachute.exe` ਚਲਾਓ। |
+| Linux · x64 · 0.1.0 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.AppImage) · [tar.gz](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.tar.gz) | AppImage ਲਈ `chmod +x Parachute-0.1.0-linux-x64.AppImage && ./Parachute-0.1.0-linux-x64.AppImage`. **tar.gz** · [ਡੈਸਕਟਾਪ ਟੂਲ](../linux.md) ਇੰਸਟਾਲ ਕਰੋ, ਆਰਕਾਈਵ ਕੱਢੋ ਅਤੇ `./parachute` ਚਲਾਓ। |
 
 Mac ਅਤੇ Windows ਦੇ ਡਾਊਨਲੋਡ ਡਿਜ਼ਿਟਲ ਤੌਰ ਉੱਤੇ ਦਸਤਖ਼ਤ ਕੀਤੇ ਹੋਏ ਹਨ। Apple ਨੇ Mac ਐਪ ਅਤੇ ਡਿਸਕ ਇਮੇਜ ਨੂੰ ਨੋਟਰੀ ਪ੍ਰਮਾਣਿਤ ਕੀਤਾ ਹੈ। Omarchy / Hyprland ਵਿੱਚ ਸਿਰਫ਼ ਇੱਕ ਡਿਸਪਲੇਅ ਚਾਲੂ ਰੱਖੋ। X11 ਵਿੱਚ `xdotool` ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ।
 

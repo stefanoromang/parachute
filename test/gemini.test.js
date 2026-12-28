@@ -1472,7 +1472,7 @@ test("Gemini can restore missing spaces only where matching visible text confirm
   );
   assert.equal(
     await reply(["Open", "sky"], [{ text: "O pen sky" }]),
-    "Parachute",
+    "Opensky",
   );
   assert.equal(
     await reply(["500", " grams."], [{ text: "50 0 grams." }]),
