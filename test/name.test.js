@@ -48,10 +48,61 @@ const left = (pattern, ...paths) =>
   });
 
 test("no text file names Opensky outside the allow list", () => {
-  // opensky_local belongs to MonstarX Studio. See the test further down.
+  // opensky_local belongs to MonstarX Studio, and the copyright notice to the
+  // people who wrote Opensky. Both have their own tests further down.
   const ours = (line) =>
-    /open[ -]?sky/i.test(line.replaceAll("opensky_local", ""));
+    /open[ -]?sky/i.test(
+      line
+        .replaceAll("opensky_local", "")
+        .replaceAll("Saad Kamal and Opensky contributors", ""),
+    );
   assert.deepEqual(left("open[ -]?sky").filter(ours), []);
+});
+
+test("the rename never rewrites who holds Opensky's copyright", () => {
+  const dir = scratch();
+  git(dir, "init", "-q", "-b", "main");
+  const holders = "Saad Kamal and Opensky contributors";
+  write(dir, "README.md", `Opensky is free.\nCopyright 2026 ${holders}.\n`);
+  write(dir, "helper.cs", `[assembly: AssemblyCompany("${holders}")]\n`);
+  write(
+    dir,
+    "package.json",
+    JSON.stringify({ name: "opensky", author: holders }),
+  );
+  rename(dir);
+  const read = (file) => fs.readFileSync(path.join(dir, file), "utf8");
+  assert.equal(
+    read("README.md"),
+    `Parachute is free.\nCopyright 2026 ${holders}.\n`,
+  );
+  assert.equal(
+    read("helper.cs"),
+    `[assembly: AssemblyCompany("${holders}")]\n`,
+  );
+  // On Windows the helper's details are checked against this field.
+  assert.equal(JSON.parse(read("package.json")).author, holders);
+});
+
+test("every copyright notice Opensky wrote is still word for word", () => {
+  const holders = "Saad Kamal and Opensky contributors";
+  const counted = (rev) =>
+    spawnSync("git", ["grep", "-I", "-c", holders, ...rev, "--"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .stdout.split("\n")
+      .filter(Boolean)
+      .map((line) => line.replace(/^upstream\/main:/, "").split(":"));
+  const theirs = counted(["upstream/main"]);
+  // A copy without Opensky's history, such as a download, has nothing to compare.
+  if (!theirs.length) return;
+  const now = new Map(counted([]));
+  for (const [file, count] of theirs) {
+    const here = file.replace(/opensky/gi, "parachute");
+    if (!fs.existsSync(path.join(root, here))) continue;
+    assert.equal(now.get(here), count, here);
+  }
 });
 
 test("no tracked file has the old name in its path", () => {

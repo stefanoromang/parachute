@@ -54,9 +54,10 @@ const theirVersion =
     "g",
   );
 
-// Names that another program sends or reads. They are that program's to
-// spell: MonstarX Studio answers its health check with this field.
-const foreign = ["opensky_local"];
+// Words that aren't ours to change, wherever they appear. MonstarX Studio
+// answers its health check with the first. The second says who holds the
+// copyright in Opensky's work, and the MIT license asks that it stays.
+const foreign = ["opensky_local", "Saad Kamal and Opensky contributors"];
 
 const cased = (old) =>
   old === old.toUpperCase()
@@ -104,8 +105,6 @@ function content(file, text) {
     data.version = version;
     if (data.packages?.[""]) data.packages[""].version = version;
   }
-  if (typeof data.author === "string" && data.author.includes("Saad Kamal"))
-    data.author = "Stefano Roman, Saad Kamal and contributors";
   const end = text.endsWith("\n") ? "\n" : "";
   return JSON.stringify(data, null, text.includes("\n") ? 2 : 0) + end;
 }
