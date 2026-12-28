@@ -117,12 +117,41 @@ test("every copyright notice Opensky wrote is still word for word", () => {
   }
 });
 
-test("the README credits Opensky, and never calls Parachute by that name", () => {
+test("the README says what inspired Parachute, and credits where its code began", () => {
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-  assert.match(readme, /Parachute is a fork of Opensky by Saad Kamal\./);
-  assert.match(readme, /^# Parachute$/m);
-  // Opensky's downloads and site are Opensky's. Nothing here points at them.
-  assert.doesNotMatch(readme, /saadkamal/i);
+  assert.match(
+    readme,
+    /Parachute was inspired by \[Skydive\]\([^)]+\), \[Opensky\]\([^)]+\) and \[Freefall\]\([^)]+\)\./,
+  );
+  // "Inspired by" is how it's told. That the code began from Opensky's stays
+  // said in plain words, because Opensky's license asks for the credit.
+  assert.match(readme, /Parachute's code began from Opensky's/);
+  assert.match(readme, /Opensky's copyright notice/);
+  assert.doesNotMatch(readme, /\bfork/i);
+  assert.match(readme, /<h1 align="center">Parachute<\/h1>/);
+});
+
+test("the license still names who wrote what Parachute began from", () => {
+  const license = fs.readFileSync(path.join(root, "LICENSE"), "utf8");
+  assert.match(
+    license,
+    /Copyright \(c\) 2026 Saad Kamal and Opensky contributors/,
+  );
+  assert.match(
+    license,
+    /Copyright \(c\) 2026 Stefano Roman and Parachute contributors/,
+  );
+  assert.match(license, /Permission is hereby granted, free of charge/);
+});
+
+test("every picture in the README is in the repository, with words for it", () => {
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  const pictures = [...readme.matchAll(/<img\s+src="([^"]+)"[^>]*>/g)];
+  assert.ok(pictures.length >= 6);
+  for (const [tag, file] of pictures) {
+    assert.ok(fs.existsSync(path.join(root, file)), file);
+    assert.match(tag, /alt="[^"]{8,}"/, file);
+  }
 });
 
 test("no tracked file has the old name in its path", () => {

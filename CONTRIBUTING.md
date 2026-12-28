@@ -1,6 +1,6 @@
 # Contributing to Parachute
 
-> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](README.md) disagree, the README is right.
+> **This guide has not been rewritten for Parachute yet.** It describes the app as it was when Parachute began. Where this page and the [README](README.md) disagree, the README is right.
 
 If a click lands a few pixels off on your display or Parachute cuts you off mid-sentence, I’d like to hear about it. A [bug report](https://github.com/stefanoromang/parachute/issues/new?template=bug.yml) with a command I can try is a good place to start.
 

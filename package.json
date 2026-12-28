@@ -36,8 +36,9 @@
     "verify:mac": "bash scripts/verify-mac.sh",
     "assets": "node scripts/assets.js",
     "screenshots": "node scripts/start.js scripts/screenshots.js",
-    "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Parachute-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
-    "test:gnome": "node scripts/start.js scripts/check-gnome.js"
+    "dist:linux": "electron-builder --linux deb --x64 --publish never && electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Parachute-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
+    "test:gnome": "node scripts/start.js scripts/check-gnome.js",
+    "dist:win": "npm run servers && electron-builder --win nsis zip --x64 --publish never"
   },
   "build": {
     "appId": "ai.collectiviq.parachute",
@@ -169,6 +170,7 @@
         "app/pipewire.py"
       ],
       "target": [
+        "deb",
         "AppImage",
         "tar.gz"
       ],
@@ -184,6 +186,29 @@
       "extraResources": [
         "packaging/omarchy/parachute.lua",
         "assets/icon.png"
+      ],
+      "maintainer": "Parachute contributors <285315795+stefanoromang@users.noreply.github.com>",
+      "synopsis": "Control your desktop by voice or text"
+    },
+    "deb": {
+      "artifactName": "Parachute-${version}-linux-${arch}.${ext}",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "xdotool",
+        "python3",
+        "python3-gi"
+      ],
+      "recommends": [
+        "xdg-desktop-portal-gnome",
+        "ffmpeg"
       ]
     }
   },

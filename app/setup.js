@@ -1050,6 +1050,7 @@ const screens = {
     function read() {
       named.hidden = true;
       named.value = "";
+      if (fixed) key.parentNode?.classList.remove("done");
       forget();
       const value = address.value.trim();
       const local = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i;
@@ -1114,6 +1115,9 @@ const screens = {
           key.hidden = true;
           // Somebody with a CollectivIQ key picks from its list, never by hand.
           if (fixed) named.hidden = true;
+          // With its box put away, the row would have no height, and the
+          // status at its right edge would sit on the line below.
+          if (fixed) key.parentNode.classList.add("done");
           chosen = (
             visible.find((m) => m.id === had && m.sees !== false) || first
           ).id;
@@ -1196,6 +1200,7 @@ const screens = {
     function problem(error) {
       save = null;
       key.hidden = false;
+      if (fixed) key.parentNode.classList.remove("done");
       const text = reason(error);
       const silent = text === tr("No answer from this address.");
       const nameable = [

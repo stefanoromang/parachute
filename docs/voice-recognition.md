@@ -1,6 +1,6 @@
 # How to tell if Parachute heard you
 
-> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](../README.md) disagree, the README is right.
+> **This guide has not been rewritten for Parachute yet.** It describes the app as it was when Parachute began. Where this page and the [README](../README.md) disagree, the README is right.
 
 “Stop” ends a session. “Type stop” puts four letters in a text field. “Stop the video” asks for something else again. A single missing word can turn one request into another.
 

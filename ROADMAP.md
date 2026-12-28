@@ -1,20 +1,20 @@
 # Parachute roadmap
 
-Parachute is a fork of Opensky for Mac and Windows, in CollectivIQ's look, with CollectivIQ as the recommended AI. This page says what is done and what comes next. The [README](README.md) says where the app stands today.
+Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, with CollectivIQ as the recommended AI. It was inspired by Skydive, Opensky and Freefall. This page says what is done and what comes next. The [README](README.md) says where the app stands today.
 
 ## Done
 
-- **A fork that keeps getting Opensky's fixes.** `scripts/sync-upstream.sh` renames each Opensky snapshot and merges it.
+- **Opensky's fixes keep arriving.** Parachute's code began from Opensky's, and `scripts/sync-upstream.sh` brings in each new Opensky snapshot.
 - **Parachute's own name, app ID and Mac signing identity.** A second build keeps the Mac permissions of the first.
 - **CollectivIQ first** when choosing an AI, with the server already set.
 - **Models already on the computer** are found in OpenCode's settings and offered before any download.
 - **CollectivIQ's colors and typefaces**, and a parachute for the icon.
 - **Mac installers** built and signed from one command.
+- **Linux and Windows installers** built by this repository on demand.
 
 ## Now
 
-- **Finish removing Linux.** The Linux code is gone. Twelve tests that drove it still fail, and each is being rewritten for Mac and Windows or removed if it only ever concerned Linux. No test of a Mac or Windows safety rule is dropped to get there.
-- **Windows.** Build it and try it. Nothing has been built for Windows yet.
+- **Try Linux and Windows by hand.** This repository builds a `.deb`, an AppImage, a Windows installer and a ZIP. Nobody has installed and used them yet.
 - **Updates that only tell.** Parachute should say a newer version exists and never install one by itself.
 
 ## Next

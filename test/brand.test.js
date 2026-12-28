@@ -207,13 +207,16 @@ async function page(prefs, answer = async () => ({})) {
       removeAttribute(name) {
         delete this.attributes[name];
       },
+      // A real element knows what it is inside of.
       append(...nodes) {
-        this.children.push(
-          ...nodes.flat().filter((n) => n != null && n !== false),
-        );
+        const added = nodes.flat().filter((n) => n != null && n !== false);
+        for (const child of added)
+          if (typeof child === "object") child.parentNode = this;
+        this.children.push(...added);
       },
       replaceChildren(...nodes) {
-        this.children = nodes.flat().filter((n) => n != null && n !== false);
+        this.children = [];
+        this.append(...nodes);
       },
       querySelector(selector) {
         return find(this, matcher(selector))[0] ?? null;
@@ -455,6 +458,44 @@ test("the key goes to CollectivIQ's own address and to no other", async () => {
   const asked = calls.filter(([name]) => name === "inspectServer");
   assert.equal(asked.length, 1);
   assert.deepEqual(asked[0].slice(1, 3), [gateway, "sample-key"]);
+});
+
+test("the status has a row of its own once the key box is put away", async () => {
+  const { view, find, go, settle } = await page(fresh, async (name) =>
+    name === "inspectServer"
+      ? { root: gateway, models: [{ id: "model-a", sees: true }] }
+      : {},
+  );
+  go("collectiviq");
+  const [key] = find(view, "input").filter((field) => !field.hidden);
+  key.value = "sample-key";
+  key.oninput({});
+  await find(view, "button.btn").at(-1).onclick({});
+  await settle();
+  // Connected: the box is hidden, and the status that sat on its right edge
+  // would land on the line below if its row kept no height.
+  assert.equal(key.hidden, true);
+  const [row] = find(view, ".keyw");
+  assert.ok(row.classList.contains("done"), "the row is marked as done");
+  const css = read("app/setup.css");
+  assert.match(css, /\.card \.keyw\.done \{[^}]*min-height:/);
+});
+
+test("the same holds for somebody's own server", async () => {
+  const { view, find, go, settle } = await page(fresh, async (name) =>
+    name === "inspectServer"
+      ? { root: "http://127.0.0.1:11434/v1", models: [{ id: "m", sees: true }] }
+      : {},
+  );
+  go("server");
+  const [address] = find(view, "input").filter((field) => !field.hidden);
+  address.value = "http://127.0.0.1:11434/v1";
+  address.oninput({});
+  await find(view, "button.btn").at(-1).onclick({});
+  await settle();
+  // Here the address stays in the row, so nothing collapses and nothing is marked.
+  assert.equal(address.hidden, false);
+  assert.equal(find(view, ".keyw")[0].classList.contains("done"), false);
 });
 
 test("saving CollectivIQ keeps the address and the model that was chosen", async () => {

@@ -2,7 +2,7 @@
 
 # Use a website in a separate window
 
-> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](../README.md) disagree, the README is right.
+> **This guide has not been rewritten for Parachute yet.** It describes the app as it was when Parachute began. Where this page and the [README](../README.md) disagree, the README is right.
 
 Type `open browser https://example.org/` in the bar to open a fresh Chromium window. Check the address in its title before continuing. The window has its own temporary storage and starts signed out of your usual browser accounts. The shorter command `open browser` still launches your default browser.
 

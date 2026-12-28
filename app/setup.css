@@ -490,6 +490,15 @@ h1 {
 .card .keyw .tag {
   top: 12px;
 }
+/* The row keeps its height when its box is put away, so the status stays in
+   a row of its own. */
+.card .keyw.done {
+  min-height: 34px;
+}
+.card .keyw.done .tag {
+  inset: 0 auto 0 0;
+  top: 0;
+}
 .card .keyw .st {
   height: 20px;
   width: 20px;

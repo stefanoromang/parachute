@@ -1,35 +1,67 @@
-# Parachute
+<p align="center">
+  <img src="assets/icon.png" width="112" alt="Parachute" />
+</p>
 
-**Parachute is a desktop agent for Mac and Windows.** You say or type what you want, and it opens apps, points to buttons, clicks, scrolls and types for you. It works with CollectivIQ, or with a model that runs on your own computer.
+<h1 align="center">Parachute</h1>
 
-Parachute is a fork of Opensky by Saad Kamal. Opensky is free under the MIT license, and so is Parachute. [What Parachute changed](#what-parachute-changed) · [License](#license)
+<p align="center">
+  <strong>Your computer, by voice.</strong><br />
+  Say or type what you want. Parachute sees your screen and does the clicking.
+</p>
 
-> **Early work.** Parachute is being built in the open. Read [Where it stands](#where-it-stands) before you rely on it. It can click and type on your real computer, so start with something small and watch it work.
+<p align="center">
+  <a href="#get-it">Get it</a> ·
+  <a href="#choose-your-ai">Choose your AI</a> ·
+  <a href="#stay-in-control">Stay in control</a> ·
+  <a href="#where-it-stands">Where it stands</a> ·
+  <a href="#build-it-yourself">Build it yourself</a>
+</p>
 
-## Where it stands
+<p align="center">
+  <img src="docs/screenshots/setup-welcome.png" width="720" alt="Parachute's welcome screen: a small bar that reads “Put my screenshots in a folder”, over mountains in purple and pink." />
+</p>
 
-| | |
-| --- | --- |
-| Mac, Apple silicon | Builds and runs. Tried by hand on one Mac. |
-| Windows | Not built or tried yet. |
-| Linux | Not supported. Parachute removed Opensky's Linux code. |
-| Tests | 1,728 automated tests, of which 12 still fail. All 12 are tests that drove the removed Linux code and are being rewritten for Mac and Windows. |
-| Downloads | None published yet. [Build it from source](#build-from-source). |
+Parachute is a desktop agent for **Mac, Windows and Linux**. Ask it to open an app, find a button, fill in a form or tidy a folder, and it clicks, scrolls and types for you while you watch. It works with **CollectivIQ**, or with a model that runs on your own computer.
 
-Parachute publishes no speed figures. Opensky's own measurements were made on Opensky and are not repeated here.
+Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky) and [Freefall](https://github.com/walidboulanouar/freefall). [More about that](#inspired-by).
+
+<p align="center">
+  <img src="app/brand/ai-solution-logo-dark.png" width="300" alt="AI Solution, Powered by CollectivIQ" />
+</p>
 
 ## Choose your AI
 
 Setup asks which AI should read your screen and work out the steps.
 
+<p align="center">
+  <img src="docs/screenshots/setup-ai.png" width="720" alt="Choose your AI. Use CollectivIQ is the large, recommended card. Beside it: Keep it on this Mac, Use ChatGPT, and Another key or server." />
+</p>
+
 | Choice | What it means |
 | --- | --- |
-| **Use CollectivIQ** (recommended) | Paste your CollectivIQ API key. The server, `api.prod.collectiviq.ai`, is already set. Then pick a model from your own list. Your screen and requests go only to that address. |
-| **Keep it on this Mac** or **this PC** | Nothing you say or show leaves your computer. If you already run a model here for [OpenCode](https://opencode.ai), Parachute finds it in your OpenCode settings and offers it. Otherwise it can download a small one, 1.9 GB. |
+| **Use CollectivIQ** (recommended) | Paste your CollectivIQ API key. The server, `api.prod.collectiviq.ai`, is already set. Then pick a model from your own list. |
+| **Keep it on this computer** | Nothing you say or show leaves your computer. If you already run a model here for [OpenCode](https://opencode.ai), Parachute finds it and offers it. Otherwise it can download a small one, 1.9 GB. |
 | **Use ChatGPT** | Sign in with the account you have. |
 | **Another key or server** | A key from OpenAI, Google, OpenRouter and others, or the address of your own server. |
 
-**About the models it finds on your computer.** Parachute reads the list of models from your OpenCode settings file. It takes only a server on this computer from that file, never reads a key that is in it, and tests the server before using it.
+### CollectivIQ, in two steps
+
+Paste your key, then pick a model. Your screen and your requests go only to CollectivIQ's address, and the screen says so.
+
+| | |
+| :-: | :-: |
+| <img src="docs/screenshots/setup-collectiviq.png" width="420" alt="Use CollectivIQ: one box to paste the API key. Below it: your screen and requests go only to api.prod.collectiviq.ai." /> | <img src="docs/screenshots/setup-collectiviq-models.png" width="420" alt="Connected. A list of models to choose from, each tested to see your screen." /> |
+| Paste your key | Pick a model |
+
+### A model you already run
+
+If a model is running on your computer for OpenCode, Parachute offers it. Nothing is downloaded.
+
+<p align="center">
+  <img src="docs/screenshots/setup-local.png" width="720" alt="Private on this Mac. From your OpenCode settings: a model that can see your screen, and a button, Use this model." />
+</p>
+
+Parachute reads only the list of models from your OpenCode settings file. It takes only a server on this computer from that file, never reads a key that is in it, and tests the server before using it.
 
 **Your voice.** By default, speech becomes text on your computer, and the AI gets the text. **Settings → Voice** shows who hears you.
 
@@ -40,18 +72,41 @@ Setup asks which AI should read your screen and work out the steps.
 - Close anything private first. Once an AI is connected, it can see your screen.
 - A web page can hide text that gives orders to an AI. Only take it to sites you trust.
 
+<p align="center">
+  <img src="docs/screenshots/setup-access.png" width="720" alt="Let Parachute help on screen. Two things to allow: click and type, and see your screen. Each has its own switch." />
+</p>
+
 [What leaves your computer, and when Parachute asks first](SECURITY.md) · [Everything it does](PRODUCT.md) · [Commands you can type without an AI](docs/commands.md)
 
-## First launch
+## Where it stands
+
+Parachute is early, and it can click and type on your real computer. Start with something small and watch it work.
+
+| | |
+| --- | --- |
+| **Mac**, Apple silicon | Builds and runs. Tried by hand on one Mac. |
+| **Linux**, Debian and Ubuntu | A `.deb`, an AppImage and an archive are built by this repository. Not tried by hand yet. [Linux guide](docs/linux.md) |
+| **Windows**, x64 | An installer and a ZIP are built by this repository. Not tried by hand yet. |
+| **Tests** | 1,984 automated tests, all passing on a Mac. |
+
+Parachute publishes no speed figures of its own yet.
+
+## Get it
+
+Nothing is published as a release yet. Until then:
+
+- **Mac.** [Build it yourself](#build-it-yourself). It takes one command.
+- **Linux and Windows.** Open [Actions → Installers](../../actions/workflows/installers.yml), choose the newest run that passed, and download its files. You need to be signed in to GitHub. Each download comes with a `SHA256SUMS` file, so you can check that what you got is what was built.
+
+### First launch
 
 Parachute isn't signed by Apple or Microsoft, because that takes paid certificates it doesn't have.
 
-- **Mac.** The app is signed with Parachute's own certificate, which macOS doesn't know. If macOS says it can't check the app, right-click it in Applications and choose **Open**. That certificate stays the same from one build to the next, so the permissions you give are meant to survive an update. This has been checked on two builds, not yet across a real update.
-- **Windows.** Windows will warn about an unknown publisher.
+- **Mac.** The app is signed with Parachute's own certificate, which macOS doesn't know. If macOS says it can't check the app, right-click it in Applications and choose **Open**. The certificate stays the same from one build to the next, so the permissions you give stay with the app.
+- **Windows.** Windows will warn about an unknown publisher. Choose **More info**, then **Run anyway**.
+- **Debian and Ubuntu.** `sudo apt install ./Parachute-0.1.0-linux-amd64.deb`. This also installs what Parachute needs to click and type.
 
-When downloads exist, each will come with a `SHA256SUMS` file so you can check that what you got is what was published.
-
-## Build from source
+## Build it yourself
 
 Use Node.js 24 or newer, npm and CMake. This builds for the computer you are on.
 
@@ -66,20 +121,22 @@ npm start
 | Command | What it does |
 | --- | --- |
 | `npm run check` | Checks formatting and runs the tests. |
-| `npm run pack` | Builds the speech and local-AI servers, then an unpacked app. |
-| `npm run dist` | Also makes the installers. |
+| `npm run pack` | Builds the speech and private-AI servers, then an unpacked app. |
+| `npm run dist` | Mac: also makes the disk image and the ZIP. |
+| `npm run dist:linux` | Linux: the `.deb`, the AppImage and the archive. |
+| `npm run dist:win` | Windows: the installer and the ZIP. |
 
-On a Mac, `pack` and `dist` sign the app with an identity called “Parachute Self-Signed”. Make your own once with `scripts/make-mac-identity.sh`. Your identity is yours: it lives in a keychain on your computer and is never part of this repository.
+On a Mac, the installers are signed with an identity called “Parachute Self-Signed”. Make your own once with `scripts/make-mac-identity.sh`. Your identity is yours: it lives in a keychain on your computer and is never part of this repository.
 
-## What Parachute changed
+## Inspired by
 
-- **CollectivIQ first.** It is the recommended way to choose an AI, with the server already set.
-- **Models already on your computer.** Found in your OpenCode settings and offered before any download.
-- **CollectivIQ's look.** Its colors and typefaces, and a parachute for the icon.
-- **Mac and Windows only.** Opensky's Linux code, website, demo videos, translated guides and published measurements were removed.
-- **Updates.** Parachute never installs an update by itself. It only tells you a newer version exists.
+Three projects showed what this could be:
 
-Opensky keeps improving, and Parachute takes its fixes with `scripts/sync-upstream.sh`.
+- **[Skydive](https://openai.com/index/meet-skydive/)**, from OpenAI, made the idea real: talk to your computer and watch it work.
+- **[Opensky](https://github.com/saadkamal/opensky)**, by Saad Kamal, showed that it can be open, careful about what leaves your computer, and safe about what it does without asking. Parachute's code began from Opensky's, which is free under the MIT license, and it keeps Opensky's copyright notice in [LICENSE](LICENSE).
+- **[Freefall](https://github.com/walidboulanouar/freefall)** showed ways of working that Parachute wants too: a mode that only points, and a way for other tools to use it.
+
+What is Parachute's own: CollectivIQ as the first choice, finding the models you already run, its look, and what comes next on the [roadmap](ROADMAP.md).
 
 ## License
 
@@ -88,6 +145,6 @@ MIT. See [LICENSE](LICENSE).
 Copyright 2026 Saad Kamal and Opensky contributors.
 Copyright 2026 Stefano Roman and Parachute contributors.
 
-The AI Solution logo and the CollectivIQ name are not covered by the MIT license. See [TRADEMARKS.md](TRADEMARKS.md). The typefaces in `app/fonts` are under the SIL Open Font License; each has its license file beside it.
+The AI Solution logo and the CollectivIQ name are not covered by the MIT license. See [TRADEMARKS.md](TRADEMARKS.md). The typefaces in `app/fonts` are under the SIL Open Font License, and each has its license file beside it.
 
-Parachute is an independent project. It is not made or endorsed by OpenAI, and it is not Opensky.
+Parachute is an independent project. It is not made or endorsed by OpenAI, and it is not Skydive, Opensky or Freefall.

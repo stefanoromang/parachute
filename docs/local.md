@@ -1,6 +1,6 @@
 # Run Parachute locally
 
-> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](../README.md) disagree, the README is right.
+> **This guide has not been rewritten for Parachute yet.** It describes the app as it was when Parachute began. Where this page and the [README](../README.md) disagree, the README is right.
 
 **On a Mac or Windows PC, choose Keep it on this Mac or this PC in setup.** Parachute downloads a vision model once, 1.9 GB, and runs it together with the speech recognition that’s already included. There’s nothing else to install, no account, no API key and no charge. After that it works with the internet disconnected.
 
