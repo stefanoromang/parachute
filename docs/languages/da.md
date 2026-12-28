@@ -22,13 +22,13 @@
 
 ## Download og installation
 
-[Parachute 0.9.19](https://github.com/stefanoromang/parachute/releases/tag/v0.9.19) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/SHA256SUMS) · [Byg fra kildekoden](#build-from-source)
+[Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/SHA256SUMS) · [Byg fra kildekoden](#build-from-source)
 
 | Platformen | Download | Installation |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.zip) | Åbn DMG-filen på Mac, og træk Parachute til **Applications**. |
-| Windows · x64 | [Setup.exe](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64.zip) | Kør `Setup.exe` på Windows. For den bærbare ZIP, udvælg hele mappen og starte `Parachute.exe`. |
-| Linux · x64 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.AppImage) · [tar.gz](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.tar.gz) | **AppImage** — `chmod +x Parachute-0.9.19-linux-x64.AppImage` → `./Parachute-0.9.19-linux-x64.AppImage`. **tar.gz** — På Linux skal du installere værktøjerne, pakke arkivet ud og køre `./parachute`. [Linux-vejledning](../linux.md) |
+| macOS · Apple Silicon | [DMG](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.zip) | Åbn DMG-filen på Mac, og træk Parachute til **Applications**. |
+| Windows · x64 | [Setup.exe](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64.zip) | Kør `Setup.exe` på Windows. For den bærbare ZIP, udvælg hele mappen og starte `Parachute.exe`. |
+| Linux · x64 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.AppImage) · [tar.gz](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.tar.gz) | **AppImage** — `chmod +x Parachute-0.1.0-linux-x64.AppImage` → `./Parachute-0.1.0-linux-x64.AppImage`. **tar.gz** — På Linux skal du installere værktøjerne, pakke arkivet ud og køre `./parachute`. [Linux-vejledning](../linux.md) |
 
 Find opdateringer i systembakken eller under **Settings → More → Updates**. Parachute henter nye versioner fra GitHub én gang om dagen og installerer dem, når du afslutter. Du opdaterer selv `tar.gz`-arkivet.
 

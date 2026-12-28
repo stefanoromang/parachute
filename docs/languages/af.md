@@ -22,13 +22,13 @@
 
 ## Aflaaie
 
-[Parachute 0.9.19](https://github.com/stefanoromang/parachute/releases/tag/v0.9.19) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/SHA256SUMS) · [Linux / Omarchy](../linux.md)
+[Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/SHA256SUMS) · [Linux / Omarchy](../linux.md)
 
 | Bedryfstelsel | Aflaaie | Installasie |
 | --- | --- | --- |
-| macOS · Apple Silicon · 0.9.19 | [**DMG**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.zip) | Maak die DMG oop en sleep Parachute na **Applications**. |
-| Windows · x64 · 0.9.19 | [**EXE**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64.zip) | Voer `Setup.exe` uit. Pak die hele gids uit as jy die ZIP kies en open dan `Parachute.exe`. |
-| Linux · x64 · 0.9.19 | [**AppImage**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.AppImage) · [**tar.gz**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.tar.gz) | Installeer die [lessenaargereedskap](../linux.md), pak die argief uit en voer `./parachute` uit. Vir die AppImage (`chmod +x Parachute-0.9.19-linux-x64.AppImage && ./Parachute-0.9.19-linux-x64.AppImage`). |
+| macOS · Apple Silicon · 0.1.0 | [**DMG**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.zip) | Maak die DMG oop en sleep Parachute na **Applications**. |
+| Windows · x64 · 0.1.0 | [**EXE**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64.zip) | Voer `Setup.exe` uit. Pak die hele gids uit as jy die ZIP kies en open dan `Parachute.exe`. |
+| Linux · x64 · 0.1.0 | [**AppImage**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.AppImage) · [**tar.gz**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.tar.gz) | Installeer die [lessenaargereedskap](../linux.md), pak die argief uit en voer `./parachute` uit. Vir die AppImage (`chmod +x Parachute-0.1.0-linux-x64.AppImage && ./Parachute-0.1.0-linux-x64.AppImage`). |
 
 Die Mac- en Windows-aflaaie is onderteken. Apple het die Mac-app en die skyfbeeld genotariseer. Vir X11 is `xdotool` nodig. Volg die Hyprland-gids om die balk op Omarchy te laat sweef en kortpaaie te stel. Gebruik net een aktiewe skerm met Hyprland.
 

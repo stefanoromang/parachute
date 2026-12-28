@@ -22,13 +22,13 @@
 
 ## Descargar
 
-[Parachute 0.9.19](https://github.com/stefanoromang/parachute/releases/tag/v0.9.19) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/SHA256SUMS) · [Linux / Omarchy](../linux.md)
+[Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0) · [SHA-256](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/SHA256SUMS) · [Linux / Omarchy](../linux.md)
 
 | Sistema | Descargar | Instalación |
 | --- | --- | --- |
-| macOS · Apple Silicon | [**DMG**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-mac-arm64.zip) | En Mac, arrastra Parachute del DMG a **Applications**. |
-| Windows · x64 | [**Setup.exe**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-win-x64.zip) | En Windows, ejecuta `Setup.exe`. Si usas el ZIP, extrae la carpeta completa antes de abrir `Parachute.exe`. |
-| Linux · x64 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.AppImage) · [**tar.gz**](https://github.com/stefanoromang/parachute/releases/download/v0.9.19/Parachute-0.9.19-linux-x64.tar.gz) | **AppImage** · `chmod +x Parachute-0.9.19-linux-x64.AppImage` → `./Parachute-0.9.19-linux-x64.AppImage` · **tar.gz** · En Linux, instala las herramientas, descomprime el archivo y ejecuta `./parachute`. |
+| macOS · Apple Silicon | [**DMG**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.dmg) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-mac-arm64.zip) | En Mac, arrastra Parachute del DMG a **Applications**. |
+| Windows · x64 | [**Setup.exe**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64-Setup.exe) · [ZIP](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-win-x64.zip) | En Windows, ejecuta `Setup.exe`. Si usas el ZIP, extrae la carpeta completa antes de abrir `Parachute.exe`. |
+| Linux · x64 | [AppImage](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.AppImage) · [**tar.gz**](https://github.com/stefanoromang/parachute/releases/download/v0.1.0/Parachute-0.1.0-linux-x64.tar.gz) | **AppImage** · `chmod +x Parachute-0.1.0-linux-x64.AppImage` → `./Parachute-0.1.0-linux-x64.AppImage` · **tar.gz** · En Linux, instala las herramientas, descomprime el archivo y ejecuta `./parachute`. |
 
 Hemos firmado las descargas para Mac y Windows. Apple ha notarizado la aplicación para Mac y la imagen de disco. Para X11 instala `xdotool`. Para usar Hyprland, deja una sola pantalla activa. [Omarchy / Hyprland](../linux.md)
 

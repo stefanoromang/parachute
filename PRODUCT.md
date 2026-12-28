@@ -4,7 +4,7 @@ Everything Parachute does, in one place: what each feature is for, how it behave
 
 It’s written for someone who joined today. You don’t need to know the code to follow it. If you do want the code, every feature ends with the files and tests behind it.
 
-This guide describes **Parachute 0.9.19**.
+This guide describes **Parachute 0.1.0**.
 
 **On this page**
 
