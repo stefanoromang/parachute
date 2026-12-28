@@ -494,7 +494,7 @@ test("Linux keys stop as soon as another window has the keyboard", async () => {
     // During the last key, so even a single character isn't reported as done.
     [text.length, { action: "type", text }],
     [1, { action: "type", text: "a" }],
-    // While Opensky looks at the pointer before the first key.
+    // While Parachute looks at the pointer before the first key.
     [0, { action: "type", text }],
     [0, { action: "press", text: "enter" }],
   ]) {
@@ -572,7 +572,7 @@ function fakeSpawn(calls) {
 }
 
 test("open videos uses Movies only on a Mac", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-open-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-open-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const calls = [];
   const open = (platform) =>
@@ -600,7 +600,7 @@ test("open videos uses Movies only on a Mac", async (t) => {
 });
 
 test("open on Linux finds folders the desktop renamed, like the app", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-open-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-open-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const write = (dir, lines) => {
     fs.mkdirSync(dir, { recursive: true });
@@ -656,7 +656,7 @@ test("open on Linux finds folders the desktop renamed, like the app", async (t) 
 });
 
 test("Windows opens the folder where it is now, such as in OneDrive", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-open-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-open-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   // Moving a folder to OneDrive can leave the old one behind.
   const moved = path.join(home, "OneDrive", "桌面");
@@ -691,7 +691,7 @@ test("Windows opens the folder where it is now, such as in OneDrive", async (t) 
 });
 
 test("a comma in a folder's name doesn't open another folder on Windows", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-open-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-open-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   // File Explorer reads what follows a bare comma as something else, and then
   // opens Documents.
@@ -781,7 +781,7 @@ test("Linux config uses POSIX paths even when tested on Windows", () => {
 });
 
 test("a configured folder must exist and be a directory before launch", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-open-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-open-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   fs.mkdirSync(path.join(home, "Downloads"));
   fs.writeFileSync(
@@ -808,7 +808,7 @@ test("a configured folder must exist and be a directory before launch", async (t
 });
 
 test("open uses fixed tables per platform without a shell", async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-open-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-open-"));
   fs.mkdirSync(path.join(home, "Downloads"));
   const calls = [];
   const exec = async (file, args) => calls.push([file, ...args]);

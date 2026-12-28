@@ -265,7 +265,7 @@ const pngSize = (b) => ({
 });
 
 async function scratch(work) {
-  const dir = await fs.mkdtemp(path.join(tmpdir(), "opensky-capture-"));
+  const dir = await fs.mkdtemp(path.join(tmpdir(), "parachute-capture-"));
   try {
     return await work((name) => path.join(dir, name));
   } finally {

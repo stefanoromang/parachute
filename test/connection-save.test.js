@@ -270,7 +270,7 @@ test("setup replaces a missing, broken or old Codex and keeps a current one", as
 });
 
 test("a partial settings write or failed replacement preserves the saved preferences", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-preferences-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-preferences-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "preferences.json");
   const initial = { shortcut: "Control+Space", reviewMode: "all" };

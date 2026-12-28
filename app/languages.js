@@ -74,10 +74,10 @@ function withoutTrailingPunctuation(text) {
   return text.replace(/[。.!！?？؟۔।።]+$/u, "");
 }
 // Workflows also accept these prefixes but their values are case-sensitive.
-// Whisper can write the greeting as a sentence, such as “Hey Opensky. Scroll down.”
+// Whisper can write the greeting as a sentence, such as “Hey Parachute. Scroll down.”
 function withoutCommandPrefix(input) {
   return input
-    .replace(/^(?:hey,?\s+)?open\s*sky[,.!]?\s+/i, "")
+    .replace(/^(?:hey,?\s+)?para\s*chute[,.!]?\s+/i, "")
     .replace(/^(?:please,?\s+)?(?:can|could)\s+you\s+/i, "")
     .replace(/^please,?\s+/i, "");
 }

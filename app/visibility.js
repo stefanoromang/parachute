@@ -226,7 +226,7 @@ function coverage(window, { bounds }) {
 }
 
 // On every desktop and over full-screen apps. By default this also turns a Mac
-// app into one without a Dock icon, each time. Opensky's windows are panels,
+// app into one without a Dock icon, each time. Parachute's windows are panels,
 // which macOS shows over full-screen apps either way.
 function everywhere(win) {
   win.setVisibleOnAllWorkspaces(true, {
@@ -236,7 +236,7 @@ function everywhere(win) {
 }
 
 // Above other windows. Windows puts the usual level right behind the taskbar,
-// which a full-screen window pushes down, and Opensky would go down with it.
+// which a full-screen window pushes down, and Parachute would go down with it.
 function onTop(win, platform = process.platform) {
   win.setAlwaysOnTop(true, platform === "win32" ? "pop-up-menu" : "floating");
 }
@@ -254,7 +254,7 @@ function watchActiveWindow(win, onActive, intervalMs = 200) {
 }
 
 // Give the keyboard back to the window people came from. Windows can leave the
-// bar focused after both steps, and Opensky would take that for a takeover.
+// bar focused after both steps, and Parachute would take that for a takeover.
 function letGo(win, target, focus, platform = process.platform) {
   win.blur();
   if (target) focus?.(target);

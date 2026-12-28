@@ -112,15 +112,15 @@ test("a spoken stop works in every language of the phrasebook, and only alone", 
   }
 });
 
-test("a spoken stop can be polite, addressed to Opensky or said twice", () => {
+test("a spoken stop can be polite, addressed to Parachute or said twice", () => {
   for (const text of [
     // As Whisper writes them.
     "Stop! Please",
     "Stop, please.",
     "Please stop",
     "Please, stop listening.",
-    "Hey open sky, stop",
-    "Hey Opensky. Stop!",
+    "Hey parachute, stop",
+    "Hey Parachute. Stop!",
     "Could you stop listening",
     "Can you please stop?",
     "Stop, stop, stop!",
@@ -136,10 +136,10 @@ test("a spoken stop can be polite, addressed to Opensky or said twice", () => {
     "Please stop the video",
     "Could you stop the music?",
     "Don’t stop, please",
-    "Hey Opensky, don't stop",
+    "Hey Parachute, don't stop",
     "Stop, then stop the video",
     "Stop stopping",
-    "Opensky, please",
+    "Parachute, please",
     "please",
     "",
     // Never slow, whatever a long recording turns into.
@@ -277,14 +277,14 @@ test("README animations and play previews link to their own players", () => {
     const page = readFileSync(join(root, file), "utf8");
     assert.match(
       page,
-      /href="https:\/\/saadkamal\.github\.io\/opensky\/#demo"><img src="(?:docs|\.\.)\/demo\/opensky\.gif"/,
+      /href="https:\/\/saadkamal\.github\.io\/parachute\/#demo"><img src="(?:docs|\.\.)\/demo\/parachute\.gif"/,
       file,
     );
     for (const [demo, anchor] of [
       ["shopping", "demo"],
       ["stargazing", "stargazing"],
     ]) {
-      const link = `/demo/${demo}-preview.jpg)](https://saadkamal.github.io/opensky/#${anchor})`;
+      const link = `/demo/${demo}-preview.jpg)](https://github.com/stefanoromang/parachute/#${anchor})`;
       assert.ok(page.includes(link), file + " → " + demo);
     }
   }
@@ -294,7 +294,7 @@ test("translated READMEs keep installation, provider and support details current
   const downloads = (page) =>
     new Set(
       page.match(
-        /https:\/\/github\.com\/saadkamal\/opensky\/releases\/download\/[^)\s"]+/g,
+        /https:\/\/github\.com\/saadkamal\/parachute\/releases\/download\/[^)\s"]+/g,
       ),
     );
   const expected = downloads(
@@ -333,7 +333,7 @@ test("translated READMEs keep installation, provider and support details current
       "Settings → Preferences",
       "Skip for now",
       "Check for Updates",
-      "Show Opensky",
+      "Show Parachute",
       "**Refresh**",
       "Listen automatically",
     ])

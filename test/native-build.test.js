@@ -6,7 +6,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 
 test("a killed compiler stops the build before any binary or stamp is kept", (t) => {
-  const output = fs.mkdtempSync(join(tmpdir(), "opensky-compile-"));
+  const output = fs.mkdtempSync(join(tmpdir(), "parachute-compile-"));
   t.after(() => fs.rmSync(output, { recursive: true, force: true }));
   t.mock.method(childProcess, "spawnSync", (program, args, { cwd }) => {
     if (program === "git" && args[0] === "checkout")
@@ -40,7 +40,7 @@ test("a killed compiler stops the build before any binary or stamp is kept", (t)
 });
 
 test("only Whisper applies its patch and a changed patch invalidates its build", (t) => {
-  const output = fs.mkdtempSync(join(tmpdir(), "opensky-patch-"));
+  const output = fs.mkdtempSync(join(tmpdir(), "parachute-patch-"));
   t.after(() => fs.rmSync(output, { recursive: true, force: true }));
   const patch = join(
     __dirname,

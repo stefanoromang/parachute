@@ -66,7 +66,7 @@ function fixture(options = {}) {
   return { server, launched };
 }
 
-test("the packaged server is private to Opensky and starts once", async () => {
+test("the packaged server is private to Parachute and starts once", async () => {
   const { server, launched } = fixture();
   const [a, b] = await Promise.all([server.start(), server.start()]);
   assert.equal(a, b);
@@ -281,7 +281,7 @@ test("a processor without AVX moves to the compatible build and stays there", as
 });
 
 test("Windows on ARM uses its own program and falls back to the x64 ones", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-arm-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-arm-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const own = "whisper-server-arm64.exe";
   const x64 = programs("win32", "x64");
@@ -353,7 +353,7 @@ test("a damaged installation says so and asks no other speech server", async () 
   try {
     await assert.rejects(
       ready("whisper", async () => assert.fail("Contacted another server")),
-      /Install Opensky again/,
+      /Install Parachute again/,
     );
     assert.equal(launched.length, 0);
   } finally {
@@ -387,7 +387,7 @@ test("a stalled server is stopped instead of hanging voice", async () => {
   );
 });
 
-test("closing Opensky stops the server, even while it starts", async () => {
+test("closing Parachute stops the server, even while it starts", async () => {
   const running = fixture();
   await running.server.start();
   running.server.close();
@@ -437,7 +437,7 @@ test("speech uses the packaged server, restarts it and explains a failure", asyn
 });
 
 test("an incomplete installation falls back to a separate server", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-speech-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-speech-"));
   try {
     for (const platform of ["darwin", "win32"]) {
       const server = new WhisperServer(dir, { platform });
@@ -457,7 +457,7 @@ test("an incomplete installation falls back to a separate server", () => {
 test("voice problems never ask people to start a server", () => {
   const { translate } = require("../app/i18n");
   for (const text of [
-    "Voice couldn’t start. Try again, or reopen Opensky. You can still type.",
+    "Voice couldn’t start. Try again, or reopen Parachute. You can still type.",
     "Voice couldn’t start. You can skip this and type, then try again later.",
     "Voice stopped unexpectedly. Try again.",
   ]) {
@@ -468,7 +468,7 @@ test("voice problems never ask people to start a server", () => {
 });
 
 test("Windows ARM voice needs only the native server and never launches an x64 fallback", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-arm-speech-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-arm-speech-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const options = { platform: "win32", arch: "arm64" };
   const server = new WhisperServer(dir, options);
@@ -1340,7 +1340,7 @@ test("doubtful words split across segments cannot become a different instruction
   assert.deepEqual(events, ["interrupt"]);
 });
 
-test("Small reads a short request again with full padding, unless Opensky acts on it itself", async (t) => {
+test("Small reads a short request again with full padding, unless Parachute acts on it itself", async (t) => {
   const { wave } = require("../app/speech");
   const { server } = fixture({ platform: "darwin", arch: "arm64" });
   t.after(() => {
@@ -1427,7 +1427,7 @@ test("Small reads a short request again with full padding, unless Opensky acts o
     text: "Open Chrome",
     sizes: twice,
   });
-  // What Opensky does itself is done as it was first heard, and at once.
+  // What Parachute does itself is done as it was first heard, and at once.
   for (const quick of [
     "Stop.",
     "Scroll down.",
@@ -1568,7 +1568,7 @@ test("words that Small only hears after its plain list are not a request", async
       // The list read back is no speech either.
       [
         "button",
-        "Chrome, Gmail, Google Docs, Excel, Slack, GitHub, Figma, Notion, YouTube, Spotify, Opensky, browser, tab, window, folder, desktop, spreadsheet, document, calendar, settings, button, workflow, Command, Shift, Option, Control, keyboard shortcuts, selected text, address bar, clipboard.",
+        "Chrome, Gmail, Google Docs, Excel, Slack, GitHub, Figma, Notion, YouTube, Spotify, Parachute, browser, tab, window, folder, desktop, spreadsheet, document, calendar, settings, button, workflow, Command, Shift, Option, Control, keyboard shortcuts, selected text, address bar, clipboard.",
       ],
     ])
       assert.deepEqual(await hear(plain, 0.3, sound, { language }), {

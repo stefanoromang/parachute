@@ -9,12 +9,12 @@ const ports = { studio: 8080, whisper: 8178, minicpm: 9060, ollama: 11434 };
 function endpoint(name, env = process.env) {
   if (!Object.hasOwn(ports, name)) throw Error("Unknown local service.");
   const port =
-    env["OPENSKY_" + name.toUpperCase() + "_PORT"] || String(ports[name]);
+    env["PARACHUTE_" + name.toUpperCase() + "_PORT"] || String(ports[name]);
   if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
     throw Error("Invalid local port for " + name + ".");
   return "http://127.0.0.1:" + port;
 }
-// The speech server packaged with Opensky. Without it, people run their own.
+// The speech server packaged with Parachute. Without it, people run their own.
 let packaged = null;
 function usePackagedWhisper(server) {
   packaged = server;
@@ -108,11 +108,11 @@ async function ready(name, request = fetch, signal) {
     // Never look for another speech server when this installation is damaged.
     if (packaged.incomplete)
       throw new WhisperUnavailable(
-        "Part of Opensky’s voice is missing. Install Opensky again to use it. You can still type.",
+        "Part of Parachute’s voice is missing. Install Parachute again to use it. You can still type.",
       );
     const url = await packaged.start().catch(() => {
       throw new WhisperUnavailable(
-        "Voice couldn’t start. Try again, or reopen Opensky. You can still type.",
+        "Voice couldn’t start. Try again, or reopen Parachute. You can still type.",
       );
     });
     signal?.throwIfAborted();
@@ -136,7 +136,7 @@ async function ready(name, request = fetch, signal) {
   if (
     health?.status !== "ok" ||
     (name === "minicpm" &&
-      (health.engine !== "comni" || health.opensky_local !== true))
+      (health.engine !== "comni" || health.parachute_local !== true))
   ) {
     throw Error(
       "Start Studio’s loopback-only MiniCPM server on " +
@@ -237,7 +237,7 @@ const vocabulary = {
 // For a single word a shorter list is less likely to take over.
 const names = [
   ...["Chrome", "Gmail", "Google Docs", "Excel", "Slack", "GitHub", "Figma"],
-  ...["Notion", "YouTube", "Spotify", "Opensky", "browser", "tab", "window"],
+  ...["Notion", "YouTube", "Spotify", "Parachute", "browser", "tab", "window"],
   ...["folder", "desktop", "spreadsheet", "document", "calendar", "settings"],
   ...["button", "workflow", "Command", "Shift", "Option", "Control"],
   ...["keyboard shortcuts", "selected text", "address bar", "clipboard"],
@@ -431,7 +431,7 @@ function likeliest(odds) {
     }
   return best;
 }
-// Words that Opensky carries out by itself: Stop, a built-in command or a
+// Words that Parachute carries out by itself: Stop, a built-in command or a
 // numbered button. They need no second reading.
 function builtIn(text, language) {
   return (
