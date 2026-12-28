@@ -8,10 +8,12 @@ const smooth = (from, to, x) => {
   return t * t * (3 - 2 * t);
 };
 // Sky at the top, middle and horizon, and the color of the nearest peaks.
+// CollectivIQ's colors: a night of indigo and purple, a dawn that turns
+// magenta at the horizon, and pink daylight above the clouds.
 const light = [
-  ["#050a1c", "#0e2554", "#3a72b4", "#040819"],
-  ["#08205a", "#1d5dc0", "#8fcbf6", "#051233"],
-  ["#0f5bd6", "#49a5f8", "#d9f2ff", "#123c86"],
+  ["#07060f", "#1b1440", "#6a2f8f", "#06050c"],
+  ["#150f3a", "#4b55d6", "#e8398c", "#0c0920"],
+  ["#4b55d6", "#8d3fbf", "#ffd3e8", "#2a1d5e"],
 ].map((row) => row.map(hex));
 const rows = [
   [292, 150, 0.011, 3],
@@ -30,7 +32,7 @@ function puff(seed, flat) {
   canvas.height = 200;
   const c = canvas.getContext("2d");
   for (const [color, drop] of [
-    ["130,178,232", 14],
+    ["178,150,224", 14],
     ["255,255,255", 0],
   ])
     for (let i = 0; i < 64; i++) {
@@ -110,7 +112,7 @@ class Sky {
         const y = hash(i + 9) * 340;
         const twinkle = 0.75 + 0.25 * Math.sin(time / 900 + i);
         const size = hash(i + 200) > 0.93 ? 1.9 : 1.05;
-        c.fillStyle = `rgba(225,240,255,${stars * (0.2 + 0.7 * hash(i + 50)) * (1 - y / 400) * twinkle})`;
+        c.fillStyle = `rgba(245,236,255,${stars * (0.2 + 0.7 * hash(i + 50)) * (1 - y / 400) * twinkle})`;
         c.fillRect(hash(i) * 720, y + up * 90, size, size);
       }
     const glow = 330 - up * 60;
@@ -168,8 +170,8 @@ class Sky {
       }
     c.globalAlpha = 1;
     g = c.createLinearGradient(0, 400, 0, 560);
-    g.addColorStop(0, "rgba(236,247,255,0)");
-    g.addColorStop(1, `rgba(236,247,255,${0.96 * cover})`);
+    g.addColorStop(0, "rgba(255,244,250,0)");
+    g.addColorStop(1, `rgba(255,244,250,${0.96 * cover})`);
     c.fillStyle = g;
     c.fillRect(0, 400, 720, 200);
   }

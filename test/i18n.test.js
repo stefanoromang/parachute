@@ -87,19 +87,6 @@ test("the local model privacy label uses the selected Chinese script", () => {
   assert.equal(translate("zh-Hant", label), "在{computer}上執行，保有隱私");
 });
 
-test("a missing GNOME keyboard layout explains the pause in each language", () => {
-  const message = "Paused · GNOME couldn’t confirm your keyboard layout.";
-  for (const [locale, label] of [
-    ["ko", "키보드"],
-    ["zh-Hans", "键盘布局"],
-    ["zh-Hant", "鍵盤配置"],
-  ]) {
-    const translated = translate(locale, message);
-    assert(translated.includes(label));
-    assert(translated.includes(" · GNOME"));
-  }
-});
-
 test("a long task and a repeated action explain the pause in each language", () => {
   for (const [locale, carry] of [
     ["ko", "계속하"],
@@ -218,20 +205,15 @@ test("an error somebody can read as written is translated", () => {
     "Couldn’t read a Windows setting.",
     "Empty preview",
     "Incomplete AX search",
-    "Invalid pointer coordinates.",
     "Missing AX result",
     "Parachute is closing.",
     "Parachute only opens secure web addresses.",
     "Pointer outside the shared display.",
     "Recording failed",
-    "The X server can't tell.",
-    "The X server closed the connection.",
     "The server stopped.",
     "The update manifest does not match the release.",
-    "Too slow",
     "Typing only.",
     "Unexpected release data.",
-    "Unknown Linux application",
     "Unknown local provider.",
     "Unknown local service.",
     "Unknown window.",

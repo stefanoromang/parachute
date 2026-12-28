@@ -1,10 +1,22 @@
 /* Parts shared by every Parachute window. See design/COMPONENTS.md. */
 :root {
   color-scheme: dark;
-  --ui:
-    -apple-system, BlinkMacSystemFont, "SF Pro Display",
-    "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  --ui: var(--font-ui);
+  --mono: var(--font-mono);
+  --display: var(--font-display);
+  /* Pink to magenta to purple to indigo to blue, always in this order. */
+  --brand: linear-gradient(
+    45deg,
+    var(--color-brand-pink) 0%,
+    var(--color-brand-magenta) 25%,
+    var(--color-brand-purple) 50%,
+    var(--color-brand-indigo) 72%,
+    var(--color-brand-blue) 100%
+  );
+  /* The same, a quarter darker, for white words on top of it. */
+  --brand-shaded:
+    linear-gradient(var(--color-brand-shade), var(--color-brand-shade)),
+    var(--brand);
   --surface: linear-gradient(
     var(--color-surface-top),
     var(--color-surface-bottom)
@@ -23,6 +35,8 @@ html {
   background: transparent;
   color: var(--color-text);
   font: 400 var(--size-label) / 1.45 var(--ui);
+  /* Zen Dots and Bruno Ace have one weight. A made-up bold would smear them. */
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
 }
 body {

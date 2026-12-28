@@ -28,11 +28,19 @@ const here = () =>
         ? "this PC"
         : "this computer",
   );
+// CollectivIQ's gateway. The address is fixed, so a key can never be sent to
+// a server somebody typed by mistake.
+const collectivIQ = {
+  address: "https://api.prod.collectiviq.ai/v1",
+  shown: "api.prod.collectiviq.ai",
+};
 const heights = {
   welcome: 0,
   mic: 0.12,
   voice: 0.12,
   ai: 0.24,
+  collectiviq: 0.24,
+  other: 0.24,
   chatgpt: 0.24,
   local: 0.24,
   key: 0.24,
@@ -53,6 +61,8 @@ const path = () => [
 ];
 const place = {
   voice: "mic",
+  collectiviq: "ai",
+  other: "ai",
   chatgpt: "ai",
   local: "ai",
   key: "ai",
@@ -338,7 +348,15 @@ const screens = {
         "button.way" + (kind ? "." + kind : ""),
         { onclick: () => go(next) },
         badge && h("em", null, badge),
-        draw(icon),
+        // The AI Solution logo, as supplied. The title below says who it is,
+        // so the picture says nothing to a screen reader.
+        icon === "collectiviq"
+          ? h(
+              "span.maker",
+              null,
+              h("img", { src: "brand/ai-solution-logo-dark.png", alt: "" }),
+            )
+          : draw(icon),
         h("span", null, h("strong", null, title), h("small", null, text)),
       );
     show(
@@ -354,34 +372,34 @@ const screens = {
         null,
         way(
           "big",
-          "chat",
-          tr("Use ChatGPT"),
+          "collectiviq",
+          tr("Use CollectivIQ"),
           tr(
-            "Sign in with the account you have. Requests count toward your plan.",
+            "Add your CollectivIQ API key. The server is already set up for you.",
           ),
-          "chatgpt",
-          tr("Best for most people"),
+          "collectiviq",
+          tr("Recommended"),
         ),
         way(
           "",
           "here",
           tr("Keep it on {computer}", { computer: here() }),
-          tr("Private and free. One 1.9 GB download."),
+          tr("Private and free. Your screen and voice stay here."),
           "local",
         ),
         way(
           "",
-          "key",
-          tr("Use an API key"),
-          tr("OpenAI, Google, OpenRouter, Vercel and more."),
-          "key",
+          "chat",
+          tr("Use ChatGPT"),
+          tr("Sign in with the account you have."),
+          "chatgpt",
         ),
         way(
           "",
           "server",
-          tr("Connect your own server"),
-          tr("On your network or online, if it’s OpenAI compatible."),
-          "server",
+          tr("Another key or server"),
+          tr("OpenAI, Google, OpenRouter, or your own server."),
+          "other",
         ),
       ),
       foot(
@@ -499,7 +517,8 @@ const screens = {
       if (current()) go("chatgpt", reason(error));
     }
   },
-  async local() {
+  // fresh: they asked for the download, so models found here aren't offered.
+  async local(fresh) {
     const memory = line("", tr("Enough memory"), " ");
     const storage = line("", tr("Enough storage"), " ");
     const model = line(
@@ -528,11 +547,33 @@ const screens = {
     );
     const mine = token;
     let busy = false;
+    // Whether they pressed Download or Cancel on this screen.
+    let touched = false;
+    // Somebody who already runs a model here for OpenCode can use that one.
+    // The search runs beside this screen, so nobody waits for it, and it
+    // never takes the screen away from a download that was started.
+    if (!fresh)
+      Promise.resolve(sky.invoke("localModels"))
+        .catch(() => [])
+        .then((found) => {
+          // Only a real list of models counts, whatever came back.
+          const models = Array.isArray(found)
+            ? found.filter(
+                (m) =>
+                  typeof m?.id === "string" && typeof m.address === "string",
+              )
+            : [];
+          if (mine === token && !touched && models.length) {
+            token++;
+            screens.yours(models);
+          }
+        });
     const working = (value) => {
       busy = cancel.disabled = next.disabled = value;
     };
     const change = async (action) => {
       if (busy || mine !== token) return;
+      if (action !== "check") touched = true;
       working(true);
       try {
         const state = await sky.invoke("onDevice", action);
@@ -816,7 +857,151 @@ const screens = {
     );
     read();
   },
-  server() {
+  // The two keys and the two servers that the last card on the AI screen
+  // stands for. Each has its own screen behind it.
+  other() {
+    const way = (icon, title, text, next) =>
+      h(
+        "button.way",
+        { onclick: () => go(next) },
+        draw(icon),
+        h("span", null, h("strong", null, title), h("small", null, text)),
+      );
+    show(
+      copy(
+        tr("Another key or server"),
+        tr("For a key from another company, or a server of your own."),
+        true,
+      ),
+      h(
+        ".ways.two-ways.in.d2",
+        null,
+        way(
+          "key",
+          tr("Use an API key"),
+          tr("OpenAI, Google, OpenRouter, Vercel and more."),
+          "key",
+        ),
+        way(
+          "server",
+          tr("Connect your own server"),
+          tr("On your network or online, if it’s OpenAI compatible."),
+          "server",
+        ),
+      ),
+      foot(link(tr("Choose another way"), () => go("ai"))),
+    );
+  },
+  collectiviq() {
+    screens.server(collectivIQ);
+  },
+  // The models found on this computer. Choosing one connects to its server
+  // here, which is then tested like any other before it's used.
+  yours(models) {
+    const mine = token;
+    let chosen = (models.find((m) => m.sees) || models[0]).id;
+    const tag = h("span.tag");
+    const below = h("div");
+    const pick = () => models.find((m) => m.id === chosen);
+    const next = primary(tr("Use this model"), use);
+    async function use() {
+      const model = pick();
+      next.disabled = true;
+      tag.replaceChildren(h("i.st.go"), tr("Testing"));
+      below.replaceChildren();
+      try {
+        const checked = await sky.invoke(
+          "inspectServer",
+          model.address,
+          "",
+          model.id,
+        );
+        if (mine !== token) return;
+        if (checked.models[0]?.id !== model.id || !checked.models[0].sees)
+          throw Error(
+            "This model can’t see pictures, so it can’t help on screen.",
+          );
+        const saved = await sky.invoke("connect", {
+          connection: "custom",
+          model: model.id,
+          key: "",
+          address: checked.root,
+        });
+        if (mine !== token) return;
+        if (!saved) throw Error("That couldn’t be saved.");
+        prefs = saved;
+        after();
+      } catch (error) {
+        if (mine !== token) return;
+        const text = reason(error);
+        const silent = text === tr("No answer from this address.");
+        tag.replaceChildren(
+          h("i.st.no"),
+          tr(silent ? "No answer" : "Not connected"),
+        );
+        below.replaceChildren(
+          h(
+            ".from",
+            { role: "alert" },
+            silent
+              ? tr("Its server isn’t running. Start it, then try again.")
+              : tr(text),
+          ),
+        );
+        next.disabled = false;
+        next.textContent = tr("Try again");
+      }
+    }
+    show(
+      copy(
+        tr("Private on {computer}", { computer: here() }),
+        tr("Already on {computer}. Your screen and voice stay here.", {
+          computer: here(),
+        }),
+        true,
+      ),
+      h(
+        ".card.in.d2",
+        null,
+        h(
+          ".keyw",
+          null,
+          h("strong", null, tr("From your OpenCode settings")),
+          tag,
+        ),
+        choices(
+          tr("Model"),
+          models.map((m) => ({
+            value: m.id,
+            title: m.name,
+            detail: m.sees
+              ? tr("{service}. Can see your screen.", { service: m.service })
+              : tr("{service}. May not see pictures.", { service: m.service }),
+          })),
+          chosen,
+          (id) => {
+            chosen = id;
+            tag.replaceChildren();
+            below.replaceChildren();
+            next.disabled = false;
+            next.textContent = tr("Use this model");
+          },
+        ),
+        below,
+      ),
+      foot(
+        link(tr("Download a small one instead"), () => {
+          // A test that is still running belongs to the screen they left.
+          token++;
+          screens.local(true);
+        }),
+        next,
+      ),
+    );
+  },
+  // With a fixed address, only the key is asked for. CollectivIQ's gateway
+  // speaks the same protocol as any other server here.
+  server(fixed) {
     const mine = token;
     const address = h("input.field", {
       "aria-label": tr("Server address"),
@@ -857,7 +1042,9 @@ const screens = {
       chosen = save = null;
       tag.replaceChildren();
       below.replaceChildren();
-      next.disabled = !/^https?:\/\/[^/\s]+/i.test(address.value.trim());
+      next.disabled =
+        !/^https?:\/\/[^/\s]+/i.test(address.value.trim()) ||
+        (!!fixed && !key.value.trim());
       step();
     }
     function read() {
@@ -868,6 +1055,15 @@ const screens = {
       const local = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i;
       const open = /^http:/i.test(value) && !local.test(value);
       key.hidden = false;
+      if (fixed)
+        return note.replaceChildren(
+          safe(
+            tr(
+              "Your screen and requests go only to {address}. Voice stays on {computer}.",
+              { address: fixed.shown, computer: here() },
+            ),
+          ),
+        );
       note.replaceChildren(
         safe(
           open
@@ -916,6 +1112,8 @@ const screens = {
             );
           tag.replaceChildren(h("i.st.ok"), tr("Connected"));
           key.hidden = true;
+          // Somebody with a CollectivIQ key picks from its list, never by hand.
+          if (fixed) named.hidden = true;
           chosen = (
             visible.find((m) => m.id === had && m.sees !== false) || first
           ).id;
@@ -1037,26 +1235,41 @@ const screens = {
       field.onkeydown = (event) => {
         if (event.key === "Enter" && !next.disabled) next.click();
       };
+    if (fixed) {
+      address.value = fixed.address;
+      address.hidden = true;
+      key.classList.remove("short");
+      key.setAttribute("aria-label", tr("CollectivIQ API key"));
+      key.placeholder = tr("Paste your CollectivIQ API key");
+    }
     show(
-      copy(
-        tr("Connect your own server"),
-        tr(
-          "Anything that speaks the OpenAI API works, like Ollama, LM Studio or vLLM.",
-        ),
-        true,
-      ),
+      fixed
+        ? copy(
+            tr("Use CollectivIQ"),
+            tr(
+              "Paste your CollectivIQ API key. Then choose a model from your list.",
+            ),
+            true,
+          )
+        : copy(
+            tr("Connect your own server"),
+            tr(
+              "Anything that speaks the OpenAI API works, like Ollama, LM Studio or vLLM.",
+            ),
+            true,
+          ),
       h(
         ".card.in.d2",
         null,
-        h(".keyw", null, address, tag),
-        key,
+        fixed ? h(".keyw", null, key, tag) : h(".keyw", null, address, tag),
+        fixed ? address : key,
         named,
         note,
         below,
       ),
       foot(next),
     );
-    if (prefs.customBaseUrl) address.value = prefs.customBaseUrl;
+    if (!fixed && prefs.customBaseUrl) address.value = prefs.customBaseUrl;
     read();
   },
   access() {

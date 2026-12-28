@@ -245,7 +245,7 @@ Parachute doesn’t have an AI of its own. You choose one, and you can change it
 
 **Two ways to talk to an AI.** Normally, your AI gets text and a picture of your screen only when you ask for something. In a **live conversation** it hears you directly and follows along until you stop. That feels quicker and costs more, and your voice goes to that company.
 
-**What the private AI does with a request.** It first decides from your words alone whether you want an answer or want something done. Then it either explains what it sees, or acts step by step. It’s a small model. It finds single buttons well and often loses its way in longer tasks. [The results](docs/desktop-benchmarks.md#the-private-ai-on-this-computer) show how often.
+**What the private AI does with a request.** It first decides from your words alone whether you want an answer or want something done. Then it either explains what it sees, or acts step by step. It’s a small model. It finds single buttons well and often loses its way in longer tasks. The results show how often.
 
 **Follow-up questions.** With an API key, ChatGPT or your own server, Parachute remembers the conversation while the connection is open. With a key or your own server, that’s the last four questions and answers. A request you interrupt counts too, so “No, make it green” still makes sense. If you ask in English about something it just said, it can answer from memory without another picture of your screen.
 
@@ -306,7 +306,7 @@ Parachute doesn’t have an AI of its own. You choose one, and you can change it
 
 **Code and tests.** [ai.js](app/ai.js) lists the services and first models. [providers.js](app/providers.js) keeps the settings and keys, and [connections.js](app/connections.js) checks a key or server before it’s saved. [connector.js](app/connector.js) gets the ChatGPT program, and [on-device.js](app/on-device.js) runs the private model. Both use [download.js](app/download.js). [certificates.js](app/certificates.js) adds the certificates your system trusts, and [proxy.js](app/proxy.js) follows its proxy setting. [conversation.js](app/conversation.js) spots follow-up questions. Each service has [its own client](#the-files). Tests: [connections](test/connections.test.js), [certificates](test/certificates.test.js), [proxy](test/proxy.test.js), [provider environment](test/provider-environment.test.js), [custom gateway](test/custom-gateway.test.js), [subscription](test/subscription.test.js), [Gemini](test/gemini.test.js), [local vision](test/local-vision.test.js), [conversation](test/conversation.test.js).
 
-More: [what each one costs](docs/costs.md) · [running it all locally](docs/local.md) · [how fast they are](docs/latency.md)
+More: what each one costs · [running it all locally](docs/local.md) · how fast they are
 
 ## Permissions
 
@@ -317,7 +317,7 @@ Parachute can only see and click if your computer allows it. Each system does th
 | Mac | Microphone, seeing the screen, and clicking and typing | The system asks for the microphone. For the other two, you drag Parachute into a list in System Settings |
 | Windows | Nothing up front | The microphone has a switch in Windows Settings. While it’s off, setup, the menu and **Settings → Access** say so and open it |
 | Linux, GNOME with Wayland | Sharing the screen and remote control | One system dialog covers both |
-| Linux, X11 and Hyprland | Nothing, but it needs [a few desktop tools](docs/linux.md) | You install them |
+| Linux, X11 and Hyprland | Nothing, but it needs a few desktop tools | You install them |
 
 ### Rules
 
@@ -356,7 +356,7 @@ Parachute can only see and click if your computer allows it. Each system does th
 </tr>
 </table>
 
-**Code and tests.** [Computer check](app/diagnostics.js) has [independent probe tests](test/diagnostics.test.js). [permissions.js](app/permissions.js) reads and asks for each permission, and [helper.js](app/helper.js) is the tile you drag. Tests: [onboarding](test/onboarding.test.js), [GNOME](test/gnome.test.js).
+**Code and tests.** [Computer check](app/diagnostics.js) has [independent probe tests](test/diagnostics.test.js). [permissions.js](app/permissions.js) reads and asks for each permission, and [helper.js](app/helper.js) is the tile you drag. Tests: [onboarding](test/onboarding.test.js), GNOME.
 
 ## The bar
 
@@ -426,7 +426,7 @@ On Linux, setup checks for Whisper on this computer. It checks again when you re
 | Only your computer | The normal way on a Mac and on Windows, with ChatGPT, any key or your own server |
 | The AI | In a live conversation. Also with ChatGPT when **Turn speech into text on this computer** is off, or with OpenRouter on Linux when the model understands speech |
 
-**Why it feels quick.** Parachute starts turning your words into text during the short pause at the end of your sentence. If you keep talking, it throws that away and waits. A built-in command such as “Scroll down” can run in [about a quarter of a second](docs/fast-voice.md).
+**Why it feels quick.** Parachute starts turning your words into text during the short pause at the end of your sentence. If you keep talking, it throws that away and waits. A built-in command such as “Scroll down” can run in about a quarter of a second.
 
 **When it thinks you’re done.** A whole local shortcut such as “Scroll down” can run after 0.26 seconds of quiet. For longer requests Parachute gives you 1.2 seconds to find the next word. If the AI gets a voice clip directly, Parachute waits 1.2 seconds, or 0.9 seconds with ChatGPT’s **Fast** mode.
 
@@ -444,7 +444,7 @@ If the bundled Whisper takes 300 ms or more to warm up or transcribe a clip, Par
 
 **On a busy computer.** The bundled Whisper uses up to four processor threads and leaves one free, because its threads wait for each other and a single busy processor would hold up all of them. On Windows it also goes before programs that keep the processor busy. It works only while it turns a clip into text. When memory is full, Windows moves programs that nobody used for a minute out to the disk. Bringing the speech program back took 5 seconds, and over a minute while the disk was busy. So Parachute asks Windows to leave the 170 MB it needs in memory. Windows can still take them back if it has nothing else left. If a clip then takes too long or gets lost, Parachute says that memory is full. After a clip that took too long, it keeps the program once, because starting it again would take even longer.
 
-**Which language you speak.** On **Automatic**, Parachute starts with the language of your computer. It remembers the language of the last completed request. Previews and discarded guesses can’t change it. If a sentence sounds like another one, Parachute reads it again in that language. A short request can sound like almost any language: the small speech model takes “Abre Chrome” for Polish. So the languages your computer is set to count for more, and so does English, because an accent can make it sound like Hindi or Malay. Words that are common on a computer, such as “tab” and “browser”, help in English, Arabic, Chinese, French, Hindi, Japanese and Korean, each only in its own language. Chinese is written in the characters of the language you chose or, on Automatic, of your computer. Small uses a plain list of English computer terms to reduce extra quotation marks around text to type, and a shorter list for very short clips. The list includes no private names or words from the screen. See [how we test recognition](docs/voice-recognition.md). [The results](docs/fast-voice.md#how-well-it-hears) are in the voice guide.
+**Which language you speak.** On **Automatic**, Parachute starts with the language of your computer. It remembers the language of the last completed request. Previews and discarded guesses can’t change it. If a sentence sounds like another one, Parachute reads it again in that language. A short request can sound like almost any language: the small speech model takes “Abre Chrome” for Polish. So the languages your computer is set to count for more, and so does English, because an accent can make it sound like Hindi or Malay. Words that are common on a computer, such as “tab” and “browser”, help in English, Arabic, Chinese, French, Hindi, Japanese and Korean, each only in its own language. Chinese is written in the characters of the language you chose or, on Automatic, of your computer. Small uses a plain list of English computer terms to reduce extra quotation marks around text to type, and a shorter list for very short clips. The list includes no private names or words from the screen. See [how we test recognition](docs/voice-recognition.md). The results are in the voice guide.
 
 When Small starts in English and gives another language more than half the probability, it restores the full window for the second reading. An accent or a noise can make Small name another language for English words, so in the shorter window English words stay English unless the other language is clear. A built-in command or Stop in the other language is taken at once, and so is a language your computer is set to. Otherwise English keeps its words when it has at least a fifth of the probability, or when the full window hears English. If Automatic picks English with less than half the probability and hears a literal “type” command, Parachute withholds those words and lets you try again. The speech still interrupts work in progress. The language estimate cannot tell you whether a name or number was heard correctly.
 
@@ -586,7 +586,7 @@ On Windows, the first command after choosing a screen or pressing **Carry on** c
 | **SEE-9** | The full image used for safety checks and the crop come from one capture. Map the next point back to the shared screen, check the target and ask as usual. No input if the display changes or the point falls outside the crop. |
 | **SEE-10** | Windows can refuse live video of the screen even if its settings allow pictures. Then Parachute takes a single picture each time it needs one, of the same screen. It never does that if a Windows setting or whoever manages the computer turned pictures off. Recording and **One window only** still need live video. |
 
-**Code and tests.** [share.js](app/share.js) picks the screen. The `capture` and `media` functions in [main.js](app/main.js) take the pictures. [map.js](app/controls/map.js) turns button names into a list and leaves out anything that looks private. [platform.js](app/controls/platform.js) reads them through [mac.js](app/controls/mac.js), [windows.js](app/controls/windows.js) or [linux.js](app/controls/linux.js), in a separate [worker](app/controls/worker.js). Tests: [share](test/share.test.js), [control guard](test/control-guard.test.js), [Mac](test/mac-controls.test.js), [Windows](test/windows-controls.test.js) and [Linux](test/linux-controls.test.js) controls.
+**Code and tests.** [share.js](app/share.js) picks the screen. The `capture` and `media` functions in [main.js](app/main.js) take the pictures. [map.js](app/controls/map.js) turns button names into a list and leaves out anything that looks private. [platform.js](app/controls/platform.js) reads them through [mac.js](app/controls/mac.js), [windows.js](app/controls/windows.js) or linux.js, in a separate [worker](app/controls/worker.js). Tests: [share](test/share.test.js), [control guard](test/control-guard.test.js), [Mac](test/mac-controls.test.js), [Windows](test/windows-controls.test.js) and Linux controls.
 
 ## Clicking and typing
 
@@ -693,7 +693,7 @@ On a Mac, the part of Parachute that checks where keys go starts when the bar op
 </tr>
 </table>
 
-**Code and tests.** [guard.js](app/controls/guard.js) holds the checks around every step, and [pointer.js](app/pointer.js) borrows the mouse. [native.js](app/native.js) sends the input on a Mac and on Windows, with [mac-keys.js](app/mac-keys.js) to find the keys of a Mac, [linux.js](app/linux.js) and [gnome.js](app/gnome.js) on Linux. [paste.js](app/paste.js) types through the clipboard, [front.js](app/controls/front.js) knows which app is in front, and [forward-mac.js](app/controls/forward-mac.js) brings a Mac window forward. Tests: [control guard](test/control-guard.test.js), [control references](test/control-references.test.js), [pointer](test/pointer.test.js), [input guard](test/input-guard.test.js), [paste](test/paste.test.js), [windows coming forward](test/mac-forward.test.js), [keyboard approval](test/keyboard-approval.test.js), [target check](test/target-check.test.js), [apps with more rights](test/windows-rights.test.js).
+**Code and tests.** [guard.js](app/controls/guard.js) holds the checks around every step, and [pointer.js](app/pointer.js) borrows the mouse. [native.js](app/native.js) sends the input on a Mac and on Windows, with [mac-keys.js](app/mac-keys.js) to find the keys of a Mac, linux.js and gnome.js on Linux. [paste.js](app/paste.js) types through the clipboard, [front.js](app/controls/front.js) knows which app is in front, and [forward-mac.js](app/controls/forward-mac.js) brings a Mac window forward. Tests: [control guard](test/control-guard.test.js), [control references](test/control-references.test.js), [pointer](test/pointer.test.js), [input guard](test/input-guard.test.js), [paste](test/paste.test.js), [windows coming forward](test/mac-forward.test.js), [keyboard approval](test/keyboard-approval.test.js), [target check](test/target-check.test.js), [apps with more rights](test/windows-rights.test.js).
 
 ## Asking first
 
@@ -796,7 +796,7 @@ You never have to fight Parachute for your computer.
 
 When the AI itself presses Escape, such as to close a search bar, that key goes to the app and never stops Parachute. For about 0.15 seconds, your own <kbd>Esc</kbd> goes there too. **Stop** always works.
 
-On Linux, people can choose how much mouse movement counts, under **Settings → More**. Parachute can’t always tell there that you’ve started typing, so use Stop or click the bar. Where the system keeps <kbd>Esc</kbd> for itself, such as Hyprland, people use [their own stop shortcut](docs/linux.md).
+On Linux, people can choose how much mouse movement counts, under **Settings → More**. Parachute can’t always tell there that you’ve started typing, so use Stop or click the bar. Where the system keeps <kbd>Esc</kbd> for itself, such as Hyprland, people use their own stop shortcut.
 
 On Windows, a remote desktop that fills the screen sends every key to the other computer, also <kbd>Esc</kbd> and Parachute’s shortcut. Windows tells Parachute nothing about those keys. The bar stays on top, and a click on it pauses. [The guide](docs/commands.md#your-mouse-and-parachute) names the setting that keeps the keys on this computer.
 
@@ -1006,7 +1006,7 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 
 Parachute lives where you’d look for it: in the menu bar and the Dock on a Mac, or in the tray and the taskbar on Windows. The menu says what’s going on and has the few things people open it for. If something needs you, that comes first.
 
-The shortcut is Ctrl + Space. If that isn’t free, Parachute tries Alt + Space and then Ctrl + Alt + Space. On GNOME with Wayland, Hyprland, niri and Sway, people set the shortcut [in their desktop](docs/linux.md).
+The shortcut is Ctrl + Space. If that isn’t free, Parachute tries Alt + Space and then Ctrl + Alt + Space. On GNOME with Wayland, Hyprland, niri and Sway, people set the shortcut in their desktop.
 
 ### Rules
 
@@ -1140,7 +1140,7 @@ There are four different things here, and it helps to keep them apart.
 | The app itself: menus, setup, settings | English, Korean, Simplified Chinese and Traditional Chinese. It follows your system, and uses English for the rest |
 | Built-in commands | Full in English, more in Chinese, and [the most common phrases](app/phrases.json) in many others |
 | What you say and what the AI answers | **Settings → Voice → Language**, or automatic. It depends on the speech program and your AI |
-| The guides | The README in [74 languages](docs/languages/README.md) |
+| The guides | The README in 74 languages |
 
 ### Rules
 
@@ -1221,9 +1221,9 @@ The [Windows ARM check](.github/workflows/windows-arm.yml) builds a separate dev
 
 On X11, GNOME’s newer apps, such as Files, Text Editor and Calculator, only say where things are inside their own window. Parachute asks X11 where that window is, so it looks in the right place. The older Text Editor in Ubuntu 22.04 can’t say what’s at a point, so its buttons have no names, and Parachute clicks what it sees in the picture.
 
-[How to set up each Linux desktop](docs/linux.md)
+How to set up each Linux desktop
 
-**Code and tests.** [native.js](app/native.js), [linux.js](app/linux.js) with [its connection to X11](app/x11.js), [the keys it borrows](app/x11-keys.js) and [the switch for input methods](app/input-method.js), [gnome.js](app/gnome.js) with [its helper](app/gnome-portal.py) and [the screen it reads](app/pipewire.py), and [wayland.js](app/wayland.js) for niri and Sway. Tests: [Linux](test/linux.test.js), [X11 keys](test/x11-keys.test.js), [input methods](test/input-method.test.js), [GNOME](test/gnome.test.js), [Wayland](test/wayland.test.js), [Windows keys](test/windows-extended-keys.test.js).
+**Code and tests.** [native.js](app/native.js), linux.js with its connection to X11, the keys it borrows and [the switch for input methods](app/input-method.js), gnome.js with its helper and the screen it reads, and wayland.js for niri and Sway. Tests: Linux, X11 keys, [input methods](test/input-method.test.js), GNOME, Wayland, [Windows keys](test/windows-extended-keys.test.js).
 
 ## How the app is put together
 
@@ -1272,7 +1272,7 @@ flowchart LR
 | Where everything comes together | [main.js](app/main.js) |
 | Understanding a request | [commands.js](app/commands.js), [shortcuts.js](app/shortcuts.js), [phrases.json](app/phrases.json), [languages.js](app/languages.js), [conversation.js](app/conversation.js), [workflows.js](app/workflows.js) |
 | Checks, questions and numbers | Everything in [app/controls](app/controls) |
-| Mouse, keyboard and screen | [native.js](app/native.js), [pointer.js](app/pointer.js), [input-guard.js](app/input-guard.js), [paste.js](app/paste.js), [share.js](app/share.js), [linux.js](app/linux.js), [input-method.js](app/input-method.js), [gnome.js](app/gnome.js), [wayland.js](app/wayland.js), [windows-apps.js](app/windows-apps.js) |
+| Mouse, keyboard and screen | [native.js](app/native.js), [pointer.js](app/pointer.js), [input-guard.js](app/input-guard.js), [paste.js](app/paste.js), [share.js](app/share.js), linux.js, [input-method.js](app/input-method.js), gnome.js, wayland.js, [windows-apps.js](app/windows-apps.js) |
 | Voice | [audio.js](app/audio.js), [speech.js](app/speech.js), [whisper.js](app/whisper.js), [local-services.js](app/local-services.js) |
 | Choosing an AI | [ai.js](app/ai.js), [providers.js](app/providers.js), [connections.js](app/connections.js), [connector.js](app/connector.js), [on-device.js](app/on-device.js), [download.js](app/download.js), [certificates.js](app/certificates.js), [proxy.js](app/proxy.js), [gateway-url.js](app/gateway-url.js) |
 | ChatGPT | [codex.js](app/codex.js) |
@@ -1293,21 +1293,21 @@ flowchart LR
 | `npm run check` | Formatting and all automated tests, with pretend desktops and pretend AIs | Every code change |
 | `npm run smoke` | Opens real Parachute windows with simulated displays. Checks screen selection, delayed capture and Stop with [two screens](scripts/screen-fixture.js). Doesn’t contact an AI | Anything people see, or that touches the desktop |
 | `npm run smoke:browser` | Waits for the local page to render. Checks isolation, named controls, missing previews, refusal, page changes, Stop and cleanup | Each desktop CI run |
-| `npm run bench:scroll` | [Scroll made-up pages](docs/desktop-benchmarks.md#scrolling) in a hidden window. Real scrolls must be noticed, and nothing else may count as one | Each desktop CI run |
-| [X11 screen check](scripts/x11-capture.js) | Open and release a stream twice and verify that both colored panels swap sides on a fresh 1920 × 1200 virtual display | Trusted builds on GitHub-hosted Linux |
+| `npm run bench:scroll` | Scroll made-up pages in a hidden window. Real scrolls must be noticed, and nothing else may count as one | Each desktop CI run |
+| X11 screen check | Open and release a stream twice and verify that both colored panels swap sides on a fresh 1920 × 1200 virtual display | Trusted builds on GitHub-hosted Linux |
 | [Windows input checks](scripts/windows-readback.js) | Verify one native click at the center of a local button, wheel movement, arrow events and typed text in temporary Chromium windows. A window change or cancellation must stop typing. | Trusted pull requests and pushes to main on GitHub-hosted Windows |
 | [Spoken requests](scripts/spoken-window.js) | The real app with real clicks, keys and pictures of the screen, and a pretend microphone, speech server and AI. Someone speaks, clicks the bar at every moment, moves the mouse, or takes over in another window. The text must land in the right window, or nowhere. With a second display, also requests on that one | Trusted pull requests and pushes to main, on GitHub-hosted Mac, Windows and Linux, and with two pretend displays on Linux |
-| `npm run bench:desktop` and `npm run bench:desktop:window` | [Verify task outcomes](docs/desktop-benchmarks.md) in memory and in a hidden Electron window, counting wrong actions and false pauses | Each desktop CI run |
-| `npm run test:voice` | [How well it hears spoken requests](docs/fast-voice.md) in a quiet and a noisy room, and what interrupts it. Needs the built speech server and a Mac’s voices | Changes to voice |
-| `npm run test:understanding` | [How well a real AI carries out everyday tasks](docs/desktop-benchmarks.md#everyday-tasks-with-a-real-ai) in stand-in apps. Uses your ChatGPT plan | Changes to what the AI is told, run by hand |
+| `npm run bench:desktop` and `npm run bench:desktop:window` | Verify task outcomes in memory and in a hidden Electron window, counting wrong actions and false pauses | Each desktop CI run |
+| `npm run test:voice` | How well it hears spoken requests in a quiet and a noisy room, and what interrupts it. Needs the built speech server and a Mac’s voices | Changes to voice |
+| `npm run test:understanding` | How well a real AI carries out everyday tasks in stand-in apps. Uses your ChatGPT plan | Changes to what the AI is told, run by hand |
 | `npm run audit:deps` | Checks the packages we depend on | Changes to packages |
 | `npm run pack` | Builds the app on your computer, as **Parachute Dev** | Changes to packaging |
 
-Every pull request runs these on Mac, Windows and Linux. The same job builds the app and, on Mac and Windows, tries the packaged speech and AI programs. A build command that exits unsuccessfully or is killed must fail the build. The [daily report test](docs/desktop-benchmarks.md#daily-report) sends synthetic speech through Whisper and checks the resulting draft in a hidden editor. Linux builds the same pinned speech server for this test only. Linux downloads still require a separate local speech server for transcription.
+Every pull request runs these on Mac, Windows and Linux. The same job builds the app and, on Mac and Windows, tries the packaged speech and AI programs. A build command that exits unsuccessfully or is killed must fail the build. The daily report test sends synthetic speech through Whisper and checks the resulting draft in a hidden editor. Linux builds the same pinned speech server for this test only. Linux downloads still require a separate local speech server for transcription.
 
 What automated tests can’t tell us is how Parachute feels on a real computer: your microphone, your display, your apps. That’s why a report such as “I tried this on Windows 11 and it worked” is so useful.
 
-For a release, the Mac and Windows downloads are signed, the Mac one is also checked by Apple, and [a separate job](.github/workflows/verify-downloads.yml) downloads what was published and checks it. On the official hosted desktops, the checks compare the downloaded app code and assets with the release source and verify startup. The [release task test](scripts/test-release.sh) runs the hidden editor scenario with the downloaded speech server on Mac and Windows and a separate test server on Linux. Only [the maintainer](GOVERNANCE.md) publishes releases. [Every step](CONTRIBUTING.md#package-a-build)
+For a release, the Mac and Windows downloads are signed, the Mac one is also checked by Apple, and a separate job downloads what was published and checks it. On the official hosted desktops, the checks compare the downloaded app code and assets with the release source and verify startup. The [release task test](scripts/test-release.sh) runs the hidden editor scenario with the downloaded speech server on Mac and Windows and a separate test server on Linux. Only the maintainer publishes releases. [Every step](CONTRIBUTING.md#package-a-build)
 
 The [Windows launch check](scripts/test-windows-launch.ps1) uses a fresh temporary profile for each copy. If a helper still has a file open after the app exits, the check gives it up to five seconds to release the file. A profile that can’t be removed fails the check.
 
@@ -1335,7 +1335,7 @@ Things we know about. [The roadmap](ROADMAP.md) says what comes next, and [the o
 4. **Run it yourself.** You need Node.js 24. [CONTRIBUTING.md](CONTRIBUTING.md#run-a-local-copy) has the commands.
 5. **Follow one request through the code.** Start at `run` in [main.js](app/main.js) with “scroll down”, then with something only an AI can do.
 6. **Read [the security page](SECURITY.md)** before you change anything that clicks, types, asks or sends.
-7. **Pick something small.** Until 31 December 2026 we’re [focusing on fixing bugs](ANNOUNCEMENT.md), so a bug you can reproduce is the best place to start.
+7. **Pick something small.** Until 31 December 2026 we’re focusing on fixing bugs, so a bug you can reproduce is the best place to start.
 
 ## Words we use
 

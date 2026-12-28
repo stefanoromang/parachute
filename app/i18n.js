@@ -1,6 +1,4 @@
 const korean = {
-  "Paused · Open the app in Wayland mode to type.":
-    "일시 정지 · 입력하려면 앱을 Wayland 모드로 여세요.",
   "Parachute checks one picture of your screen on this computer, then discards it.":
     "Parachute가 이 컴퓨터에서 화면을 한 번 캡처해 확인한 뒤 삭제합니다.",
   "Check screen": "화면 확인",
@@ -562,8 +560,8 @@ const korean = {
   "Nothing found. Only models that can see are listed.":
     "찾을 수 없습니다. 이미지를 볼 수 있는 모델만 표시됩니다.",
   "Uses the plan you already have": "이미 사용 중인 요금제를 사용합니다",
-  "Private and free. One 1.9 GB download.":
-    "비공개이며 무료입니다. 1.9GB를 한 번 다운로드합니다.",
+  "Private and free. Your screen and voice stay here.":
+    "비공개이며 무료입니다. 화면과 음성은 여기에 남습니다.",
   "API key": "API 키",
   "OpenAI, Google, OpenRouter, Vercel and more":
     "OpenAI, Google, OpenRouter, Vercel 등",
@@ -757,9 +755,6 @@ const korean = {
   "It reads your screen and works out the steps. You can switch any time.":
     "AI가 화면을 읽고 필요한 단계를 정합니다. 언제든지 바꿀 수 있습니다.",
   "Use ChatGPT": "ChatGPT 사용",
-  "Sign in with the account you have. Requests count toward your plan.":
-    "기존 계정으로 로그인하세요. 요청은 요금제 사용량에 포함됩니다.",
-  "Best for most people": "대부분의 사용자에게 추천",
   "Keep it on {computer}": "{computer}에서만 사용",
   "Use an API key": "API 키 사용",
   "Connect your own server": "내 서버 연결",
@@ -866,16 +861,9 @@ const korean = {
     "반복되는 동작을 일시 중지했습니다. 계속하려면 요청하세요.",
   "Paused · This is taking a while. Check the screen, then carry on if it’s going well.":
     "일시 중지 · 시간이 오래 걸리고 있습니다. 화면을 확인하고 잘 진행되고 있으면 계속하세요.",
-  "Paused · GNOME couldn’t confirm your keyboard layout.":
-    "일시 중지 · GNOME에서 키보드 배열을 확인할 수 없습니다.",
 
   "Focus a window before opening Parachute.":
     "Parachute를 열기 전에 대상 창을 선택하세요.",
-
-  "Use one active display on niri or Sway.":
-    "niri 또는 Sway에서는 디스플레이 하나만 활성화하세요.",
-  "Check your niri or Sway session.": "niri 또는 Sway 세션을 확인하세요.",
-  "Cannot read the Wayland session.": "Wayland 세션을 읽을 수 없습니다.",
 
   "Display changed. Ask again.":
     "디스플레이가 변경되었습니다. 다시 요청해 주세요.",
@@ -1064,14 +1052,6 @@ const korean = {
     "“로그인할 때 열기” 설정을 끄지 못했습니다.",
   "Can't verify the display selected in GNOME.":
     "GNOME에서 선택한 화면을 확인할 수 없습니다.",
-  "Input requires GNOME, Hyprland or an X11 session.":
-    "클릭과 입력은 GNOME, Hyprland 또는 X11 세션에서만 사용할 수 있습니다.",
-  "Hyprland rejected the action. Check your Hyprland version.":
-    "Hyprland가 작업을 거부했습니다. Hyprland 버전을 확인하세요.",
-  "Hyprland control currently requires a single active output.":
-    "Hyprland에서는 현재 화면을 하나만 켠 상태에서 제어할 수 있습니다.",
-  "Cannot read the Hyprland pointer.":
-    "Hyprland에서 마우스 포인터 위치를 읽을 수 없습니다.",
   "No saved workflows": "저장된 워크플로가 없습니다",
   "Workflow complete": "워크플로 완료",
   "Couldn’t confirm the result. Workflow paused.":
@@ -1111,11 +1091,42 @@ const korean = {
   "Missing local transcript.": "음성 인식 결과를 받지 못했습니다.",
   "Codex request failed.":
     "ChatGPT 연결 프로그램이 요청을 처리하지 못했습니다.",
+  "Use CollectivIQ": "CollectivIQ 사용",
+  "Add your CollectivIQ API key. The server is already set up for you.":
+    "CollectivIQ API 키를 추가하세요. 서버는 이미 설정되어 있습니다.",
+  Recommended: "추천",
+  "Sign in with the account you have.": "가지고 있는 계정으로 로그인하세요.",
+  "Another key or server": "다른 키 또는 서버",
+  "OpenAI, Google, OpenRouter, or your own server.":
+    "OpenAI, Google, OpenRouter 또는 내 서버.",
+  "For a key from another company, or a server of your own.":
+    "다른 회사의 키나 내 서버를 사용할 때.",
+  "Your screen and requests go only to {address}. Voice stays on {computer}.":
+    "화면과 요청은 {address}(으)로만 전송됩니다. 음성은 {computer}에 남습니다.",
+  "CollectivIQ API key": "CollectivIQ API 키",
+  "Paste your CollectivIQ API key": "CollectivIQ API 키 붙여넣기",
+  "Paste your CollectivIQ API key. Then choose a model from your list.":
+    "CollectivIQ API 키를 붙여넣은 다음 목록에서 모델을 선택하세요.",
+  "Use this model": "이 모델 사용",
+  "Already on {computer}. Your screen and voice stay here.":
+    "이미 {computer}에 있습니다. 화면과 음성은 여기에 남습니다.",
+  "From your OpenCode settings": "OpenCode 설정에서 찾음",
+  "Download a small one instead": "대신 작은 모델 다운로드",
+  "Its server isn’t running. Start it, then try again.":
+    "서버가 실행되고 있지 않습니다. 서버를 시작한 다음 다시 시도하세요.",
+  "{service}. Can see your screen.": "{service}. 화면을 볼 수 있습니다.",
+  "{service}. May not see pictures.":
+    "{service}. 이미지를 보지 못할 수 있습니다.",
+  "This model can’t see pictures, so it can’t help on screen.":
+    "이 모델은 이미지를 볼 수 없어 화면에서 도울 수 없습니다.",
+  "That couldn’t be saved.": "저장하지 못했습니다.",
+  "Parachute runs on Mac and Windows.":
+    "Parachute는 Mac과 Windows에서 실행됩니다.",
+  "Recommended. Add your CollectivIQ API key":
+    "추천. CollectivIQ API 키를 추가하세요",
 };
 
 const simplifiedChinese = {
-  "Paused · Open the app in Wayland mode to type.":
-    "已暂停 · 请以 Wayland 模式打开应用以便输入。",
   "Parachute checks one picture of your screen on this computer, then discards it.":
     "Parachute 会在这台电脑上检查一张屏幕截图，然后将其删除。",
   "Check screen": "检查屏幕",
@@ -1619,7 +1630,8 @@ const simplifiedChinese = {
   "Nothing found. Only models that can see are listed.":
     "未找到。仅列出能看图的模型。",
   "Uses the plan you already have": "使用你已有的套餐",
-  "Private and free. One 1.9 GB download.": "私密且免费。只需下载一次 1.9 GB。",
+  "Private and free. Your screen and voice stay here.":
+    "私密且免费。你的屏幕和语音都留在这里。",
   "API key": "API 密钥",
   "OpenAI, Google, OpenRouter, Vercel and more":
     "OpenAI、Google、OpenRouter、Vercel 等",
@@ -1804,9 +1816,6 @@ const simplifiedChinese = {
   "It reads your screen and works out the steps. You can switch any time.":
     "它会读取屏幕并规划步骤。你可以随时更换。",
   "Use ChatGPT": "使用 ChatGPT",
-  "Sign in with the account you have. Requests count toward your plan.":
-    "使用你现有的账户登录。请求会计入你的套餐。",
-  "Best for most people": "适合大多数人",
   "Keep it on {computer}": "保留在{computer}上",
   "Use an API key": "使用 API 密钥",
   "Connect your own server": "连接你自己的服务器",
@@ -1877,16 +1886,9 @@ const simplifiedChinese = {
     "已暂停重复的操作。如需继续，请告诉我。",
   "Paused · This is taking a while. Check the screen, then carry on if it’s going well.":
     "已暂停 · 这个任务用时较长。请查看屏幕，如果进展顺利，请选择“继续”。",
-  "Paused · GNOME couldn’t confirm your keyboard layout.":
-    "已暂停 · GNOME 无法确认当前的键盘布局。",
 
   "Focus a window before opening Parachute.":
     "打开 Parachute 前，请先选中目标窗口。",
-
-  "Use one active display on niri or Sway.":
-    "在 niri 或 Sway 中，请只启用一台显示器。",
-  "Check your niri or Sway session.": "请检查 niri 或 Sway 会话。",
-  "Cannot read the Wayland session.": "无法读取 Wayland 会话。",
 
   "Display changed. Ask again.": "显示设置已更改。请重新发出指令。",
   Marked: "已标记",
@@ -2133,13 +2135,6 @@ const simplifiedChinese = {
   "Parachute could not disable start at login.": "无法关闭“登录时打开”设置。",
   "Can't verify the display selected in GNOME.":
     "无法确认在 GNOME 中选择的显示器。",
-  "Input requires GNOME, Hyprland or an X11 session.":
-    "只有在 GNOME、Hyprland 或 X11 会话中才能点击和输入。",
-  "Hyprland rejected the action. Check your Hyprland version.":
-    "Hyprland 拒绝了该操作。请检查 Hyprland 的版本。",
-  "Hyprland control currently requires a single active output.":
-    "在 Hyprland 中，目前只有启用单个显示器时才能控制。",
-  "Cannot read the Hyprland pointer.": "无法读取 Hyprland 的鼠标指针位置。",
   "No saved workflows": "没有已保存的工作流",
   "Workflow complete": "工作流已完成",
   "Couldn’t confirm the result. Workflow paused.":
@@ -2177,11 +2172,41 @@ const simplifiedChinese = {
   "Use an address that starts with https://. Without it, only servers on your own network are allowed.":
     "请使用以 https:// 开头的地址。否则只能连接你自己网络中的服务器。",
   "Codex request failed.": "ChatGPT 连接器未能处理请求。",
+  "Use CollectivIQ": "使用 CollectivIQ",
+  "Add your CollectivIQ API key. The server is already set up for you.":
+    "添加你的 CollectivIQ API 密钥。服务器已经为你设置好了。",
+  Recommended: "推荐",
+  "Sign in with the account you have.": "用你现有的账号登录。",
+  "Another key or server": "其他密钥或服务器",
+  "OpenAI, Google, OpenRouter, or your own server.":
+    "OpenAI、Google、OpenRouter 或你自己的服务器。",
+  "For a key from another company, or a server of your own.":
+    "适用于其他公司的密钥，或你自己的服务器。",
+  "Your screen and requests go only to {address}. Voice stays on {computer}.":
+    "你的屏幕和请求只会发送到 {address}。语音留在{computer}上。",
+  "CollectivIQ API key": "CollectivIQ API 密钥",
+  "Paste your CollectivIQ API key": "粘贴你的 CollectivIQ API 密钥",
+  "Paste your CollectivIQ API key. Then choose a model from your list.":
+    "粘贴你的 CollectivIQ API 密钥，然后从列表中选择一个模型。",
+  "Use this model": "使用这个模型",
+  "Already on {computer}. Your screen and voice stay here.":
+    "已经在{computer}上了。你的屏幕和语音都留在这里。",
+  "From your OpenCode settings": "来自你的 OpenCode 设置",
+  "Download a small one instead": "改为下载一个小模型",
+  "Its server isn’t running. Start it, then try again.":
+    "它的服务器没有运行。请启动后重试。",
+  "{service}. Can see your screen.": "{service}。可以看到你的屏幕。",
+  "{service}. May not see pictures.": "{service}。可能看不到图片。",
+  "This model can’t see pictures, so it can’t help on screen.":
+    "这个模型看不到图片，所以无法在屏幕上帮忙。",
+  "That couldn’t be saved.": "无法保存。",
+  "Parachute runs on Mac and Windows.":
+    "Parachute 可在 Mac 和 Windows 上运行。",
+  "Recommended. Add your CollectivIQ API key":
+    "推荐。添加你的 CollectivIQ API 密钥",
 };
 
 const traditionalChinese = {
-  "Paused · Open the app in Wayland mode to type.":
-    "已暫停 · 請以 Wayland 模式開啟應用程式以便輸入。",
   "Parachute checks one picture of your screen on this computer, then discards it.":
     "Parachute 會在這部電腦上檢查一張螢幕截圖，然後將其刪除。",
   "Check screen": "檢查螢幕",
@@ -2685,7 +2710,8 @@ const traditionalChinese = {
   "Nothing found. Only models that can see are listed.":
     "找不到。僅列出能看圖的模型。",
   "Uses the plan you already have": "使用你現有的方案",
-  "Private and free. One 1.9 GB download.": "私密且免費，只需下載一次 1.9 GB。",
+  "Private and free. Your screen and voice stay here.":
+    "私密且免費。你的螢幕和語音都留在這裡。",
   "API key": "API 金鑰",
   "OpenAI, Google, OpenRouter, Vercel and more":
     "OpenAI、Google、OpenRouter、Vercel 等",
@@ -2870,9 +2896,6 @@ const traditionalChinese = {
   "It reads your screen and works out the steps. You can switch any time.":
     "它會讀取螢幕並規劃步驟。你可以隨時更換。",
   "Use ChatGPT": "使用 ChatGPT",
-  "Sign in with the account you have. Requests count toward your plan.":
-    "使用你現有的帳號登入。請求會計入你的方案。",
-  "Best for most people": "適合大多數人",
   "Keep it on {computer}": "保留在{computer}上",
   "Use an API key": "使用 API 金鑰",
   "Connect your own server": "連接你自己的伺服器",
@@ -2943,16 +2966,9 @@ const traditionalChinese = {
     "已暫停重複的操作。如需繼續，請告訴我。",
   "Paused · This is taking a while. Check the screen, then carry on if it’s going well.":
     "已暫停 · 這項工作需要較長時間。請查看螢幕，如果進展順利，請選擇「繼續」。",
-  "Paused · GNOME couldn’t confirm your keyboard layout.":
-    "已暫停 · GNOME 無法確認目前的鍵盤配置。",
 
   "Focus a window before opening Parachute.":
     "開啟 Parachute 前，請先選取目標視窗。",
-
-  "Use one active display on niri or Sway.":
-    "在 niri 或 Sway 中，請只啟用一台顯示器。",
-  "Check your niri or Sway session.": "請檢查 niri 或 Sway 工作階段。",
-  "Cannot read the Wayland session.": "無法讀取 Wayland 工作階段。",
 
   "Display changed. Ask again.": "顯示設定已變更。請重新下達指令。",
   Marked: "已標記",
@@ -3199,13 +3215,6 @@ const traditionalChinese = {
   "Parachute could not disable start at login.": "無法關閉「登入時開啟」設定。",
   "Can't verify the display selected in GNOME.":
     "無法確認在 GNOME 中選擇的顯示器。",
-  "Input requires GNOME, Hyprland or an X11 session.":
-    "只有在 GNOME、Hyprland 或 X11 工作階段中才能點按和輸入。",
-  "Hyprland rejected the action. Check your Hyprland version.":
-    "Hyprland 拒絕了該操作。請檢查 Hyprland 的版本。",
-  "Hyprland control currently requires a single active output.":
-    "在 Hyprland 中，目前只有啟用單一顯示器時才能控制。",
-  "Cannot read the Hyprland pointer.": "無法讀取 Hyprland 的滑鼠指標位置。",
   "No saved workflows": "沒有已儲存的工作流程",
   "Workflow complete": "工作流程已完成",
   "Couldn’t confirm the result. Workflow paused.":
@@ -3243,6 +3252,38 @@ const traditionalChinese = {
   "Use an address that starts with https://. Without it, only servers on your own network are allowed.":
     "請使用以 https:// 開頭的位址。否則只能連接你自己網路中的伺服器。",
   "Codex request failed.": "ChatGPT 連接器無法處理請求。",
+  "Use CollectivIQ": "使用 CollectivIQ",
+  "Add your CollectivIQ API key. The server is already set up for you.":
+    "加入你的 CollectivIQ API 金鑰。伺服器已經為你設定好了。",
+  Recommended: "推薦",
+  "Sign in with the account you have.": "用你現有的帳號登入。",
+  "Another key or server": "其他金鑰或伺服器",
+  "OpenAI, Google, OpenRouter, or your own server.":
+    "OpenAI、Google、OpenRouter 或你自己的伺服器。",
+  "For a key from another company, or a server of your own.":
+    "適用於其他公司的金鑰，或你自己的伺服器。",
+  "Your screen and requests go only to {address}. Voice stays on {computer}.":
+    "你的螢幕和請求只會傳送到 {address}。語音留在{computer}上。",
+  "CollectivIQ API key": "CollectivIQ API 金鑰",
+  "Paste your CollectivIQ API key": "貼上你的 CollectivIQ API 金鑰",
+  "Paste your CollectivIQ API key. Then choose a model from your list.":
+    "貼上你的 CollectivIQ API 金鑰，然後從清單中選擇一個模型。",
+  "Use this model": "使用這個模型",
+  "Already on {computer}. Your screen and voice stay here.":
+    "已經在{computer}上了。你的螢幕和語音都留在這裡。",
+  "From your OpenCode settings": "來自你的 OpenCode 設定",
+  "Download a small one instead": "改為下載一個小模型",
+  "Its server isn’t running. Start it, then try again.":
+    "它的伺服器沒有在執行。請啟動後重試。",
+  "{service}. Can see your screen.": "{service}。可以看到你的螢幕。",
+  "{service}. May not see pictures.": "{service}。可能看不到圖片。",
+  "This model can’t see pictures, so it can’t help on screen.":
+    "這個模型看不到圖片，所以無法在螢幕上幫忙。",
+  "That couldn’t be saved.": "無法儲存。",
+  "Parachute runs on Mac and Windows.":
+    "Parachute 可在 Mac 和 Windows 上執行。",
+  "Recommended. Add your CollectivIQ API key":
+    "推薦。加入你的 CollectivIQ API 金鑰",
 };
 
 const translations = {

@@ -111,6 +111,7 @@ const {
 const { computerCheck, desktopCommand } = require("./diagnostics");
 const { setOption } = require("./options");
 const { checkKey, inspectServer, localServer } = require("./connections");
+const { localModels } = require("./opencode-models");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
@@ -1119,6 +1120,9 @@ handle("connector", async () => {
     );
   });
 });
+// Models that somebody already runs on this computer for OpenCode. Reading
+// the list contacts nothing: a server is only asked once they choose one.
+handle("localModels", () => localModels());
 handle("onDevice", async (action) => {
   if (action === "download") onDevice.download();
   else if (action === "cancel") await onDevice.cancel();

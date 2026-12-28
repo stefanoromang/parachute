@@ -400,12 +400,18 @@ const pages = {
         }),
       );
     return [
-      opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
+      // The same order as in setup: CollectivIQ first.
+      opens(
+        "CollectivIQ",
+        tr("Recommended. Add your CollectivIQ API key"),
+        setup("collectiviq"),
+      ),
       opens(
         tr("On {computer}", { computer: here() }),
-        tr("Private and free. One 1.9 GB download."),
+        tr("Private and free. Your screen and voice stay here."),
         setup("local"),
       ),
+      opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
       router,
       opens(
         tr("API key"),

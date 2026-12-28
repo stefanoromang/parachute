@@ -1,0 +1,37 @@
+/* CollectivIQ's four typefaces. The files come with the app, each beside its
+   license, so nothing is fetched and the app looks the same with no network. */
+@font-face {
+  font-display: swap;
+  font-family: "Zen Dots";
+  font-style: normal;
+  font-weight: 400;
+  src: url("fonts/ZenDots-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-display: swap;
+  font-family: "Bruno Ace";
+  font-style: normal;
+  font-weight: 400;
+  src: url("fonts/BrunoAce-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-display: swap;
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  src: url("fonts/Inter-Latin.woff2") format("woff2");
+}
+@font-face {
+  font-display: swap;
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  src: url("fonts/IBMPlexMono-400-Latin.woff2") format("woff2");
+}
+@font-face {
+  font-display: swap;
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  src: url("fonts/IBMPlexMono-500-Latin.woff2") format("woff2");
+}
