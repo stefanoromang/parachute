@@ -54,6 +54,10 @@ const theirVersion =
     "g",
   );
 
+// Names that another program sends or reads. They are that program's to
+// spell: MonstarX Studio answers its health check with this field.
+const foreign = ["opensky_local"];
+
 const cased = (old) =>
   old === old.toUpperCase()
     ? "PARACHUTE"
@@ -80,7 +84,10 @@ const rename = (text) =>
     .replace(/\b([Aa])n (?=Parachute\b)/g, "$1 ");
 
 function content(file, text) {
-  const mine = keep.filter(([where]) => where === file).map(([, what]) => what);
+  const mine = [
+    ...foreign,
+    ...keep.filter(([where]) => where === file).map(([, what]) => what),
+  ];
   // A text file has no NUL, so these marks can't be mistaken for its words.
   mine.forEach((what, i) => (text = text.replaceAll(what, `\0${i}\0`)));
   const json = file === "package.json" || file === "package-lock.json";

@@ -48,7 +48,10 @@ const left = (pattern, ...paths) =>
   });
 
 test("no text file names Opensky outside the allow list", () => {
-  assert.deepEqual(left("open[ -]?sky"), []);
+  // opensky_local belongs to MonstarX Studio. See the test further down.
+  const ours = (line) =>
+    /open[ -]?sky/i.test(line.replaceAll("opensky_local", ""));
+  assert.deepEqual(left("open[ -]?sky").filter(ours), []);
 });
 
 test("no tracked file has the old name in its path", () => {
@@ -101,6 +104,24 @@ test("a spoken greeting with the new name is still dropped", () => {
     "Scroll down",
   );
   assert.equal(withoutCommandPrefix("parachute scroll down"), "scroll down");
+});
+
+test("names that another program sends stay as that program spells them", async () => {
+  // MonstarX Studio answers its health check with this field. Renaming it
+  // here would refuse every real Studio while the tests, which fake the
+  // server, kept passing.
+  const { ready } = require("../app/local-services");
+  const answer = (body) => async () => ({
+    ok: true,
+    status: 200,
+    json: async () => body,
+  });
+  const studio = { status: "ok", engine: "comni", opensky_local: true };
+  await ready("minicpm", answer(studio));
+  await assert.rejects(
+    ready("minicpm", answer({ ...studio, opensky_local: undefined })),
+    /loopback/,
+  );
 });
 
 function scratch() {
