@@ -287,6 +287,60 @@ test("an upstream change to a line with the old name merges cleanly", () => {
   assert.equal(git(fork, "status", "--porcelain"), "");
 });
 
+test("a better rename reaches a snapshot that was already taken", () => {
+  const upstream = scratch();
+  git(upstream, "init", "-q", "-b", "main");
+  write(upstream, "notes.md", "Opensky and Skydive.\n");
+  git(upstream, "add", "-A");
+  git(
+    upstream,
+    ...["-c", "user.name=Test", "-c", "user.email=test@example.org"],
+    ...["commit", "-q", "-m", "first"],
+  );
+  const fork = scratch();
+  git(fork, "clone", "-q", upstream, ".");
+  git(fork, "remote", "rename", "origin", "upstream");
+  git(fork, "config", "user.name", "Test");
+  git(fork, "config", "user.email", "test@example.org");
+  for (const file of ["scripts/rename.js", "scripts/sync-upstream.sh"])
+    write(fork, file, fs.readFileSync(path.join(root, file), "utf8"));
+  write(fork, "packaging/name-allow.txt", "");
+  git(fork, "add", "-A");
+  git(fork, "commit", "-q", "-m", "tools");
+  const sync = () =>
+    spawnSync("bash", ["scripts/sync-upstream.sh", "upstream/main"], {
+      cwd: fork,
+      encoding: "utf8",
+      env: { ...process.env, PARACHUTE_RENAME_PLAIN: "1" },
+    });
+  const notes = () => fs.readFileSync(path.join(fork, "notes.md"), "utf8");
+  let done = sync();
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  assert.equal(notes(), "Parachute and Skydive.\n");
+
+  // The rename learns something new. Upstream hasn't moved.
+  const tool = path.join(fork, "scripts/rename.js");
+  fs.writeFileSync(
+    tool,
+    fs
+      .readFileSync(tool, "utf8")
+      .replace(
+        "const rename = (text) =>\n  text",
+        '$&.replaceAll("Skydive", "Freefall")',
+      ),
+  );
+  assert.match(fs.readFileSync(tool, "utf8"), /Freefall/);
+  git(fork, "commit", "-q", "-am", "a better rename");
+  done = sync();
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  assert.equal(notes(), "Parachute and Freefall.\n");
+  // And once it's caught up, another run makes no new snapshot.
+  const before = git(fork, "rev-parse", "vendor");
+  done = sync();
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  assert.equal(git(fork, "rev-parse", "vendor"), before);
+});
+
 test("syncing refuses to start with changes that aren't committed", () => {
   const fork = scratch();
   git(fork, "init", "-q", "-b", "main");

@@ -48,27 +48,34 @@ else
 fi
 
 before=$(git rev-parse --verify --quiet refs/heads/vendor || true)
-if [ -n "$before" ] && git merge-base --is-ancestor "$commit" "$before"; then
-  echo "vendor already has $ref."
+# Rename the snapshot again every time, and compare the result. Whether vendor
+# already has this Opensky commit isn't enough: the rename itself can change.
+git worktree add --quiet --detach "$work/tree" "$commit"
+plain=()
+if [ -n "${PARACHUTE_RENAME_PLAIN:-}" ]; then
+  plain=(--plain)
+elif [ -d node_modules ]; then
+  # The formatter comes from this checkout. Nothing is installed.
+  ln -s "$root/node_modules" "$work/tree/node_modules"
+fi
+node "$work/rename.js" "$work/tree" --allow "$work/allow.txt" ${plain[@]+"${plain[@]}"}
+rm -f "$work/tree/node_modules"
+git -C "$work/tree" add -A
+tree=$(git -C "$work/tree" write-tree)
+git worktree remove --force "$work/tree"
+
+if [ -n "$before" ] && [ "$(git rev-parse "$before^{tree}")" = "$tree" ] &&
+  git merge-base --is-ancestor "$commit" "$before"; then
+  echo "vendor already has $ref, renamed the same way."
 else
-  git worktree add --quiet --detach "$work/tree" "$commit"
-  plain=()
-  if [ -n "${PARACHUTE_RENAME_PLAIN:-}" ]; then
-    plain=(--plain)
-  elif [ -d node_modules ]; then
-    # The formatter comes from this checkout. Nothing is installed.
-    ln -s "$root/node_modules" "$work/tree/node_modules"
-  fi
-  node "$work/rename.js" "$work/tree" --allow "$work/allow.txt" ${plain[@]+"${plain[@]}"}
-  rm -f "$work/tree/node_modules"
-  git -C "$work/tree" add -A
-  tree=$(git -C "$work/tree" write-tree)
   parents=(-p "$commit")
-  [ -z "$before" ] || parents=(-p "$before" -p "$commit")
+  if [ -n "$before" ]; then
+    parents=(-p "$before")
+    git merge-base --is-ancestor "$commit" "$before" || parents+=(-p "$commit")
+  fi
   made=$(git commit-tree "$tree" "${parents[@]}" \
     -m "Opensky $(git rev-parse --short "$commit"), renamed")
   git update-ref refs/heads/vendor "$made"
-  git worktree remove --force "$work/tree"
   echo "vendor is now Opensky $(git rev-parse --short "$commit"), renamed."
 fi
 
