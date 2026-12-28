@@ -178,8 +178,17 @@ const own = {
   minicpm: "MiniCPM",
   here: "On-device AI",
 };
-const serviceName = (connection) =>
-  own[connection] || serviceFor(connection)?.name || "ChatGPT";
+// CollectivIQ's gateway is reached as a server with an address. Somebody who
+// chose it should read its name, never "Your server". Only its exact address
+// counts, so a look-alike can't borrow the name.
+const collectivIQGateway = "https://api.prod.collectiviq.ai/v1";
+const isCollectivIQ = (address) =>
+  typeof address === "string" &&
+  address.replace(/\/+$/, "") === collectivIQGateway;
+const serviceName = (connection, address) =>
+  connection === "custom" && isCollectivIQ(address)
+    ? "CollectivIQ"
+    : own[connection] || serviceFor(connection)?.name || "ChatGPT";
 const known = [
   ...services.flatMap((s) => s.models),
   ...chatModels,
@@ -203,6 +212,8 @@ if (typeof module !== "undefined")
     recognize,
     serviceFor,
     serviceName,
+    isCollectivIQ,
+    collectivIQGateway,
     modelName,
     isLive,
     livePair,

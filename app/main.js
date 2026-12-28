@@ -412,6 +412,7 @@ function problem(message) {
     trouble(message, {
       original,
       connection: provider(),
+      address: config.customBaseUrl,
       platform: process.platform,
       tr,
     }),
@@ -3652,7 +3653,9 @@ async function startListening(requested, automatic) {
     ui("busy", true);
     status(
       hearsDirectly()
-        ? tr("Connecting to {service}", { service: serviceName(provider()) })
+        ? tr("Connecting to {service}", {
+            service: serviceName(provider(), config.customBaseUrl),
+          })
         : tr("Starting voice…"),
     );
     try {
@@ -3958,7 +3961,7 @@ function manageLearning(input, editor) {
         ? help +
             "\n" +
             tr("Other requests can share your screen with {service}.", {
-              service: tr(serviceName(provider())),
+              service: tr(serviceName(provider(), config.customBaseUrl)),
             })
         : help,
     );

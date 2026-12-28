@@ -97,7 +97,10 @@ window.addEventListener("focus", () => {
 function aiLine() {
   if (!prefs.configured) return tr("Not set up yet");
   const name = modelName(prefs.model);
-  return tr(serviceName(prefs.provider)) + (name ? ", " + name : "");
+  return (
+    tr(serviceName(prefs.provider, prefs.customBaseUrl)) +
+    (name ? ", " + name : "")
+  );
 }
 function aiStatus() {
   const id = prefs.provider;
@@ -105,7 +108,11 @@ function aiStatus() {
   if (["here", "ollama", "studio", "minicpm"].includes(id))
     return tr("On {computer}", { computer: here() });
   const saved = prefs.credentials[id];
-  if (id === "custom") return prefs.customBaseUrl;
+  // CollectivIQ's address is always the same, so its name says it all.
+  if (id === "custom")
+    return isCollectivIQ(prefs.customBaseUrl)
+      ? tr("Key saved on {computer}", { computer: here() })
+      : prefs.customBaseUrl;
   return saved?.env
     ? tr("Key from {variable}", { variable: saved.env })
     : tr("Key saved on {computer}", { computer: here() });
@@ -118,7 +125,7 @@ function hearing() {
     return tip(
       prefs.hears === "ai"
         ? tr("{service} hears you directly while you talk.", {
-            service: tr(serviceName(prefs.provider)),
+            service: tr(serviceName(prefs.provider, prefs.customBaseUrl)),
           })
         : tr(
             "Speech is turned into text on {computer}. The sound is never saved or sent.",
@@ -211,7 +218,7 @@ const pages = {
             ? tr("This ChatGPT model can’t hear you")
             : prefs.hears === "ai"
               ? tr("Heard by {service}", {
-                  service: tr(serviceName(prefs.provider)),
+                  service: tr(serviceName(prefs.provider, prefs.customBaseUrl)),
                 })
               : tr("Turned into text on {computer}", { computer: here() }),
         { warn: prefs.voice && prefs.deaf },
@@ -273,7 +280,7 @@ const pages = {
       });
     const pair = livePair(prefs.provider);
     const live = isLive(prefs.provider);
-    const name = tr(serviceName(prefs.provider));
+    const name = tr(serviceName(prefs.provider, prefs.customBaseUrl));
     return [
       section(
         "switch",
@@ -443,11 +450,19 @@ const pages = {
             (followsWindow()
               ? tr(
                   "Your voice and the screen with the active window go to {service} until you stop. This can cost money.",
-                  { service: tr(serviceName(prefs.provider)) },
+                  {
+                    service: tr(
+                      serviceName(prefs.provider, prefs.customBaseUrl),
+                    ),
+                  },
                 )
               : tr(
                   "Your voice and screen go to {service} until you stop. This can cost money.",
-                  { service: tr(serviceName(prefs.provider)) },
+                  {
+                    service: tr(
+                      serviceName(prefs.provider, prefs.customBaseUrl),
+                    ),
+                  },
                 )),
           prefs.autoListen,
           attempt((on) => set("autoListen", on)),
@@ -706,7 +721,7 @@ const pages = {
       area,
       tip(
         tr("Sent to {service} with your requests. Don’t put passwords here.", {
-          service: tr(serviceName(prefs.provider)),
+          service: tr(serviceName(prefs.provider, prefs.customBaseUrl)),
         }),
       ),
       two(

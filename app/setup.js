@@ -29,10 +29,11 @@ const here = () =>
         : "this computer",
   );
 // CollectivIQ's gateway. The address is fixed, so a key can never be sent to
-// a server somebody typed by mistake.
+// a server somebody typed by mistake. It is written once, in ai.js.
 const collectivIQ = {
-  address: "https://api.prod.collectiviq.ai/v1",
-  shown: "api.prod.collectiviq.ai",
+  address: collectivIQGateway,
+  // What the screen shows them: where their screen goes, without the path.
+  shown: collectivIQGateway.replace(/^https:\/\//, "").replace(/\/.*$/, ""),
 };
 const heights = {
   welcome: 0,
@@ -406,7 +407,7 @@ const screens = {
         prefs.configured
           ? primary(
               tr("Keep {service}", {
-                service: tr(serviceName(prefs.provider)),
+                service: tr(serviceName(prefs.provider, prefs.customBaseUrl)),
               }),
               after,
             )
@@ -1414,7 +1415,7 @@ const screens = {
         h("u", null, tr("Turn on")),
       );
     const live = prefs.hears === "ai" && prefs.configured;
-    const service = tr(serviceName(prefs.provider));
+    const service = tr(serviceName(prefs.provider, prefs.customBaseUrl));
     const toggle = h(
       "button.tog",
       { role: "switch", "aria-checked": String(prefs.startAtLogin) },

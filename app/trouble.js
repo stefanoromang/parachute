@@ -1,6 +1,6 @@
 // What went wrong, in words that help, and the way back. The bar shows the
 // result as a sheet with two buttons. “act” names what the main process does.
-const { serviceName } = require("./ai");
+const { serviceName, isCollectivIQ } = require("./ai");
 
 const dismiss = (label) => ({ label, act: "dismiss" });
 const retry = { label: "Try again", act: "retry" };
@@ -109,10 +109,16 @@ function kind(message, connection) {
   return "other";
 }
 
-function trouble(message, { connection, platform, tr, original = message }) {
-  const own = connection === "custom";
+function trouble(
+  message,
+  { connection, platform, tr, original = message, address },
+) {
+  // A server of their own, as opposed to CollectivIQ's, which has a name.
+  const own = connection === "custom" && !isCollectivIQ(address);
   // The others are names, which stay the same in every language.
-  const service = own ? tr(serviceName(connection)) : serviceName(connection);
+  const service = own
+    ? tr(serviceName(connection))
+    : serviceName(connection, address);
   const computer = tr(
     platform === "darwin"
       ? "this Mac"
@@ -120,7 +126,12 @@ function trouble(message, { connection, platform, tr, original = message }) {
         ? "this PC"
         : "this computer",
   );
-  const id = kind(original, connection);
+  // CollectivIQ is reached over the internet, like the other companies. What
+  // helps there is different from what helps with a server at home.
+  const id = kind(
+    original,
+    connection === "custom" && !own ? "collectiviq" : connection,
+  );
   const pages = {
     voiceModel: {
       title: "Voice couldn’t start",
@@ -182,11 +193,16 @@ function trouble(message, { connection, platform, tr, original = message }) {
       title: "{service} didn’t accept your key",
       text: "It may have been deleted or replaced. Paste a new one to carry on.",
       left: dismiss("Not now"),
-      // Their own server's key goes with its address. The other page only knows
-      // the services, and could send it to one of them.
+      // Their own server's key goes with its address, and CollectivIQ's with
+      // its own. The other page only knows the services, and could send the
+      // key to one of them.
       right: {
         label: "Paste a new key",
-        act: own ? "setup:server" : "setup:key",
+        act: own
+          ? "setup:server"
+          : connection === "custom"
+            ? "setup:collectiviq"
+            : "setup:key",
       },
     },
     offline: {

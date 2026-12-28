@@ -741,6 +741,102 @@ test("only setup can ask for the models found here", () => {
   assert.doesNotMatch(read("app/preload.js"), /localModels/);
 });
 
+// Somebody who chose CollectivIQ should be told CollectivIQ, wherever the app
+// names their AI. "Your server" is for a server of their own.
+test("a connection to CollectivIQ's address is called CollectivIQ", () => {
+  const { serviceName } = require("../app/ai");
+  assert.equal(serviceName("custom", gateway), "CollectivIQ");
+  assert.equal(serviceName("custom", gateway + "/"), "CollectivIQ");
+  assert.equal(
+    serviceName("custom", "http://127.0.0.1:8081/v1"),
+    "Your server",
+  );
+  assert.equal(serviceName("custom", ""), "Your server");
+  assert.equal(serviceName("custom"), "Your server");
+  // Nothing else changes its name.
+  assert.equal(serviceName("chatgpt", gateway), "ChatGPT");
+  assert.equal(serviceName("here"), "On-device AI");
+});
+
+test("only CollectivIQ's own address gets its name", () => {
+  const { serviceName } = require("../app/ai");
+  for (const address of [
+    "https://api.prod.collectiviq.ai.example.com/v1",
+    "https://example.com/api.prod.collectiviq.ai/v1",
+    "http://api.prod.collectiviq.ai/v1",
+    "https://api.prod.collectiviq.ai:8443/v1",
+    "https://user@api.prod.collectiviq.ai/v1",
+    "https://evil.example/?https://api.prod.collectiviq.ai/v1",
+    "not an address",
+  ])
+    assert.equal(serviceName("custom", address), "Your server", address);
+});
+
+test("Settings calls it CollectivIQ and doesn't show a raw address for it", async () => {
+  const settings = read("app/settings.js");
+  // Every place that names the current AI passes the address along.
+  const bare = [...settings.matchAll(/serviceName\(prefs\.provider\)/g)].length;
+  assert.equal(bare, 0, "serviceName(prefs.provider) without the address");
+  assert.match(
+    settings,
+    /serviceName\(prefs\.provider, prefs\.customBaseUrl\)/,
+  );
+});
+
+test("setup names it the same way", () => {
+  const setup = read("app/setup.js");
+  assert.equal(
+    [...setup.matchAll(/serviceName\(prefs\.provider\)/g)].length,
+    0,
+  );
+});
+
+test("when CollectivIQ refuses a key or can't be reached, the message names CollectivIQ", () => {
+  const { trouble } = require("../app/trouble");
+  const tr = (text, values = {}) =>
+    text.replace(/\{([a-z]+)\}/g, (_, key) => values[key] ?? "");
+  const about = (message, address) =>
+    JSON.stringify(
+      trouble(message, {
+        connection: "custom",
+        platform: "darwin",
+        tr,
+        address,
+      }),
+    );
+  for (const message of ["Check your API key.", "fetch failed"]) {
+    assert.match(about(message, gateway), /CollectivIQ/, message);
+    assert.doesNotMatch(about(message, gateway), /Your server/, message);
+    // A server of their own is still called that.
+    assert.match(about(message, "http://127.0.0.1:8081/v1"), /Your server/);
+  }
+});
+
+test("a refused CollectivIQ key is pasted again on CollectivIQ's own step", () => {
+  // The general key page works out the company from the key, and could send
+  // a CollectivIQ key to one of them. It goes back where its address is fixed.
+  const { trouble } = require("../app/trouble");
+  const tr = (text) => text;
+  const page = (address) =>
+    trouble("Check your API key.", {
+      connection: "custom",
+      platform: "darwin",
+      tr,
+      address,
+    }).right.act;
+  assert.equal(page(gateway), "setup:collectiviq");
+  assert.equal(page("http://127.0.0.1:8081/v1"), "setup:server");
+  // And a key of one of the companies still goes to the general page.
+  assert.equal(
+    trouble("Check your API key.", {
+      connection: "openai",
+      platform: "darwin",
+      tr,
+    }).right.act,
+    "setup:key",
+  );
+});
+
 test("the main process knows the CollectivIQ step by name", () => {
   const { steps } = require("../app/setup-window");
   assert.ok(steps.includes("collectiviq"));

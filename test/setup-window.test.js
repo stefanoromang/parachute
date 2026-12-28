@@ -180,6 +180,8 @@ function renderSetup(prefs, invoke) {
       invoke,
     },
   };
+  // setup.html loads ai.js before setup.js, which uses its names from the start.
+  Object.assign(context, require("../app/ai"));
   const source = readFileSync(require.resolve("../app/setup.js"), "utf8");
   runInNewContext(source, context);
   context.emit("prefs", prefs);
