@@ -30,12 +30,18 @@ const allowed = () =>
     .split("\n")
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => line.split("\t"));
-// The tools and this test have to spell the old name to find it.
+// The tools and this test have to spell the old name to find it. The rest
+// are Parachute's own words about the project it is a fork of.
 const tools = [
   "scripts/rename.js",
   "scripts/sync-upstream.sh",
   "packaging/name-allow.txt",
   "test/name.test.js",
+  "README.md",
+  "ROADMAP.md",
+  "TRADEMARKS.md",
+  "packaging/removed-paths.txt",
+  "test/platforms.test.js",
 ];
 const left = (pattern, ...paths) =>
   grep(pattern, ...(paths.length ? paths : ["."])).filter((line) => {
@@ -103,6 +109,14 @@ test("every copyright notice Opensky wrote is still word for word", () => {
     if (!fs.existsSync(path.join(root, here))) continue;
     assert.equal(now.get(here), count, here);
   }
+});
+
+test("the README credits Opensky, and never calls Parachute by that name", () => {
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  assert.match(readme, /Parachute is a fork of Opensky by Saad Kamal\./);
+  assert.match(readme, /^# Parachute$/m);
+  // Opensky's downloads and site are Opensky's. Nothing here points at them.
+  assert.doesNotMatch(readme, /saadkamal/i);
 });
 
 test("no tracked file has the old name in its path", () => {

@@ -28,9 +28,23 @@ function mac() {
     .readdirSync(path.join(dist, folder))
     .find((entry) => entry.endsWith(".app"));
   const app = path.join(dist, folder, name);
-  require("./sign-mac").sign(app);
+  const installers = process.argv.includes("--installers");
+  const { sign, hasIdentity } = require("./sign-mac");
+  if (!hasIdentity()) {
+    // Somebody who builds Parachute for themselves has no identity yet, and
+    // neither has a pull request. An installer is never made without one.
+    if (installers)
+      throw Error(
+        "Installers need the signing identity. Make one with scripts/make-mac-identity.sh.",
+      );
+    console.log(
+      `Left ${path.relative(root, app)} unsigned: there is no signing identity here.`,
+    );
+    return [];
+  }
+  sign(app);
   console.log(`Signed ${path.relative(root, app)}.`);
-  if (!process.argv.includes("--installers")) return [];
+  if (!installers) return [];
 
   const base = `Parachute-${version}-mac-${arch}`;
   const zip = path.join(dist, base + ".zip");

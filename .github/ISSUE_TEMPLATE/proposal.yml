@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for the idea! Until 31 December 2026 we’re focusing on fixing bugs, and I’ll build new features myself so that everything fits together. [Here’s why](https://github.com/stefanoromang/parachute/blob/main/ANNOUNCEMENT.md).
+        Thank you for the idea!
         Check the [roadmap](https://github.com/stefanoromang/parachute/blob/main/ROADMAP.md) and existing issues first.
         Use invented examples. [Report vulnerabilities privately](https://github.com/stefanoromang/parachute/security/advisories/new).
   - type: textarea

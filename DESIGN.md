@@ -1,5 +1,7 @@
 # Parachute design
 
+> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](README.md) disagree, the README is right.
+
 This is how Parachute looks, reads and behaves, and why. Follow it for anything a person can see or hear. It’s written for people and coding agents alike, and `npm run check` enforces the parts a test can check.
 
 | File | What it’s for |

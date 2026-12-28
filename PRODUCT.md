@@ -1,5 +1,7 @@
 # The Parachute product guide
 
+> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](README.md) disagree, the README is right.
+
 Everything Parachute does, in one place: what each feature is for, how it behaves, the rules it has to follow, what it looks like, where it works and which files make it happen.
 
 It’s written for someone who joined today. You don’t need to know the code to follow it. If you do want the code, every feature ends with the files and tests behind it.

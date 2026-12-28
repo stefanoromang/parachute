@@ -17,8 +17,9 @@ const {
 // The request must survive failed session detection. Exit before registering
 // provider handlers or loading saved auto-listen preferences on any fallback.
 const waylandOnly = process.env.PARACHUTE_WAYLAND_LOCAL === "1";
-// Parachute runs on Mac and Windows. Opensky's Linux branches below are left
-// as they are, so its fixes still merge, and none of them is reached.
+// Parachute runs on Mac and Windows. The Linux branches below came with the
+// project it is a fork of. They are left as they are, so that project's fixes
+// still merge, and none of them is reached.
 const linux = false;
 const driver = require("./native");
 const { wayland } = driver;

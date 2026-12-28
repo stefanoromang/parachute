@@ -23,7 +23,7 @@ test("the five brand colors are in the design, exactly", () => {
     assert.equal(color["brand-" + name]?.$value, value, name);
 });
 
-test("nothing of Opensky's blue is left in the design", () => {
+test("nothing of the earlier blue is left in the design", () => {
   const { color } = JSON.parse(read("design/tokens.json"));
   const old = [
     "#1763e6",

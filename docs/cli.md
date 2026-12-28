@@ -1,5 +1,7 @@
 # Command line
 
+> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](../README.md) disagree, the README is right.
+
 `parachute-cli` runs Parachute requests from a terminal or a script, without the bar, overlay or Electron. It uses the same model clients, tool contract and batch validation as the app. It controls the desktop it runs on, so run it in a graphical session.
 
 ```sh

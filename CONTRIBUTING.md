@@ -1,10 +1,12 @@
 # Contributing to Parachute
 
+> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](README.md) disagree, the README is right.
+
 If a click lands a few pixels off on your display or Parachute cuts you off mid-sentence, I’d like to hear about it. A [bug report](https://github.com/stefanoromang/parachute/issues/new?template=bug.yml) with a command I can try is a good place to start.
 
 ## What helps most right now
 
-Thank you for wanting to help. Until 31 December 2026 we’re focusing on fixing bugs, so that anyone can install Parachute and start using it. [My announcement](ANNOUNCEMENT.md) explains why.
+Thank you for wanting to help. Until 31 December 2026 we’re focusing on fixing bugs, so that anyone can install Parachute and start using it. My announcement explains why.
 
 - **Found a bug?** [Open an issue](https://github.com/stefanoromang/parachute/issues/new?template=bug.yml) with your system, your version and what you did just before it happened. If you know the cause or the fix, explain that too.
 - **Want a new feature?** [Open an issue](https://github.com/stefanoromang/parachute/issues/new?template=proposal.yml) and tell me what you’re trying to do and why it’s hard today. I’ll build new features myself for now, so that everything fits together.
@@ -30,11 +32,11 @@ npm start
 
 The smoke test opens real windows in an isolated profile. It uses a simulated screen and makes no model calls. Run it in a graphical session or use `xvfb-run -a npm run smoke` on a Linux CI host. To check page layout with Reduce Motion enabled, run `npm run smoke -- --force-prefers-reduced-motion`.
 
-The [Linux CI job](.github/workflows/ci.yml) also runs [a keyboard delivery test](test/keyboard-approval.test.js) on a fresh Xvfb display. It uses `xdotool` and `python3-tk` to type sample text into [two disposable windows](test/x11-fields.py). The test reads back each field and counts Tab presses after normal typing, a focus switch and Stop. Use the isolated CI command for this check so it can’t type into your own windows.
+The [Linux CI job](.github/workflows/ci.yml) also runs [a keyboard delivery test](test/keyboard-approval.test.js) on a fresh Xvfb display. It uses `xdotool` and `python3-tk` to type sample text into two disposable windows. The test reads back each field and counts Tab presses after normal typing, a focus switch and Stop. Use the isolated CI command for this check so it can’t type into your own windows.
 
-A separate Xvfb display runs the [GTK scrolling test](test/gtk-delivery.py) with `gir1.2-gtk-3.0`. The test checks the GNOME helper’s requests, translates them to X11 events and measures how far two disposable text views scroll. It uses synthetic cursor metadata. Delivery through GNOME’s portal, Mutter and XWayland still needs a GNOME session.
+A separate Xvfb display runs the GTK scrolling test with `gir1.2-gtk-3.0`. The test checks the GNOME helper’s requests, translates them to X11 events and measures how far two disposable text views scroll. It uses synthetic cursor metadata. Delivery through GNOME’s portal, Mutter and XWayland still needs a GNOME session.
 
-The same job runs the [GNOME layout test](test/gnome.test.js) using PyGObject, the GNOME desktop schemas and XKB layouts. It uses a private in-memory settings store and never asks to share a screen.
+The same job runs the GNOME layout test using PyGObject, the GNOME desktop schemas and XKB layouts. It uses a private in-memory settings store and never asks to share a screen.
 
 The macOS CI job uses a small sample project to check that the ordinary source launcher starts it in Electron. It also checks that the packaged development app has a separate bundle ID. This test makes no permission requests and cannot reproduce an operating system restart after a permission change.
 
@@ -44,7 +46,7 @@ The same job [checks typing](scripts/windows-readback.js) in a fresh profile. It
 
 On GNOME with Wayland, also run `npm run test:gnome` after changing screen sharing. It opens the real app, asks for GNOME’s permission once and checks that sharing ends on Stop, after the permission check and when you stop while GNOME is still opening. It only draws a label and makes no model calls.
 
-Two optional tests contact providers. `npm run test:chatgpt` sends a fixed question and the bundled icon through your signed-in Codex account and uses some of your allowance. The [Gemini Live test](docs/latency.md#run-it-yourself) sends a changing test image, simulates desktop actions and may incur API charges.
+Two optional tests contact providers. `npm run test:chatgpt` sends a fixed question and the bundled icon through your signed-in Codex account and uses some of your allowance. The Gemini Live test sends a changing test image, simulates desktop actions and may incur API charges.
 
 ## Find your way around
 
@@ -54,7 +56,7 @@ New here? Start with the [product guide](PRODUCT.md). It explains every feature,
 | --- | --- |
 | Command recognition, tool contract and batch validation | [commands.js](app/commands.js) |
 | Window lifecycle, interruption and action execution | [main.js](app/main.js) |
-| Desktop drivers | [native.js](app/native.js) and [linux.js](app/linux.js) |
+| Desktop drivers | [native.js](app/native.js) and linux.js |
 | Bar, settings and trusted bridge | [bar.js](app/bar.js), [settings.js](app/settings.js) and [preload.js](app/preload.js) |
 | Tray, taskbar and Dock | [presence.js](app/presence.js) and [menu.js](app/menu.js) |
 | Audio, speech boundaries and the packaged servers | [audio.js](app/audio.js), [speech.js](app/speech.js), [whisper.js](app/whisper.js) and [on-device.js](app/on-device.js) |
@@ -62,7 +64,7 @@ New here? Start with the [product guide](PRODUCT.md). It explains every feature,
 | Setup and provider selection | [setup-window.js](app/setup-window.js), [setup.js](app/setup.js), [ai.js](app/ai.js), [connections.js](app/connections.js), [providers.js](app/providers.js) and [permissions.js](app/permissions.js) |
 | What went wrong, and the way back | [trouble.js](app/trouble.js) |
 | How anything looks, reads or behaves | [DESIGN.md](DESIGN.md), then the [pictures](design/SCREENS.md) and [components](design/COMPONENTS.md) |
-| Icons and banner | Edit the icon’s SVG or the [website](docs/index.html), then run `npm run assets` |
+| Icons and banner | Edit the icon’s SVG or the website, then run `npm run assets` |
 
 ## Change how Parachute looks
 
@@ -87,11 +89,11 @@ If you’re changing a rule or a token, send that on its own and say what it fix
 
 ## Update the screenshots and artwork
 
-Run `npm run screenshots` in a graphical session to capture the README gallery. It uses sample data and captures only Parachute’s own windows. Run `npm run demo-previews` to rebuild both README play buttons from the clean video posters. Set the durations in [the preview script](scripts/demo-previews.js) when replacing a demo. Run `node scripts/shopping-gif.js` with FFmpeg and Arial installed to rebuild the README animation from the published shopping video. Run `npm run assets` in a graphical session after changing the icon or the website’s opening view. It redraws the app icons, the README banner and the [social card](docs/social.png). On your fork, upload the card under **Settings → General → Social preview**.
+Run `npm run screenshots` in a graphical session to capture the README gallery. It uses sample data and captures only Parachute’s own windows. Run `npm run demo-previews` to rebuild both README play buttons from the clean video posters. Set the durations in the preview script when replacing a demo. Run `node scripts/shopping-gif.js` with FFmpeg and Arial installed to rebuild the README animation from the published shopping video. Run `npm run assets` in a graphical session after changing the icon or the website’s opening view. It redraws the app icons, the README banner and the social card. On your fork, upload the card under **Settings → General → Social preview**.
 
 ## Update the engineering post
 
-Edit the [article](docs/inside-parachute/README.md) and run `npm run post` to rebuild its GitHub Pages copy and charts. The interactive figure reads the [recorded points](docs/benchmarks/README.md) at build time. Check the medians and targets offline with `npm run results`. For a new benchmark, save the original responses and record any scoring corrections separately.
+Edit the article and run `npm run post` to rebuild its GitHub Pages copy and charts. The interactive figure reads the recorded points at build time. Check the medians and targets offline with `npm run results`. For a new benchmark, save the original responses and record any scoring corrections separately.
 
 ## Package a build
 
@@ -111,11 +113,11 @@ For release checks, use `npm run verify:mac -- path/to/Parachute.zip` on a Mac. 
 
 Before publishing, run `./scripts/verify-windows.ps1 -Path <path>` in PowerShell on Setup, the extracted ZIP directory and the installed directory. Test startup from both packages as a standard user on a clean Windows 11 machine with [Smart App Control enabled](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/test-your-app-with-smart-app-control). Check that setup opens and that Windows records no Code Integrity blocks. Generate checksums and update metadata from the final signed files.
 
-The [release workflow](.github/workflows/verify-downloads.yml) verifies the published checksums. It checks the Mac signatures and notarization tickets. On Windows, it checks signatures and timestamps, compares the installed files with the ZIP, starts both copies, checks for a visible setup window and the package’s own native module, and uninstalls the app. The startup check looks for Code Integrity events 3033 and 3077 even if the app fails to open. Windows Server cannot confirm Windows 11 Smart App Control enforcement. When PowerShell reports a catalog signature for the Microsoft DLL, the verifier uses SignTool from the Windows SDK to check the embedded signature. Both Linux archives run unpacked on separate virtual X11 displays.
+The release workflow verifies the published checksums. It checks the Mac signatures and notarization tickets. On Windows, it checks signatures and timestamps, compares the installed files with the ZIP, starts both copies, checks for a visible setup window and the package’s own native module, and uninstalls the app. The startup check looks for Code Integrity events 3033 and 3077 even if the app fails to open. Windows Server cannot confirm Windows 11 Smart App Control enforcement. When PowerShell reports a catalog signature for the Microsoft DLL, the verifier uses SignTool from the Windows SDK to check the embedded signature. Both Linux archives run unpacked on separate virtual X11 displays.
 
-The [X11 capture test](scripts/x11-capture.js) runs only on a new 1920 × 1200 Xvfb display in the trusted Linux job. It checks the local X server and its authority file, then verifies both halves of a test page in two successive screen streams. The red and blue halves trade places between streams. No image is saved or sent to a provider.
+The X11 capture test runs only on a new 1920 × 1200 Xvfb display in the trusted Linux job. It checks the local X server and its authority file, then verifies both halves of a test page in two successive screen streams. The red and blue halves trade places between streams. No image is saved or sent to a provider.
 
-For trusted Linux builds and public downloads, the [startup check](scripts/verify-linux-launch.sh) compares the mounted AppImage with the tar.gz on fresh virtual X11 displays. It checks the window’s process and profile lock, waits 20 seconds and runs `--stop`. One pass sets GNOME session markers to exercise the X11 relaunch. The other checks ordinary X11 startup. A real GNOME Wayland session is still needed to check the compositor and portal. A runner without usable FUSE cannot verify a mounted launch.
+For trusted Linux builds and public downloads, the startup check compares the mounted AppImage with the tar.gz on fresh virtual X11 displays. It checks the window’s process and profile lock, waits 20 seconds and runs `--stop`. One pass sets GNOME session markers to exercise the X11 relaunch. The other checks ordinary X11 startup. A real GNOME Wayland session is still needed to check the compositor and portal. A runner without usable FUSE cannot verify a mounted launch.
 
 On the official GitHub-hosted runners, [release tests](scripts/test-release.sh) compare the downloaded app’s manifest, code and assets with the release checkout. The [Mac startup check](scripts/check-mac-release.swift) opens the verified ZIP’s app with a fresh profile and checks twice for the same visible setup-sized window. It reads window metadata only. It cannot verify the text inside the window or a separate system prompt.
 

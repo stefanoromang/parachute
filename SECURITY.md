@@ -1,8 +1,10 @@
 # Security and privacy
 
+> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](README.md) disagree, the README is right.
+
 [Report a vulnerability privately on GitHub](https://github.com/stefanoromang/parachute/security/advisories/new). Include the version, your desktop setup, steps to reproduce the problem with sample data and the likely impact. Keep keys, recordings, personal screenshots and exploit details out of public issues. Security fixes target the latest release.
 
-Use that channel for suspected approval bypasses, unintended data sharing, exposed credentials or compromised downloads. If a key was exposed, revoke it at the provider. Never send the key in a report. The [maintainer](GOVERNANCE.md) will follow up privately, verify the affected versions and coordinate a fix and disclosure with the reporter. Please wait for coordinated disclosure before publishing details.
+Use that channel for suspected approval bypasses, unintended data sharing, exposed credentials or compromised downloads. If a key was exposed, revoke it at the provider. Never send the key in a report. The maintainer will follow up privately, verify the affected versions and coordinate a fix and disclosure with the reporter. Please wait for coordinated disclosure before publishing details.
 
 ## Reviewing contributions
 
@@ -21,7 +23,7 @@ Before approving a fork’s workflow, inspect what will run. Use read-only permi
 
 Parachute can click and type in apps with your desktop permissions. A model can misread a request, pick the wrong window or follow malicious instructions on a page. Parachute uses local approval checks for model actions. The app can’t determine every consequence of a shortcut or click. Keep private windows closed, watch each action and use a separate desktop with sample data when testing.
 
-**Press Stop in the bar or tray to end the session.** You can use the tray even when the bar is hidden. Stop cancels pending work. It can’t undo a click or keystroke that already reached an app. On Omarchy, set up the [stop shortcut](docs/linux.md) before testing.
+**Press Stop in the bar or tray to end the session.** You can use the tray even when the bar is hidden. Stop cancels pending work. It can’t undo a click or keystroke that already reached an app. On Omarchy, set up the stop shortcut before testing.
 
 ## What leaves your computer?
 
@@ -270,6 +272,6 @@ When Parachute brings back a bar it hid on Hyprland, it asks the local composito
 
 Parachute also gives the running compositor window rules through `hyprctl eval`. They cover only XWayland windows titled “Parachute” or “Parachute Overlay”, turn off their fading, frame, shadow and blur, stop the mouse from selecting them and let the bar come back without the keyboard. The commands are fixed text in Parachute, apart from a window address that Parachute has checked. Nothing is written to your Hyprland configuration. The rules end when you reload it or log out. When it starts, Parachute also asks `hyprctl` for the scale of each display, so that its windows get the right size.
 
-The [niri and Sway experiment](docs/linux.md#niri-and-sway) accepts four commands directly from the bar and disables voice and model requests. If session detection fails, Parachute exits before loading saved listening preferences. Keyboard commands are disabled because a focus change can redirect keystrokes. Compositor replies can include window titles. Parachute checks focus locally and retains only the window and process IDs and output name. Scrolling goes to the pointer, which can be over another window. `screenshot` uses `grim` without a portal prompt and `wl-copy` to replace the clipboard. Clipboard history tools may keep the image.
+The niri and Sway experiment accepts four commands directly from the bar and disables voice and model requests. If session detection fails, Parachute exits before loading saved listening preferences. Keyboard commands are disabled because a focus change can redirect keystrokes. Compositor replies can include window titles. Parachute checks focus locally and retains only the window and process IDs and output name. Scrolling goes to the pointer, which can be over another window. `screenshot` uses `grim` without a portal prompt and `wl-copy` to replace the clipboard. Clipboard history tools may keep the image.
 
 See the [MIT license](LICENSE) for warranty terms.

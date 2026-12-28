@@ -1,5 +1,7 @@
 # Run Parachute locally
 
+> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](../README.md) disagree, the README is right.
+
 **On a Mac or Windows PC, choose Keep it on this Mac or this PC in setup.** Parachute downloads a vision model once, 1.9 GB, and runs it together with the speech recognition that’s already included. There’s nothing else to install, no account, no API key and no charge. After that it works with the internet disconnected.
 
 On Windows the private AI runs on the processor, not the graphics card, so it needs more time than on a Mac. A PC with an ARM processor uses the same download, which includes ARM programs for both. If it seems stuck, type `open Notepad`. That runs without an AI. If it works, wait for the AI’s first answer, because loading the model takes longest.
@@ -9,12 +11,12 @@ The rest of this page is for Linux, or for running a model of your own with **Ol
 ## Ollama
 
 1. Install [Ollama](https://ollama.com/download), disable its cloud features and start it. Keep the server on this computer.
-2. Run `ollama pull qwen3-vl:2b-instruct`. This was the quickest model in my [pointing test](latency.md#local-models).
+2. Run `ollama pull qwen3-vl:2b-instruct`. This was the quickest model in my pointing test.
 3. In setup, or under **Settings → Your AI → Switch**, choose **Connect your own server** and enter `http://localhost:11434/v1`. Press **Connect**, pick the model and press **Continue**. Try `point to the mute button` while the call controls are visible. This phrasing draws a label. It won’t click a guessed coordinate.
 
 On this computer or your local network, **Connect** asks for the list without asking the server to load a model. **Continue** sends just the model you picked a tiny test picture. If it can’t identify the colors, choose another model. If yours isn’t listed, type its name and press **Connect** to test it directly. For speech on Linux, add Whisper below.
 
-I’d try [Qwen3-VL 2B Instruct](https://ollama.com/library/qwen3-vl:2b-instruct) first. It placed the marker inside all seven controls in my [screenshot test](latency.md#pointing-at-controls). [4B Instruct](https://ollama.com/library/qwen3-vl:4b-instruct) matched that result and took longer. Gemma 3 4B found one of seven. Check the labels in your own apps before asking a model to click. These results cover seven images and say little about longer tasks.
+I’d try [Qwen3-VL 2B Instruct](https://ollama.com/library/qwen3-vl:2b-instruct) first. It placed the marker inside all seven controls in my screenshot test. [4B Instruct](https://ollama.com/library/qwen3-vl:4b-instruct) matched that result and took longer. Gemma 3 4B found one of seven. Check the labels in your own apps before asking a model to click. These results cover seven images and say little about longer tasks.
 
 ## MonstarX Studio
 
@@ -69,7 +71,7 @@ npm run parachute -- whisper
 
 Setup builds whisper.cpp and downloads the multilingual `base` model (148 MB). If you already have `base.en`, stop the server, update the Studio checkout and rerun setup. The English-only file stays on disk. The updated helper uses the multilingual model on the next start.
 
-Start with `base` for faster transcription, especially on a CPU. If Whisper often mishears short commands, try `small` (488 MB). In the [12-command test](benchmarks/whisper.md), `small` matched 10 shortcuts and `base` matched 8. Your microphone, language and hardware can change the result.
+Start with `base` for faster transcription, especially on a CPU. If Whisper often mishears short commands, try `small` (488 MB). In the 12-command test, `small` matched 10 shortcuts and `base` matched 8. Your microphone, language and hardware can change the result.
 
 To switch, stop the server, run `npm run setup:parachute -- whisper --small`, then restart it with `npm run parachute -- whisper`. Repeat without `--small` to switch back.
 
@@ -97,7 +99,7 @@ Choose **Use ChatGPT** in setup and sign in. Then look at **Settings → Voice �
 
 Whisper can start on a short command during the pause at the end. If you keep talking, Parachute discards that attempt. Press Escape to stop. If Whisper goes offline, you can still type.
 
-[See my setup with Terra and rerun the scroll benchmark](fast-voice.md#run-the-test).
+See my setup with Terra and rerun the scroll benchmark.
 
 ## MiniCPM Live
 

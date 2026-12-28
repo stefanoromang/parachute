@@ -10,7 +10,7 @@
     "start": "node scripts/start.js",
     "cli": "node bin/parachute-cli.js",
     "test": "node --test",
-    "pack": "npm run servers && electron-builder --dir --config.appId=ai.collectiviq.parachute.dev --config.mac.extendInfo.CFBundleDisplayName=\"Parachute Dev\" && node scripts/after-build.js",
+    "pack": "npm run servers && electron-builder --dir --publish never --config.appId=ai.collectiviq.parachute.dev --config.mac.extendInfo.CFBundleDisplayName=\"Parachute Dev\" && node scripts/after-build.js",
     "dist": "npm run servers && electron-builder --dir --publish never && node scripts/after-build.js --installers",
     "servers": "node scripts/whisper.js && node scripts/llama.js && node scripts/windows-helper.js",
     "servers:arm64": "node scripts/whisper.js --arm64 && node scripts/llama.js --arm64",

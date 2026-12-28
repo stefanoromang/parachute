@@ -66,10 +66,14 @@ function codeIn(app) {
   return found;
 }
 
+const keychainFile = () =>
+  process.env.PARACHUTE_SIGN_KEYCHAIN ||
+  path.join(os.homedir(), "Library/Keychains/parachute-signing.keychain-db");
+// Whether this computer has the keychain at all. Opening it comes later.
+const hasIdentity = () => fs.existsSync(keychainFile());
+
 function keychain() {
-  const file =
-    process.env.PARACHUTE_SIGN_KEYCHAIN ||
-    path.join(os.homedir(), "Library/Keychains/parachute-signing.keychain-db");
+  const file = keychainFile();
   if (!fs.existsSync(file))
     throw Error(
       `The signing keychain isn't at ${file}.\n` +
@@ -129,4 +133,4 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-module.exports = { sign, codeIn };
+module.exports = { sign, codeIn, hasIdentity };

@@ -1,6 +1,8 @@
-[← Parachute](../README.md) · [Language guides](languages/README.md) · [Local voice setup](local.md#add-voice-with-whisper)
+[← Parachute](../README.md) · Language guides · [Local voice setup](local.md#add-voice-with-whisper)
 
 # Local desktop commands
+
+> **This guide came with the project Parachute is a fork of, and has not been rewritten yet.** Parachute runs on Mac and Windows only, so anything here about Linux does not apply. Where this page and the [README](../README.md) disagree, the README is right.
 
 For a first test, type `label Hello` in the bar and press Enter. A label appears for a few seconds. You can do this without an account, API key or installed model.
 
@@ -21,7 +23,7 @@ open downloads
 - **Voice.** When speech becomes text on your computer, Parachute checks for a built-in command before asking your AI or taking a screenshot. Try “go to the next tab” or “zoom in”. Other requests send the text and a screenshot to the AI you chose. This is how Mac and Windows start. If **Settings → Voice** says an AI hears you directly, your voice goes there first. On Linux, [start Whisper](local.md#add-voice-with-whisper), and with ChatGPT also turn on **Turn speech into text on this computer**.
 - **Live conversation.** Google or OpenAI hears you directly and can see your screen until you stop. [Privacy details](../SECURITY.md)
 
-Spoken English can include “Hey Parachute”, “Can you”, “Could you” and “please”. For example, try “Hey Parachute, can you open Chrome?” The greeting is optional. It won't turn the microphone on. For other languages, see the [exact local phrases](../app/phrases.json) or choose a [translated README](languages/README.md).
+Spoken English can include “Hey Parachute”, “Can you”, “Could you” and “please”. For example, try “Hey Parachute, can you open Chrome?” The greeting is optional. It won't turn the microphone on. For other languages, see the [exact local phrases](../app/phrases.json) or choose a translated README.
 
 ## Keep other windows private
 
@@ -106,7 +108,7 @@ Check the steps below the bar. You can edit the whole command before you save it
 | Type | Result |
 | --- | --- |
 | `open browser` · `open chrome` · `open files` | Launch the configured browser, Chrome or the file manager. On Windows, Parachute checks Chrome’s standard system and per-user install folders. On Linux, `open chrome` starts Google Chrome, or Chromium if Chrome isn’t installed. |
-| `open calculator` · `open calendar` · `open notes` · `open discord` | Open the corresponding app if installed. See the [Mac and Windows list](../app/commands.js) or [Linux list](../app/linux.js). |
+| `open calculator` · `open calendar` · `open notes` · `open discord` | Open the corresponding app if installed. See the [Mac and Windows list](../app/commands.js) or Linux list. |
 | `open safari` · `open finder` · `open up the calculator app` | Common names such as Safari, Finder, File Explorer, Google Chrome and System Settings map to the entries above. `open up` and a trailing `app` are optional. |
 | `open edge` · `open word` · `open excel` · `open vs code` | On Windows, Parachute looks in the standard install folders for Edge, Office 16 or Microsoft 365, and VS Code. |
 | `open whatsapp` · `open teams` | On Windows, Parachute opens the packaged version registered for your account. |
@@ -185,7 +187,7 @@ On Linux, Parachute drives your real pointer. You can move the mouse while it th
 | `screenshot` · `take a screenshot` | Copy an image of the shared screen to the clipboard, replacing the previous contents. |
 | `record 3` | Save a silent WebM to Movies or Videos. Choose 1–15 seconds. |
 
-If input goes to the wrong window, use **Stop**, refocus the app and try a single shortcut. Open **Settings → Access** and press **Check my computer**. On Windows, keep the target at normal privileges. On Linux, check [desktop tools and Hyprland bindings](linux.md).
+If input goes to the wrong window, use **Stop**, refocus the app and try a single shortcut. Open **Settings → Access** and press **Check my computer**. On Windows, keep the target at normal privileges. On Linux, check desktop tools and Hyprland bindings.
 
 [All supported phrases](../app/shortcuts.js) · [Matching and limits](../app/commands.js) · [Tests](../test/shortcuts.test.js)
 
