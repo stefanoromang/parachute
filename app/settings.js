@@ -1624,6 +1624,19 @@ function leaveSettings(event) {
     (checking && ["access", "checks"].includes(page))
   )
     return;
+  // X11 can briefly give focus away again after returning from native Help.
+  if (event?.type === "blur" && helpReturn?.restored) {
+    const trip = helpReturn;
+    if (!trip.checkingBlur) {
+      trip.checkingBlur = true;
+      requestAnimationFrame(() => {
+        if (helpReturn !== trip) return; // Navigation or another Help visit won.
+        helpReturn = undefined;
+        if (!document.hasFocus()) leaveSettings();
+      });
+    }
+    return;
+  }
   const area = $("settings").querySelector("textarea");
   if (area && area.value !== prefs.preferences) return;
   if (page === "access" && accessRows().some((r) => r.off)) return;
