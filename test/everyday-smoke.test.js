@@ -46,7 +46,7 @@ test("an unrelated zero Electron exit cannot pass the everyday job", () => {
   const file = require.resolve("../scripts/run-window");
   const source = fs.readFileSync(file, "utf8");
   const cleared = [];
-  const run = (proof) =>
+  const run = (proof, paths) =>
     runInNewContext(source, {
       __dirname: path.dirname(file),
       console,
@@ -58,6 +58,7 @@ test("an unrelated zero Electron exit cannot pass the everyday job", () => {
       require: (id) =>
         ({
           electron: "not-an-executable",
+          "node:path": paths,
           "./x11-capture": { checkXvfb() {} },
           "../app/gnome": { usesX11Overlay: () => false },
           "node:child_process": {
@@ -66,13 +67,16 @@ test("an unrelated zero Electron exit cannot pass the everyday job", () => {
           "node:fs": {
             mkdtempSync: () => "/fixture",
             rmSync: (d) => cleared.push(d),
-            existsSync: (f) => proof && f === "/fixture/everyday-passed",
+            existsSync: (f) =>
+              proof && f === paths.join("/fixture", "everyday-passed"),
           },
         })[id] ?? require(id),
     });
-  assert.throws(() => run(false), /without native and Orca proof/);
-  run(true);
-  assert.deepEqual(cleared, ["/fixture", "/fixture"]);
+  for (const paths of [path.posix, path.win32]) {
+    assert.throws(() => run(false, paths), /without native and Orca proof/);
+    run(true, paths);
+  }
+  assert.deepEqual(cleared, Array(4).fill("/fixture"));
 });
 
 test("renderer and Node failures have useful public categories, never arbitrary messages or stacks", () => {
