@@ -5,6 +5,7 @@ const vm = require("node:vm");
 const { translate } = require("../app/i18n");
 const { languageCatalog } = require("../app/languages");
 const { local } = require("../app/commands");
+const { scopedBatch } = require("../app/window-only");
 
 // Run the Settings renderer and its actual button builders. Only the DOM and
 // the boundaries to the bar, Electron and browser services are stand-ins.
@@ -31,10 +32,17 @@ function guide(saved = {}) {
       attributes: new Map(),
       classList: { toggle() {} },
       append(...nodes) {
+        for (const node of nodes)
+          if (typeof node === "object") node.parent = this;
         this.children.push(...nodes);
       },
       replaceChildren(...nodes) {
-        this.children = nodes;
+        this.children = [];
+        this.append(...nodes);
+      },
+      closest(selector) {
+        assert.equal(selector, "[hidden]");
+        return this.hidden ? this : this.parent?.closest(selector);
       },
       set textContent(value) {
         this.children = [value];
@@ -126,7 +134,9 @@ function guide(saved = {}) {
       .querySelectorAll("button")
       .find(
         (n) =>
-          n.textContent.includes(name) || n.getAttribute("aria-label") === name,
+          !n.closest("[hidden]") &&
+          (n.textContent.includes(name) ||
+            n.getAttribute("aria-label") === name),
       );
   const search = (query) => {
     const field = root.querySelector("input.find");
@@ -340,4 +350,108 @@ test("the UI language translates the search and its empty state, not command key
     search("xxxx");
     assert.match(root.querySelector('[role="status"]').textContent, script);
   }
+});
+
+test("One window only labels every blocked example, including translated quick phrases", () => {
+  for (const platform of ["darwin", "win32", "linux"]) {
+    const { open, button, preview, search, root, effects } = guide({
+      platform,
+      language: "es",
+      oneWindow: true,
+    });
+    open("commands");
+    for (const phrase of [
+      "Take a screenshot",
+      "Record 10",
+      "Desplázate hacia abajo",
+      "Desplázate hacia arriba",
+      "Abre la calculadora",
+      "Abre el navegador",
+      platform === "darwin" ? "Press Command A" : "Press Ctrl A",
+    ]) {
+      // Use the production parser and pure guard; neither executes the step.
+      assert.throws(
+        () => scopedBatch([local(phrase, "es", platform)]),
+        /One window only/,
+      );
+      assert.match(
+        button(phrase).textContent,
+        /unavailable in one window only/i,
+        phrase,
+      );
+      assert.match(preview(phrase), /one window only/i, phrase);
+    }
+    assert.match(preview("Type Hello"), /focused field/);
+    assert.match(preview("Show numbers"), /approval/);
+    assert.match(preview("Point to the Search button"), /AI.*screenshot/);
+    const voiceStep = root.querySelectorAll("li")[1].textContent;
+    assert.match(voiceStep, /use this window/i);
+    assert.doesNotMatch(voiceStep, /microphone/);
+    search("unavailable");
+    assert.equal(
+      root.querySelectorAll(".guide-example").filter((n) => !n.hidden).length,
+      7,
+    );
+    search("clipboard");
+    assert.ok(button("Take a screenshot"));
+    assert.deepEqual(effects, []);
+  }
+});
+
+test("a scope change updates an open preview and its filter without losing the draft or focus", () => {
+  const {
+    open,
+    search,
+    preview,
+    button,
+    input,
+    document,
+    prefs,
+    context,
+    root,
+    effects,
+  } = guide({ oneWindow: false });
+  open("commands");
+  const field = search("  clipboard  ");
+  assert.match(preview("Take a screenshot"), /replaces.*clipboard/i);
+  root.scrollTop = 42;
+  for (const oneWindow of [true, false]) {
+    context.applyPrefs({ ...prefs, oneWindow });
+    const row = button("Take a screenshot");
+    assert.equal(root.querySelector("input.find"), field);
+    assert.equal(field.value, "  clipboard  ");
+    assert.equal(document.activeElement, row);
+    assert.equal(row.getAttribute("aria-expanded"), "true");
+    const note = root.querySelector(
+      `[id="${row.getAttribute("aria-controls")}"]`,
+    );
+    assert.ok(!note.hidden);
+    assert.match(
+      note.textContent,
+      oneWindow ? /one window only/i : /replaces.*clipboard/i,
+    );
+    assert.equal(/unavailable/i.test(row.textContent), oneWindow);
+    assert.equal(root.scrollTop, 42);
+  }
+  search("unavailable");
+  assert.match(
+    root.querySelector('[role="status"]').textContent,
+    /no matches/i,
+  );
+  context.applyPrefs({ ...prefs, oneWindow: true });
+  assert.equal(document.activeElement, field);
+  preview("Record 10");
+  context.applyPrefs(prefs);
+  assert.equal(field.value, "unavailable");
+  assert.equal(
+    document.activeElement,
+    field,
+    "A filtered-out row gives focus back to search",
+  );
+  assert.match(
+    root.querySelector('[role="status"]').textContent,
+    /no matches/i,
+  );
+  assert.equal(input.value, "unfinished request");
+  assert.deepEqual(effects, []);
 });

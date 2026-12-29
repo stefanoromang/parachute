@@ -654,6 +654,19 @@ const korean = {
   "Stop the current task and check again.":
     "현재 작업을 중지하고 다시 확인하세요.",
   "One window only": "창 하나만 사용",
+  "Unavailable in One window only": "‘창 하나만 사용’에서는 이용할 수 없음",
+  "One window only blocks wheel scrolling. Use a page key instead.":
+    "‘창 하나만 사용’에서는 휠로 스크롤할 수 없습니다. 대신 Page Up 또는 Page Down 키를 사용하세요.",
+  "One window only can’t open another app.":
+    "‘창 하나만 사용’에서는 다른 앱을 열 수 없습니다.",
+  "One window only blocks the Select All shortcut.":
+    "‘창 하나만 사용’에서는 전체 선택 단축키를 사용할 수 없습니다.",
+  "One window only can’t copy screenshots to the clipboard.":
+    "‘창 하나만 사용’에서는 스크린샷을 클립보드에 복사할 수 없습니다.",
+  "One window only can’t record video or save a recording.":
+    "‘창 하나만 사용’에서는 화면을 녹화하거나 녹화 파일을 저장할 수 없습니다.",
+  "Close Settings. Focus the window, open the bar with your shortcut and type “use this window”. Then type your request.":
+    "설정을 닫으세요. 사용할 창을 선택하고 단축키로 입력창을 연 뒤 ‘use this window’를 입력하세요. 그런 다음 요청을 입력하세요.",
   "Focus the window, open the bar with your shortcut and type “use this window”.":
     "창을 선택한 후 단축키로 바를 열고 “use this window”를 입력하세요.",
   "Keep other windows out of view.": "다른 창을 공유하지 않습니다.",
@@ -1761,6 +1774,19 @@ const simplifiedChinese = {
     "不会输入、点击或录音。结果只留在{computer}上。",
   "Stop the current task and check again.": "请停止当前任务后重新检查。",
   "One window only": "仅限一个窗口",
+  "Unavailable in One window only": "“仅限一个窗口”模式下不可用",
+  "One window only blocks wheel scrolling. Use a page key instead.":
+    "“仅限一个窗口”模式下不能用滚轮滚动，请改用 Page Up 或 Page Down 键。",
+  "One window only can’t open another app.":
+    "“仅限一个窗口”模式下不能打开其他应用。",
+  "One window only blocks the Select All shortcut.":
+    "“仅限一个窗口”模式下不能使用全选快捷键。",
+  "One window only can’t copy screenshots to the clipboard.":
+    "“仅限一个窗口”模式下不能将截图复制到剪贴板。",
+  "One window only can’t record video or save a recording.":
+    "“仅限一个窗口”模式下不能录制屏幕视频或保存录像。",
+  "Close Settings. Focus the window, open the bar with your shortcut and type “use this window”. Then type your request.":
+    "关闭设置。切换到要使用的窗口，用快捷键打开输入栏并输入“use this window”，然后输入你的请求。",
   "Focus the window, open the bar with your shortcut and type “use this window”.":
     "选中窗口，用快捷键打开操作栏并输入“use this window”。",
   "Keep other windows out of view.": "不共享其他窗口。",
@@ -2877,6 +2903,19 @@ const traditionalChinese = {
     "不會輸入、點按或錄音。結果只留在{computer}上。",
   "Stop the current task and check again.": "請停止目前的工作後再檢查。",
   "One window only": "僅限一個視窗",
+  "Unavailable in One window only": "「僅限一個視窗」模式下無法使用",
+  "One window only blocks wheel scrolling. Use a page key instead.":
+    "「僅限一個視窗」模式下無法使用滾輪捲動，請改用 Page Up 或 Page Down 鍵。",
+  "One window only can’t open another app.":
+    "「僅限一個視窗」模式下無法開啟其他 App。",
+  "One window only blocks the Select All shortcut.":
+    "「僅限一個視窗」模式下無法使用全選快速鍵。",
+  "One window only can’t copy screenshots to the clipboard.":
+    "「僅限一個視窗」模式下無法將截圖複製到剪貼簿。",
+  "One window only can’t record video or save a recording.":
+    "「僅限一個視窗」模式下無法錄製螢幕影片或儲存錄影檔。",
+  "Close Settings. Focus the window, open the bar with your shortcut and type “use this window”. Then type your request.":
+    "關閉設定。切換到要使用的視窗，用快速鍵開啟輸入列並輸入「use this window」，接著輸入你的要求。",
   "Focus the window, open the bar with your shortcut and type “use this window”.":
     "選取視窗，用快速鍵開啟操作列並輸入「use this window」。",
   "Keep other windows out of view.": "不分享其他視窗。",

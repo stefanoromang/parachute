@@ -8,14 +8,14 @@ The baseline [desktop run](https://github.com/stefanoromang/parachute/actions/ru
 
 ## Verification on the feature branch
 
-| Area | What was checked |
+| Area | Outcome for the selected features |
 |---|---|
-| Integrity | Compatibility of saved settings, first-run state and update preferences; whole-suite and hosted results below. |
-| Design | Use real bundled HTML, CSS and fonts with synthetic account information. Check the theme as rendered and the Settings panel on a narrow display. |
-| Effects | Check keyboard focus and reduced motion separately from audio or subjective listening tests. |
-| Details | Verify where the active CollectivIQ credential comes from, which key type works, and the distinction between a declared model capability and a successful connection check. |
-| Functionality | Navigate through actual controls, filter and preview examples, cancel/retry, and inspect update choices. A preview must leave the command draft intact. |
-| Security | Check whether opening a page or previewing an example contacts a provider, captures a screen, sends input or starts an update. Use synthetic data. |
+| Integrity | Saved appearance survives a reload; System follows an OS change. Legacy update preferences no longer schedule any work. Installer and platform evidence is reported separately. |
+| Design | Light and Dark passed the offline renderer checks at 390, 768 and 1,440px; a Settings sheet constrained to 320px remained usable. The six pictures below show the actual app HTML. |
+| Effects | The keyboard focus ring is visible on the command field and Ready controls. The two spoken appearance recordings match the supplied MP3s; synthetic playback and mute checks passed. Listening quality was not assessed. |
+| Details | CollectivIQ setup names the Developer API key, its fixed destination and the selected model. A discovered model’s reported picture support is distinguished from a passed test. |
+| Functionality | Practice outcomes require personal confirmation. The guide’s search, preview, empty state, Clear and Back passed with an unsent draft. Explicit update checks, dismissal and link consent were exercised with a synthetic release. |
+| Security | The guide needs no command or capture IPC or external request; appearance messages are limited to the app’s own documents. Checks neither download installers nor install on exit. This was a focused review of the change. |
 
 An installed upgrade retaining macOS permissions, an end-to-end task with a real CollectivIQ account or local model, and hands-on assistive-technology use require their own verification. A simulated desktop or browser accessibility tree is not a substitute for those checks.
 
@@ -37,6 +37,6 @@ The images below show bundled app pages with synthetic preferences in an offline
 | Main Settings (768px) | [Settings, light](docs/screenshots/first-use/settings-light.png) | [Settings, dark](docs/screenshots/first-use/settings-dark.png) |
 | Command preview (390px) | [Guide, light](docs/screenshots/first-use/guide-light.png) | [Guide, dark](docs/screenshots/first-use/guide-dark.png) |
 
-On Node 24.24.0, the local suite run excluding `test/mac-identity.test.js` to avoid the developer’s signing keychain reported **1,998 passed, 11 skipped, 0 failed**. Formatting passed. The guide was exercised in both themes at 390, 768 and 1,440px, with no page errors or HTTP requests. Axe reported zero automatic violations on the chooser, main Settings, guide and Updates in both themes; it could not automatically resolve all gradient contrast, so those checks were also addressed by palette tests. This is not a blanket accessibility certification.
+On Node 24.24.0, the local suite run excluding `test/mac-identity.test.js` to avoid the developer’s signing keychain reported **2,007 passed, 11 skipped, 0 failed**. The 218 targeted first-use checks also passed separately. Formatting passed. The guide was exercised in both themes at 390, 768 and 1,440px, with no page errors or HTTP requests. Axe reported zero automatic violations on the chooser, main Settings, guide and Updates in both themes; it could not automatically resolve all gradient contrast, so those checks were also addressed by palette tests. This is not a blanket accessibility certification.
 
 The independent accessibility retest found the Ready screen’s “Open at login” keyboard ring improved from **1.05:1** to **17.32:1 in Light / 15.12:1 in Dark**. “Start using Parachute” measured **14.25:1 / 13.64:1**. In four appearance cases the model picker placed focus on the checked model and updated the polite live region. Screen-reader speech was not tested.

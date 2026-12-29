@@ -770,19 +770,33 @@ const pages = {
     const lang = prefs.language === "auto" ? prefs.locale : prefs.language;
     const own =
       lang !== "en" && prefs.languages.find((l) => l.id === lang)?.examples;
+    const noScroll = tr(
+      "One window only blocks wheel scrolling. Use a page key instead.",
+    );
+    const noLaunch = tr("One window only can’t open another app.");
+    const unavailable = tr("Unavailable in One window only");
     // languageCatalog supplies these four phrases in order. English command
     // words are examples, not interface strings to translate with tr().
     const examples = [
-      ["Scroll down", tr("Scrolls down under the pointer.")],
-      ["Scroll up", tr("Scrolls up under the pointer.")],
-      ["Open Calculator", tr("Opens the calculator app if it’s installed.")],
+      ["Scroll down", tr("Scrolls down under the pointer."), "", noScroll],
+      ["Scroll up", tr("Scrolls up under the pointer."), "", noScroll],
+      [
+        "Open Calculator",
+        tr("Opens the calculator app if it’s installed."),
+        "",
+        noLaunch,
+      ],
       [
         "Open browser",
         tr(mac ? "Opens Safari." : "Opens Google in your default browser."),
+        "",
+        noLaunch,
       ],
       [
         mac ? "Press Command A" : "Press Ctrl A",
         tr("Uses the active app’s Select All shortcut."),
+        "",
+        tr("One window only blocks the Select All shortcut."),
       ],
       [
         "Type Hello",
@@ -816,6 +830,7 @@ const pages = {
           "Copies an image of the shared screen. It replaces what’s on your clipboard.",
         ),
         tr("To the clipboard"),
+        tr("One window only can’t copy screenshots to the clipboard."),
       ],
       [
         "Record 10",
@@ -825,6 +840,7 @@ const pages = {
             : "Saves 10 seconds of silent screen video in your Videos folder.",
         ),
         tr("Seconds of video"),
+        tr("One window only can’t record video or save a recording."),
       ],
     ];
     const find = h("input.find", {
@@ -846,53 +862,82 @@ const pages = {
         .toLowerCase()
         .normalize("NFD")
         .replace(/(\p{Script=Latin})\p{M}+/gu, "$1");
-    find.oninput = () => {
-      const terms = fold(find.value.trim()).split(/\s+/u);
-      const rows = [];
-      for (const [i, [phrase, effect, hint]] of examples.entries()) {
-        const alias = own?.[i];
+    const entry = h("li");
+    const rows = examples.map(([phrase, effect, hint, restriction], i) => {
+      const alias = own?.[i];
+      const id = "command-effect-" + i;
+      const note = h("p.tip", { id, hidden: true });
+      const hintText = h("span");
+      const button = opens(
+        h("bdi", { lang: alias ? lang : "en" }, alias || phrase),
+        h("span", null, alias && h("bdi", { lang: "en" }, phrase), hintText),
+        () => {
+          note.hidden = !note.hidden;
+          button.setAttribute("aria-expanded", String(!note.hidden));
+        },
+        { "aria-controls": id, "aria-expanded": "false" },
+      );
+      const row = h(".guide-example", null, button, note);
+      list.append(row);
+      return (terms) => {
+        const blocked = prefs.oneWindow && restriction;
+        const description = blocked || effect;
+        const label = blocked ? unavailable : hint || "";
+        note.textContent = description;
+        hintText.textContent = (alias && label ? " · " : "") + label;
         const searchable = fold(
-          [alias, phrase, effect, hint].filter(Boolean).join(" "),
+          [alias, phrase, description, label].filter(Boolean).join(" "),
         );
-        if (!terms.every((term) => searchable.includes(term))) continue;
-        const id = "command-effect-" + i;
-        const note = h("p.tip", { id, hidden: true }, effect);
-        const button = opens(
-          h("bdi", { lang: alias ? lang : "en" }, alias || phrase),
-          alias ? h("bdi", { lang: "en" }, phrase) : hint,
-          () => {
-            note.hidden = !note.hidden;
-            button.setAttribute("aria-expanded", String(!note.hidden));
-          },
-          { "aria-controls": id, "aria-expanded": "false" },
-        );
-        rows.push(h(".guide-example", null, button, note));
-      }
-      list.replaceChildren(...rows);
+        const shown = terms.every((term) => searchable.includes(term));
+        if (!shown) {
+          if (document.activeElement === button)
+            find.focus({ preventScroll: true });
+          note.hidden = true;
+          button.setAttribute("aria-expanded", "false");
+        }
+        row.hidden = !shown;
+        return shown;
+      };
+    });
+    const update = () => {
+      entry.textContent = prefs.oneWindow
+        ? tr(
+            "Close Settings. Focus the window, open the bar with your shortcut and type “use this window”. Then type your request.",
+          )
+        : tr(
+            "Close Settings. Type in the bar and press Send, or use the microphone if available.",
+          );
+      const terms = fold(find.value.trim()).split(/\s+/u);
+      const count = rows.filter((show) => show(terms)).length;
       clear.disabled = !find.value;
       status.textContent = !find.value.trim()
         ? tr("Choose an example to read its preview. Nothing runs here.")
-        : rows.length
-          ? tr("Matches: {count}", { count: rows.length })
+        : count
+          ? tr("Matches: {count}", { count })
           : tr("No matches. Try another word or clear the search.");
     };
-    find.oninput();
+    find.oninput = update;
+    update();
     return [
       h("h2.lab", null, tr("Your first request")),
       h(
         "ol.guide-steps",
         null,
-        ...[
+        h(
+          "li",
+          null,
           tr(
             "Choose a connection in Settings → Your AI. Built-in commands don’t need one.",
           ),
-          tr(
-            "Close Settings. Type in the bar and press Send, or use the microphone if available.",
-          ),
+        ),
+        entry,
+        h(
+          "li",
+          null,
           tr(
             "When asked, check the action before choosing Allow. Stop ends the task but can’t undo a step.",
           ),
-        ].map((step) => h("li", null, step)),
+        ),
       ),
       h(
         "label.lab.guide-label",
@@ -1167,9 +1212,12 @@ function settingsBack() {
 // Draw the open page again when something changed, but keep the place, what
 // is being typed and the focused control.
 function applyPrefs(next) {
+  const changedScope = Boolean(prefs?.oneWindow) !== Boolean(next.oneWindow);
   prefs = next;
   input.lang = prefs.language === "auto" ? "" : prefs.language;
   refresh();
+  if (page === "commands" && changedScope)
+    $("settings").querySelector("input.find").oninput();
   if (
     !page ||
     recording ||
