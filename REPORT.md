@@ -10,9 +10,18 @@
 | First use and accessibility | 1.75 | 1.75 | Keyboard, contrast, Help and reduced-motion checks passed on the tested pages. A coordinate-only approval can still lack a control name a screen reader could announce. |
 | Everyday features | 1.50 | 1.75 | Activity, CSV/PDF, reviewed instructions and opt-in spoken replies are implemented. Real listening quality and packaged-device journeys are separate checks. |
 
-**Local release candidate.** With the application and tests at `bc5e951`, Node 24.24.0 reported **2,153 passed, 11 skipped, 0 failed**. The local run excluded `test/mac-identity.test.js` so it did not touch the developer’s signing keychain. The design generator, Prettier, whitespace checks and dependency-tree check passed. `npm audit` reported zero known vulnerabilities; all 270 audited registry signatures verified. No new dependency was added. These are local checks; none stands in for an installer launch or a real screen-reader announcement.
+**Local release candidate.** With the application and tests at `bc5e951`, Node 24.24.0 reported **2,153 passed, 11 skipped, 0 failed**. The local run excluded `test/mac-identity.test.js` so it did not touch the developer’s signing keychain. All 20 simulated workflow outcome checks passed with zero wrong actions or false pauses. The design generator, Prettier, whitespace checks and dependency-tree check passed. `npm audit` reported zero known vulnerabilities; all 270 audited registry signatures verified. No new dependency was added. These are local checks; none stands in for an installer launch or a real screen-reader announcement.
 
 The review of unnamed coordinate clicks covered all four locales in Light and Dark. The review shows the matched role when available, says when no control name can be verified, and names the button that cancels the action. A person who cannot identify the target nonvisually can decline and use a named control or perform the step manually. A role and coordinates alone still do not establish the target’s identity.
+
+### Hosted evidence by revision
+
+| Revision and check | What the run established |
+|---|---|
+| `5d55ffe` · [Windows installer](https://github.com/stefanoromang/parachute/actions/runs/52448509228/job/162248573498) | **Passed.** The unsigned x64 installer installed in a clean profile. The installed executable owned a visible setup window and loaded the packaged native module. Uninstall removed the directory and per-user registration. This was a hosted Windows runner, not Windows 11 Smart App Control. |
+| `5d55ffe` · [Ubuntu and Debian installers](https://github.com/stefanoromang/parachute/actions/runs/52448509228/job/162248573142) | **Ubuntu passed** installation and the installed `--stop` startup check. The superseding workflow cancelled the Debian job during image assembly, before it could test the first window. |
+| `88835b5` · [Linux everyday controls and Orca](https://github.com/stefanoromang/parachute/actions/runs/52451380717/job/162258074299) | **Partial; job failed.** On isolated X11, Drive reached the fixture driver; Dry run Cancel/Stop sent no input. Activity opt-in, refusal outcomes and opt-out passed. The Help-to-command-guide-and-Back stage timed out before the test checked Orca speech. |
+| `88835b5` · [Desktop matrix](https://github.com/stefanoromang/parachute/actions/runs/52451380722), [Intel Mac](https://github.com/stefanoromang/parachute/actions/runs/52451380777), [Windows and Linux installers](https://github.com/stefanoromang/parachute/actions/runs/52451405960) | Dispatched against the same candidate. Earlier passes do not establish a pass for this revision. |
 
 **Starting score: 6.5/10** at `13381fc`. Five areas each contribute two points: supported installations (1.5), successful tasks with a real AI (1), user control and privacy (1.5), first use and accessibility (1.25), and everyday features (1.25). The score is a product assessment, not the percentage of passing tests.
 

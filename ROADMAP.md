@@ -19,7 +19,7 @@ Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, 
 
 ## Now
 
-- **Try Linux and Windows by hand.** GitHub installed the `.deb` on Ubuntu and built the Windows installer and ZIP. A first-use session on Debian or a clean Windows PC hasn’t been verified.
+- **Try Linux and Windows by hand.** GitHub installed and started the `.deb` on Ubuntu. The hosted Windows installer opened its setup window and uninstalled cleanly. A complete first-use session on Debian or a clean Windows 11 PC still needs verification.
 
 ## Later
 
