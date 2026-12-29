@@ -199,8 +199,12 @@ class PackagedServer {
         signal.throwIfAborted(),
       );
     }
-    await this.warm(url, options);
-    if (warmBudget) checkDeadline();
+    try {
+      await this.warm(url, options);
+    } finally {
+      // An error arriving after the deadline must not trigger a fresh launch.
+      if (warmBudget) checkDeadline();
+    }
   }
   // It runs, but doesn't answer any more or only with errors, such as after a
   // problem with the graphics chip. That doesn't pass by itself, so the next

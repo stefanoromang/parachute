@@ -458,6 +458,7 @@ for (const failure of [
   "late health timer",
   "stalled warm",
   "late warm body",
+  "late warm HTTP error",
   "close",
 ]) {
   test(`Intel Whisper startup never publishes an address or sends user audio: ${failure}`, async (t) => {
@@ -497,6 +498,11 @@ for (const failure of [
           };
         }
         warming = signal;
+        if (failure === "late warm HTTP error") {
+          if (paths.length > 2) return ok(); // A retry would incorrectly succeed.
+          clock.advance(101, false);
+          return { ok: false, status: 503 };
+        }
         if (failure === "close" || failure === "stalled warm") {
           signal.throwIfAborted();
           const pending = new Promise((_, reject) =>
