@@ -163,20 +163,44 @@ class PackagedServer {
     return (this.url = url);
   }
   async check(url, stopped) {
+    const warmBudget = this.minimumWarmTime ?? 0;
+    let deadline = warmBudget ? performance.now() + this.timeout : Infinity;
     const signal = AbortSignal.any([
       stopped,
       AbortSignal.timeout(this.timeout),
     ]);
     const options = { redirect: "error", signal };
+    // Check the monotonic deadline too: a response body can finish before an
+    // expired timer gets a turn. Late health must never renew the budget.
+    const checkDeadline = (now = performance.now()) => {
+      options.signal.throwIfAborted();
+      if (now >= deadline)
+        throw new DOMException("Startup timed out", "TimeoutError");
+    };
     for (;;) {
+      if (warmBudget) checkDeadline();
       const res = await this.request(url + "/health", options).catch(() => {});
       signal.throwIfAborted();
-      if (res?.ok && (await res.json().catch(() => {}))?.status === "ok") break;
+      const healthy =
+        res?.ok && (await res.json().catch(() => {}))?.status === "ok";
+      if (warmBudget) {
+        const now = performance.now();
+        checkDeadline(now);
+        if (healthy && deadline - now < warmBudget) {
+          deadline = now + warmBudget;
+          options.signal = AbortSignal.any([
+            stopped,
+            AbortSignal.timeout(warmBudget),
+          ]);
+        }
+      }
+      if (healthy) break;
       await delay(50, undefined, { signal }).catch(() =>
         signal.throwIfAborted(),
       );
     }
     await this.warm(url, options);
+    if (warmBudget) checkDeadline();
   }
   // It runs, but doesn't answer any more or only with errors, such as after a
   // problem with the graphics chip. That doesn't pass by itself, so the next
@@ -197,6 +221,13 @@ class PackagedServer {
 }
 
 class WhisperServer extends PackagedServer {
+  // A cold Intel Mac can spend nearly its whole startup budget reaching health.
+  // Leave one short-clip inference budget for the mandatory silence probe.
+  get minimumWarmTime() {
+    return this.platform === "darwin" && this.arch === "x64"
+      ? Math.min(30_000, this.timeout)
+      : 0;
+  }
   get smallModel() {
     return usesSmall(this.platform, this.arch);
   }

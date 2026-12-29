@@ -387,6 +387,177 @@ test("a stalled server is stopped instead of hanging voice", async () => {
   );
 });
 
+// Control monotonic time and deadline delivery independently: a response body
+// can finish while the event loop has not yet dispatched an expired timer.
+function startupClock(t) {
+  let now = 0;
+  const timers = [];
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(AbortSignal, "timeout", (ms) => {
+    const owner = new AbortController();
+    timers.push({ end: now + ms, owner });
+    return owner.signal;
+  });
+  return {
+    deadlines: () => timers.map((timer) => timer.end),
+    advance(ms, deliver = true) {
+      now += ms;
+      if (deliver)
+        for (const { end, owner } of timers)
+          if (now >= end)
+            owner.abort(new DOMException("Fixture timeout", "TimeoutError"));
+    },
+  };
+}
+
+for (const [platform, arch, timeout, healthMs, warmMs, deadlines] of [
+  ["darwin", "x64", 60_000, 59_700, 29_999, [60_000, 89_700]],
+  ["darwin", "x64", 60_000, 200, 59_799, [60_000]],
+  ["darwin", "x64", 60_000, 30_000, 29_999, [60_000]],
+  ["darwin", "x64", 100, 99, 99, [100, 199]],
+  ["darwin", "arm64", 60_000, 59_700, 299, [60_000]],
+  ["win32", "x64", 60_000, 59_700, 299, [60_000]],
+  ["linux", "x64", 60_000, 59_700, 299, [60_000]],
+])
+  test(`silent warm-up budget: ${platform}/${arch}, health at ${healthMs} ms`, async (t) => {
+    const clock = startupClock(t);
+    let healthSignal, warmSignal, clip;
+    const { server, launched } = fixture({
+      platform,
+      arch,
+      timeout,
+      request: async (url, { signal, body }) => {
+        if (url.endsWith("/health")) {
+          healthSignal = signal;
+          clock.advance(healthMs);
+          return ok({ status: "ok" });
+        }
+        warmSignal = signal;
+        clip = body.get("file");
+        clock.advance(warmMs);
+        signal.throwIfAborted();
+        return ok();
+      },
+    });
+    assert.equal(await server.start(), server.url);
+    assert.equal(launched.length, 1);
+    assert.equal(warmSignal === healthSignal, deadlines.length === 1);
+    assert.deepEqual(clock.deadlines(), deadlines);
+    assert.equal(clip.name, "silence.wav");
+    assert.deepEqual(
+      Buffer.from(await clip.arrayBuffer()).subarray(44),
+      Buffer.alloc(32000),
+    );
+  });
+
+for (const failure of [
+  "no health",
+  "invalid health",
+  "invalid health timer",
+  "late health body",
+  "late health timer",
+  "stalled warm",
+  "late warm body",
+  "close",
+]) {
+  test(`Intel Whisper startup never publishes an address or sends user audio: ${failure}`, async (t) => {
+    const clock = startupClock(t);
+    const paths = [];
+    let warming;
+    const { server, launched } = fixture({
+      platform: "darwin",
+      arch: "x64",
+      timeout: 100,
+      launched: (child) => {
+        child.stdin.end = () => queueMicrotask(() => child.emit("exit", null));
+      },
+      request: async (url, { signal }) => {
+        const path = url.split("/").at(-1);
+        paths.push(path);
+        if (path === "health") {
+          if (paths.length > 1) {
+            clock.advance(1);
+            return ok({ status: "ok" });
+          }
+          if (failure === "no health") {
+            clock.advance(100);
+            throw new TypeError("not listening");
+          }
+          return {
+            ok: true,
+            json: async () => {
+              clock.advance(
+                failure.includes("health") ? 100 : 99,
+                !failure.endsWith("timer"),
+              );
+              return {
+                status: failure.startsWith("invalid health") ? "loading" : "ok",
+              };
+            },
+          };
+        }
+        warming = signal;
+        if (failure === "close" || failure === "stalled warm") {
+          signal.throwIfAborted();
+          const pending = new Promise((_, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason), {
+              once: true,
+            }),
+          );
+          if (failure === "close") server.close();
+          else clock.advance(100);
+          return pending;
+        }
+        return { ok: true, arrayBuffer: async () => clock.advance(101, false) };
+      },
+    });
+    usePackagedWhisper(server);
+    t.after(() => usePackagedWhisper(null));
+    const startup = server.start();
+    let sent = 0;
+    const input = transcribe(
+      wav,
+      () => sent++,
+      new AbortController().signal,
+      "en",
+    );
+    await Promise.all([
+      assert.rejects(
+        startup,
+        failure === "close" ? /exited/ : { name: "TimeoutError" },
+      ),
+      assert.rejects(input, WhisperUnavailable),
+    ]);
+    assert.equal(sent, 0);
+    assert.ok(!server.url && !server.child);
+    assert.deepEqual(
+      launched.map((child) => child.killed),
+      [true],
+    );
+    const healthy = !failure.includes("health");
+    assert.deepEqual(paths, healthy ? ["health", "inference"] : ["health"]);
+    assert.deepEqual(clock.deadlines(), healthy ? [100, 199] : [100]);
+    if (failure === "close") assert.ok(warming.aborted);
+  });
+}
+
+test("the Intel local LLM keeps its single startup deadline and does not transcribe silence", async (t) => {
+  const clock = startupClock(t);
+  const paths = [];
+  const server = new ModelServer("/fixture", "/fixture", {
+    platform: "darwin",
+    arch: "x64",
+    request: async (url) => {
+      paths.push(url);
+      clock.advance(119_999);
+      return ok({ status: "ok" });
+    },
+  });
+  await server.check("fixture", new AbortController().signal);
+  assert.deepEqual(paths, ["fixture/health"]);
+  assert.deepEqual(clock.deadlines(), [120_000]);
+});
+
 test("closing Parachute stops the server, even while it starts", async () => {
   const running = fixture();
   await running.server.start();
