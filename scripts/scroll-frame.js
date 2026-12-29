@@ -35,14 +35,31 @@ function checkPixels(frame, closedPlainList = false) {
   if (closedPlainList) {
     // This one negative really removes the last visible element. Its freshly
     // rendered #246 backdrop must fill the frame, not merely look different.
+    let bad = 0,
+      first,
+      left = width,
+      top = height,
+      right = -1,
+      bottom = -1;
     for (let p = 0; p < bytes.length; p += 4)
       if (
         bytes[p + 3] !== 255 ||
         Math.abs(bytes[p] - 102) > 3 ||
         Math.abs(bytes[p + 1] - 68) > 3 ||
         Math.abs(bytes[p + 2] - 34) > 3
-      )
-        throw Error("Missing #246 backdrop after the list closed");
+      ) {
+        const x = (p / 4) % width,
+          y = Math.floor(p / 4 / width);
+        if (!bad++) first = `${x},${y}:${[...bytes.subarray(p, p + 4)]}`;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = y;
+      }
+    if (bad)
+      throw Error(
+        `backdrop: bad=${bad}/${width * height} bounds=${left},${top}-${right},${bottom} first=${first} expected=102,68,34,255`,
+      );
     return;
   }
   const pixel = (p) => bytes.readUInt32LE(p) & 0xffffff;
