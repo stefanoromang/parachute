@@ -65,6 +65,8 @@ The [first Intel attempt at that fixture](https://github.com/stefanoromang/parac
 
 **Intel packaged speech passed independently.** A [fresh Intel Mac job at `1b6d98a`](https://github.com/stefanoromang/parachute/actions/runs/52628258067/job/162859787983) built and inspected the ordinary development package, then verified the shipping CPU policy, health, warm-up, route isolation, the pinned recording’s transcript and the remaining speech/restart checks. No physical microphone or live model was used. The separate full desktop and scroll-image run has its own result.
 
+The [alternate macOS 15 ARM64 job at `51ee084`](https://github.com/stefanoromang/parachute/actions/runs/52629319637/job/162863378095) also ended cancelled with no assigned runner and zero steps. This is no evidence of an application failure or a pass for that revision. On Intel at `5fe2cc5`, [unit and native desktop smoke passed](https://github.com/stefanoromang/parachute/actions/runs/52630319641/job/162866712744); the new scroll diagnostic timed out configuring the viewport before the first image. `fd35f5d` loads the generated page before attaching viewport controls.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
