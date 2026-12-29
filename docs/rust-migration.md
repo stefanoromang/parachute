@@ -67,6 +67,19 @@ The [harness](../scripts/compare-buadive.js) compares the Parachute workflow, Gu
 
 **Reproduce offline:** from the repository root run [`node scripts/compare-buadive.js`](../scripts/compare-buadive.js) with Node 24, Git, rustup with rustc 1.99.1 already installed, and the initialized pinned submodule. It validates the upstream revision and source bytes, compiles only the extracted predicate and its fixture, and reports per-case results and source hashes. It does not start either desktop or call a provider.
 
+### Local shortcut recognition
+
+[`node scripts/compare-shortcuts.js`](../scripts/compare-shortcuts.js) tests the actual old and current Parachute command parsers and the pinned BUADive phrase parser and local router. The 24 texts cover French, Romanian, Russian and Arabic. Each language contributes three commands, a negation, a compound request and a question. The scoring rule accepts one exact action only. No action is dispatched.
+
+| Parser or router | Correct action / 12 | Correct refusal / 12 |
+| --- | ---: | ---: |
+| Parachute before this upgrade (`846811b`) | 4 | 12 |
+| Parachute with the Rust aliases | 8 | 12 |
+| BUADive local router | 11 | 8 |
+| BUADive public phrase parser alone | 11 | 12 |
+
+Parachute retained all four tested original commands and gained four aliases. BUADive understood “new tab” in all four languages; neither version of Parachute did. BUADive’s router proposed the first action of four compound requests and marked the rest as a trailing clause; its phrase parser declined those requests. Those four routing decisions count as errors under the single-action rule, not as four observed unwanted desktop actions. These are results on a fixed text set, not speech-recognition accuracy or a product ranking.
+
 ## Attribution
 
 The 41 phrase aliases and [visual settling calculation][pixels] credit BUADive in their Rust sources. [app/rust/BUADive-LICENSE.txt](../app/rust/BUADive-LICENSE.txt) matches its pinned [MIT license][mit], `Copyright (c) 2026 Ali Sharjeel`. The [package check](../scripts/verify-package.js) checks the notice and the module’s import table. Retain the full notice, permission and disclaimer with adapted source and distributed binaries. Preserve the existing [code provenance](../README.md#license) and [LICENSE](../LICENSE), including `Copyright (c) 2026 Saad Kamal and Opensky contributors` and `Copyright (c) 2026 Stefano Roman and Parachute contributors`.
