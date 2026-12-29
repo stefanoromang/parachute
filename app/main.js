@@ -472,8 +472,16 @@ function end(kind, data, speechSession) {
   }
   const act =
     kind === "paused" ? "carry" : kind === "notice" && data.right?.act;
-  followUp = ["carry", "retry"].includes(act)
-    ? { id: ++offerSequence, act, owner: request }
+  followUp = ["carry", "retry", "listen"].includes(act)
+    ? {
+        id: ++offerSequence,
+        act,
+        owner: request,
+        epoch,
+        provider: provider(),
+        voiceSession,
+        reviews: reviewCount(),
+      }
     : undefined;
   if (request?.parkable)
     request.parkable =
@@ -2338,10 +2346,35 @@ function stop(message = "") {
   }
   endSession(message);
 }
+// Snapshot the result *before* teardown forgets the observation. No frame,
+// target or grant survives. A failed inspection is not another retry offer.
+function interruptedOutcome() {
+  if (!(
+    guard.blocked ||
+    guard.unverified ||
+    guard.unverifiedClick ||
+    guard.unverifiedLaunch ||
+    request?.readOnly
+  ))
+    return;
+  const inspect =
+    !!request &&
+    !request.readOnly &&
+    !guard.blocked &&
+    !windowOnly.active &&
+    !lesson &&
+    !ranHere(request) &&
+    !shortcuts.peek(request.text, config.language);
+  if (inspect) {
+    request.inspect = true;
+    request.parkable = false;
+  } else request = null;
+  return unsure(tr, guard.reason, inspect);
+}
 function endSession(message = "") {
-  const blocked = message && guard.blocked && guard.reason;
+  const outcome = message && interruptedOutcome();
   // Null discards Carry and Retry; undefined would let a retry open the mic.
-  if (!message || blocked) request = null;
+  if (!message) request = null;
   windowOnly.clear();
   candidate = undefined;
   forgetLesson();
@@ -2368,7 +2401,7 @@ function endSession(message = "") {
   presence?.setToolTip("Parachute");
   globalShortcut.unregister("Escape");
   ui("reset");
-  if (blocked) end("notice", unsure(tr, blocked, false));
+  if (outcome) end("notice", outcome);
   else if (message) problem(message);
 }
 function listeningTip() {
@@ -2605,9 +2638,11 @@ function arm() {
       if (bar.isDestroyed()) return disarm();
       if (failed || typing || bar.isFocused()) {
         // A local lookup can still be waiting before a client exists.
+        const outcome = interruptedOutcome();
         if (live) live.interrupt();
         else cancel();
-        if (typing && !bar.isFocused() && driver.keyStuck?.())
+        if (outcome) finish(outcome, "notice");
+        else if (typing && !bar.isFocused() && driver.keyStuck?.())
           finish(
             paused(
               tr(
@@ -4080,6 +4115,8 @@ function connect() {
       : {}),
     speed: config.speed,
     selected: (model, models) => {
+      // A client can report its initial model synchronously in its constructor.
+      if (client && live !== client) return;
       chosen = model;
       heardBy(models);
       refreshSettings();
@@ -4184,7 +4221,9 @@ function connect() {
       currentClient();
       return inPlace(() => guard.point(text, config.language));
     },
-    partial: (text) => ui("partial", text),
+    partial: (text) => {
+      if (client && live === client) ui("partial", text);
+    },
     numbers: (text) => {
       currentClient();
       const command = numberCommand(text, numbers.active, config.language);
@@ -4216,7 +4255,14 @@ function connect() {
       const spoken = !!spokenTurn;
       if (request) request.spokenTurn = undefined;
       waiting = false;
-      if (message.startsWith("Paused · ")) return stop(message);
+      // Provider prose is data, not a host pause signal. A local workflow can
+      // return the host's pause as its result; it still has no model retry.
+      if (
+        request &&
+        isWorkflow(request.text) &&
+        message.startsWith("Paused · ")
+      )
+        return stop(message);
       // It ended without a word although a step is still missing.
       if (guard.unfinished && /^done[.!]?$/i.test(message))
         return stop("Paused · The target changed. Ask again.");
@@ -4387,11 +4433,55 @@ ipcMain.on("audio", (event, bytes) => {
   if (reviewing()) answer?.audio(bytes);
   else live?.audio(bytes);
 });
-ipcMain.handle("voice", async (event, automatic = false, trialId) => {
+function voiceOfferCurrent(offer, event, id) {
+  return (
+    !!offer &&
+    offer.id === id &&
+    offer.epoch === epoch &&
+    offer.owner === request &&
+    offer.provider === provider() &&
+    offer.voiceSession === voiceSession &&
+    offer.reviews === reviewCount() &&
+    fromBar(event) &&
+    bar.isVisible() &&
+    bar.isFocused() &&
+    !busy &&
+    !waiting &&
+    !voice &&
+    !reviewing() &&
+    readingSession === undefined &&
+    executing === undefined &&
+    !lesson &&
+    !confirmUpdate &&
+    !setup?.active &&
+    !setup?.trial &&
+    !windowOnly.active &&
+    config.voice !== false &&
+    configured()
+  );
+}
+ipcMain.handle("voice", async (event, automatic = false, trialId, retryId) => {
   if (event.sender !== bar?.webContents) return;
   // A delayed trial request must never open a regular voice session.
   if (trialId !== undefined && (!setup?.trial || trialId !== setup.trialId))
     return;
+  if (retryId !== undefined) {
+    if (
+      !fromBar(event) ||
+      followUp?.act !== "startingVoice" ||
+      followUp.id !== retryId
+    )
+      return;
+    const offer = followUp;
+    followUp = undefined;
+    if (
+      automatic !== false ||
+      trialId !== undefined ||
+      !voiceOfferCurrent(offer, event, retryId)
+    )
+      return;
+  }
+  followUp = undefined; // A different start also retires an older retry.
   if (readingSession !== undefined) {
     if (automatic === true) return;
     // Retire the old grant before permission or device startup can await.
@@ -5229,8 +5319,7 @@ ipcMain.on("next", (event, act, noticeId) => {
     return;
   }
   if (act.startsWith("setup:")) return openSetup(act.slice(6));
-  if (act === "listen") return ui("listen");
-  if (act !== "retry" && act !== "carry") return;
+  if (!["retry", "carry", "listen"].includes(act)) return;
   if (
     !fromBar(event) ||
     !followUp ||
@@ -5239,6 +5328,15 @@ ipcMain.on("next", (event, act, noticeId) => {
     followUp.owner !== request
   )
     return;
+  if (act === "listen") {
+    const offer = followUp;
+    followUp = undefined;
+    if (!voiceOfferCurrent(offer, event, noticeId)) return;
+    // Carry the same decision across the renderer round trip; Stop or changing
+    // providers before voice IPC arrives still prevents access to the mic.
+    followUp = { ...offer, act: "startingVoice" };
+    return ui("listen", { retry: noticeId });
+  }
   if (reviewing() || (mode() !== "drive" && (busy || executing !== undefined)))
     return;
   followUp = undefined;

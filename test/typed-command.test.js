@@ -105,7 +105,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     stub("../app/controls/review", {
       approve: options.approve,
       reviewing: options.reviewing ?? (() => false),
-      reviewCount: () => 0,
+      reviewCount: options.reviewCount ?? (() => 0),
       patchMatches: (before, after) => before === after,
     });
     stub("../app/controls/front", {
@@ -138,7 +138,8 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     credentials: () => ({}),
     listensOnOpen: () => false,
     takeProviderEnvironment: () => ({}),
-    availableKey: () => (options.offline ? undefined : "chatgpt"),
+    desktopProvider: (config) =>
+      config.provider || (options.offline ? undefined : "chatgpt"),
     readKey: () => "",
     modelSettings: () => ({}),
     reviewLevel: () => options.reviewLevel ?? "all",
@@ -320,7 +321,13 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     );
   submit.lesson = () => webContents.lesson;
   submit.retry = () => submit.action("retry");
-  submit.listen = () => handles.get("voice")({ sender: webContents }, false);
+  submit.listen = (offerId, event = {}) =>
+    handles.get("voice")(
+      { sender: webContents, senderFrame: webContents.mainFrame, ...event },
+      false,
+      undefined,
+      offerId,
+    );
   submit.speechEnded = (id, event = {}) =>
     ipcMain.emit(
       "answerSpeechEnded",
@@ -1853,7 +1860,7 @@ test("a focused bar parks nested tasks; completion, stale buttons and discard ne
     platform: "linux",
     config: { provider: "chatgpt" },
     ui: (name) => {
-      if (name === "listen") heard.push(name);
+      if (["listen", "partial", "prefs"].includes(name)) heard.push(name);
     },
   });
   let focused = true;
@@ -1899,6 +1906,8 @@ test("a focused bar parks nested tasks; completion, stale buttons and discard ne
   );
   clients[0].done("old finish");
   clients[0].error("old error");
+  clients[0].partial("retired sample");
+  clients[0].selected("retired model", []);
   assert.equal(submit.bar.busy(), true, "A cannot complete or stop B");
   clients.at(-1).error("Paused · You took control");
   assert.ok(Number.isSafeInteger(oldOffer));
@@ -2939,13 +2948,20 @@ test("Windows voice recovery accepts a deliberate Try again, but only live bar a
   });
   assert.equal(await command.listen(), undefined);
   const again = command.last().notice.right;
+  const retryId = command.last().offerId;
   assert.deepEqual(again, { label: "Try again", act: "listen" });
+  assert.ok(Number.isSafeInteger(retryId));
   await command.action("carry");
   await command.action("retry");
   assert.equal(listens, 0);
+  let focused = true;
+  command.bar.isFocused = () => focused;
+  command.bar.blur = () => {
+    focused = false;
+  };
   await command.action(again.act);
   assert.equal(listens, 1);
-  assert.equal((await command.listen()).rate, 16000);
+  assert.equal((await command.listen(retryId)).rate, 16000);
   statuses.length = 0;
   const speak = (event) => {
     for (let i = 0; i < 64; i++)
@@ -2963,6 +2979,113 @@ test("Windows voice recovery accepts a deliberate Try again, but only live bar a
   speak();
   assert.equal(transcriptions, 1);
   assert.equal(health, 2);
+});
+
+test("a voice retry needs the current visible focused bar through handoff; Stop, review, and provider switch retire it", async (t) => {
+  const { WhisperUnavailable } = require("../app/local-services");
+  const dispatches = [];
+  let attempts = 0,
+    ready = false,
+    panel = false,
+    reviews = 0,
+    visible = true,
+    focused = true;
+  class Client {
+    async voiceReady() {
+      attempts++;
+      if (!ready) throw new WhisperUnavailable();
+    }
+    close() {}
+  }
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "voice-offer-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const s = loadCommand(t, Client, {}, undefined, {
+    platform: "linux",
+    directory,
+    config: { provider: "chatgpt", localVoice: true },
+    approve: assert.fail,
+    reviewing: () => panel,
+    reviewCount: () => reviews,
+    ui: (name, data) => {
+      if (name === "listen") dispatches.push(data);
+    },
+  });
+  t.after(s.stop);
+  s.bar.isVisible = () => visible;
+  s.bar.isFocused = () => focused;
+  s.bar.hide = () => {
+    focused = false;
+  };
+  s.bar.showInactive = () => {};
+  const offer = async () => {
+    ready = false;
+    focused = true;
+    assert.equal(await s.listen(), undefined);
+    const id = s.last().offerId;
+    assert.ok(Number.isSafeInteger(id));
+    return id;
+  };
+  let id = await offer();
+  for (const event of [{ sender: {} }, { senderFrame: {} }])
+    await s.action("listen", event, id);
+  await s.action("listen", {}, id + 1);
+  visible = false;
+  await s.action("listen", {}, id);
+  visible = true;
+  focused = false;
+  await s.action("listen", {}, id);
+  assert.deepEqual(dispatches, []);
+  id = await offer();
+  await s.action("listen", {}, id);
+  await s.action("listen", {}, id);
+  assert.deepEqual(dispatches, [{ retry: id }]);
+  s.stop();
+  ready = true;
+  assert.equal(
+    await s.listen(id),
+    undefined,
+    "Stop between the notice and mic IPC",
+  );
+  await s.action("listen", {}, id);
+  id = await offer();
+  panel = true;
+  await s.action("listen", {}, id);
+  panel = false;
+  await s.action("listen", {}, id);
+  assert.equal(
+    dispatches.length,
+    1,
+    "closing a review cannot revive its stale notice",
+  );
+  id = await offer();
+  await s.action("listen", {}, id);
+  reviews++; // A different review opened and closed before voice IPC arrived.
+  assert.equal(await s.listen(id), undefined);
+  id = await offer();
+  await s.action("listen", {}, id);
+  visible = false;
+  assert.equal(await s.listen(id), undefined);
+  visible = true;
+  assert.equal(
+    await s.listen(id),
+    undefined,
+    "a refused handoff is not reusable",
+  );
+  id = await offer();
+  await s.action("listen", {}, id);
+  await s.connect({ connection: "here", model: "qwen3-vl-2b" });
+  await s.connect({ connection: "chatgpt", model: "fixture" });
+  ready = true;
+  const before = attempts;
+  assert.equal(await s.listen(id), undefined);
+  await s.action("listen", {}, id);
+  assert.equal(dispatches.length, 4);
+  assert.equal(attempts, before);
+  assert.ok(
+    (await s.listen()).voiceSession > 0,
+    "a fresh microphone action remains available",
+  );
+  assert.equal(attempts, before + 1);
 });
 
 test("only the bar’s own frame can supply audio for a local remember request", async (t) => {
@@ -3280,6 +3403,80 @@ test("window selection, reviewed native press, capture and Stop stay bound to th
   assert.equal(await bar.source(), null);
   await assert.rejects(bar.take("frame"), /shortcut/);
 });
+test("a provider failure or reply beginning Paused cannot replay a key whose effect was not verified", async (t) => {
+  for (const failure of [true, false]) {
+    const s = modeDesktop(t, "drive");
+    s.accept = true;
+    await s.send("Describe this window");
+    await s.client.observe(s.frame, false);
+    const key = { action: "press", text: "enter", effect: "send" };
+    await s.client.bind(s.frame)([key]);
+    assert.deepEqual(s.calls, ["enter"], "fixture actually sent one key");
+    if (failure) s.client.error("Connection lost");
+    else await s.client.done("Paused · Still working on that example.");
+    const offer = s.submit.last();
+    assert.equal(offer.notice?.right.label, "Look again");
+    await s.submit.action("retry", {}, offer.offerId);
+    await s.submit.action("carry", {}, offer.offerId);
+    await assert.rejects(s.client.act([key]), /only checks/);
+    s.client.error("Connection lost"); // Failure in the read-only look is terminal.
+    assert.equal(s.submit.last().offerId, undefined);
+    await s.submit.action("carry", {}, offer.offerId);
+    assert.deepEqual(s.calls, ["enter"]);
+  }
+});
+
+test("a provider's Paused sentence is ordinary text, not a host interruption", async (t) => {
+  const s = modeDesktop(t, "drive");
+  await s.send("Describe the page");
+  const message = "Paused · This is a heading on the page.";
+  await s.client.done(message);
+  assert.deepEqual(s.submit.last(), { kind: "reply", text: message });
+});
+
+test("an old provider retry cannot repeat a separately approved browser click", async (t) => {
+  let clicks = 0,
+    questions = 0,
+    provider;
+  class Client {
+    constructor(_, callbacks) {
+      provider = callbacks;
+    }
+    async ask() {
+      questions++;
+    }
+    close() {}
+  }
+  const submit = loadCommand(t, Client, {}, () => ({ x: 1, y: 1 }), {
+    platform: "linux",
+    config: { provider: "chatgpt" },
+    approve: async () => true,
+    browser: {
+      cancel() {},
+      async perform(step, { approve, signal }) {
+        if (
+          await approve({
+            ...step,
+            role: "button",
+            origin: "https://example.invalid",
+            signal,
+          })
+        )
+          clicks++;
+      },
+    },
+  });
+  t.after(submit.stop);
+  await submit({}, "Describe the example");
+  provider.error("Connection lost");
+  const old = submit.last();
+  assert.equal(old.notice.right.act, "retry");
+  await submit({}, "browser click Next");
+  assert.equal(submit.last().offerId, undefined);
+  await submit.action("retry", {}, old.offerId);
+  assert.deepEqual([clicks, questions], [1, 1]);
+});
+
 test("Look again can inspect a model result but cannot execute more desktop actions", async (t) => {
   const inputs = [];
   let blocked = false;
@@ -3416,7 +3613,7 @@ test("Carry on in a live conversation never repeats an older typed request", asy
   await submit({}, "Buy the tickets");
   submit.bar.listening();
   live.status("Thinking…");
-  live.done("Paused · The target changed. Ask again.");
+  live.error("Paused · The target changed. Ask again."); // Host pause, not provider reply text.
   assert.equal(submit.last().notice.right.act, "carry");
   submit.next("carry");
   await tick();

@@ -286,10 +286,13 @@ function notice({ title, text, left, right, updateRequest: request }, offerId) {
   said = "";
   const taskOffer =
     request === undefined &&
-    [left, right].some((b) => b && ["carry", "retry"].includes(b.act));
+    [left, right].some(
+      (b) => b && ["carry", "retry", "listen"].includes(b.act),
+    );
   const button = (kind, b) => {
     const node = btn(kind, b.label, (event) => {
       if (taskOffer && (!retryable || !node.isConnected)) return;
+      if (b.act === "listen" && !event?.isTrusted) return;
       if (taskOffer && b.act === "dismiss" && b.label === tr("Stop"))
         return $("stop").onclick();
       if (request !== undefined) {
@@ -307,7 +310,7 @@ function notice({ title, text, left, right, updateRequest: request }, offerId) {
         sky.send("next", "dismissTask", offerId);
       else if (b.act === "settings") openSettings(b.page);
       else if (b.act === "mic") sky.invoke("permissions", "mic").catch(fail);
-      else if (["carry", "retry"].includes(b.act))
+      else if (["carry", "retry", "listen"].includes(b.act))
         sky.send("next", b.act, offerId);
       else sky.send("next", b.act);
     });
@@ -561,9 +564,12 @@ function stopListening() {
   sky.send("stop");
 }
 let silent = false;
-async function startVoice(automatic, trialId) {
+async function startVoice(automatic, trialId, retryId) {
   const v = version;
-  const session = await sky.invoke("voice", automatic, trialId);
+  const session =
+    retryId === undefined
+      ? await sky.invoke("voice", automatic, trialId)
+      : await sky.invoke("voice", false, undefined, retryId);
   if (v !== version || !session) return;
   voiceSession = session.voiceSession;
   // The browser may fill its voice list asynchronously on first use. Enumerate
@@ -684,7 +690,7 @@ let starting;
 // Stop clears the bar before a startup error shows. Only a new message or
 // request may replace that error.
 let startErrorTimer;
-async function beginVoice(automatic = false, trialId) {
+async function beginVoice(automatic = false, trialId, retryId) {
   if (lesson || starting === version) return;
   if (reading && automatic) return;
   endReading(true);
@@ -698,7 +704,7 @@ async function beginVoice(automatic = false, trialId) {
   if ($("sheet").dataset.kind === "offer") closeSheet();
   const requested = (starting = version);
   try {
-    await startVoice(automatic, trialId);
+    await startVoice(automatic, trialId, retryId);
   } catch (e) {
     // Stop can close the AudioContext while addModule is still loading.
     // A cancelled start must never shut down the next recording.
@@ -1100,7 +1106,10 @@ sky.on("ui", async (name, data) => {
       refresh();
       break;
     case "listen":
-      if (!voice) beginVoice(false, data);
+      if (data && typeof data === "object") {
+        if (!voice && Number.isSafeInteger(data.retry))
+          beginVoice(false, undefined, data.retry);
+      } else if (!voice) beginVoice(false, data);
       // Carry on can arrive before the first transcript, with the mic still on.
       else if (mode === "paused") show("listening");
       break;

@@ -1278,6 +1278,44 @@ test("the bar keeps setup's trial number with the microphone request", async () 
   assert.deepEqual(requests, [[false, 42]]);
 });
 
+test("only a fresh press on the voice retry sheet echoes its ID all the way to microphone startup", async () => {
+  const calls = [];
+  const { ui, buttons, sent, submit, get } = loadBar({
+    invoke: async (name, ...args) => {
+      if (name === "voice") calls.push(args);
+    },
+  });
+  const offer = {
+    kind: "notice",
+    offerId: 83,
+    notice: {
+      title: "Voice couldn’t start",
+      left: { label: "Type instead", act: "dismiss" },
+      right: { label: "Try again", act: "listen" },
+    },
+  };
+  await ui("end", offer);
+  const retired = buttons()[1];
+  retired.onclick({ isTrusted: false });
+  assert.deepEqual(sent, []);
+  get("stop").onclick();
+  retired.onclick({ isTrusted: true });
+  assert.deepEqual(sent.splice(0), [["stop"]]);
+  await ui("end", { ...offer, offerId: 84 });
+  buttons()[1].onclick({ isTrusted: true });
+  assert.deepEqual(sent.splice(0), [["next", "listen", 84]]);
+  assert.deepEqual(calls, []);
+  await ui("listen", { retry: 84 });
+  assert.deepEqual(calls, [[false, undefined, 84]]);
+  await ui("reset");
+  await submit();
+  assert.deepEqual(
+    calls[1],
+    [false, undefined],
+    "a deliberate fresh microphone press has no retry token",
+  );
+});
+
 for (const phase of ["connecting", "listening"])
   test("releasing the display keeps voice " + phase, async (t) => {
     const connecting = Promise.withResolvers();
