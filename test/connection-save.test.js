@@ -32,6 +32,7 @@ function session(initial = {}, env = {}, file) {
         on() {},
       },
       ipcMain,
+      screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1000, height: 800 } }) },
       globalShortcut: { unregister() {}, isRegistered: () => false },
       safeStorage: {
         isEncryptionAvailable: () => true,
@@ -40,7 +41,6 @@ function session(initial = {}, env = {}, file) {
       },
     },
     "./native": {},
-    "./setup-window": {},
     "./presence": {},
     "./controls/review": { reviewing: () => false },
     "./codex": {
@@ -94,11 +94,22 @@ function session(initial = {}, env = {}, file) {
   };
   const filename = require.resolve("../app/main");
   const load = createRequire(filename);
+  const setupPath = require.resolve("../app/setup-window");
+  mocks["./setup-window"] = runInNewContext(
+    readFileSync(setupPath, "utf8") + "\nmodule.exports",
+    {
+      module: { exports: {} },
+      process: { platform: "win32" },
+      clearInterval,
+      clearTimeout,
+      require: (id) => (id === "electron" ? mocks.electron : load(id)),
+    },
+  );
   const boot = compileFunction(
     readFileSync(filename, "utf8") +
       `\nconfigPath = file;
       config = { provider: "chatgpt", ...initial };
-      setup = { owns: (event) => event.sender !== barContents, open: (step) => { opened.push(step); }, send() {}, ended() {}, stopTrial() {} };
+      setup = new Setup({ remember });
       bar = { webContents: barContents, isDestroyed: () => false,
         isVisible: () => barContents.visible !== false, isFocused: () => barContents.focused !== false };
       settings = () => ({
@@ -107,18 +118,33 @@ function session(initial = {}, env = {}, file) {
         model: config.models?.[provider()],
         ...chatHearing(),
       });
-      return () => settings();`,
-    ["require", "process", "initial", "file", "barContents", "opened"],
+      return { setup, settings };`,
+    ["require", "process", "initial", "file", "barContents"],
     { filename },
   );
-  const settings = boot(
+  const { setup, settings } = boot(
     (name) => mocks[name] ?? load(name),
     { platform: "win32", env: { ...env }, argv: [] },
     initial,
     file,
     barContents,
-    opened,
   );
+  setup.create = () =>
+    Object.assign(new EventEmitter(), {
+      webContents: Object.assign(new EventEmitter(), { mainFrame: {}, send() {} }),
+      isDestroyed: () => false,
+      isMinimized: () => false,
+      show() {},
+      focus() {},
+      close() { this.emit("close"); }, // Deliberately still alive until “closed”.
+    });
+  const open = setup.open.bind(setup);
+  setup.open = (step) => { opened.push(step); return open(step); };
+  const setupEvent = () => {
+    if (!setup.active) setup.open();
+    const sender = setup.window.webContents;
+    return { sender, senderFrame: sender.mainFrame };
+  };
   const invoke = (name, ...args) =>
     handlers[name](
       { sender: barContents, senderFrame: barContents.mainFrame },
@@ -139,7 +165,9 @@ function session(initial = {}, env = {}, file) {
   return {
     barContents,
     opened,
-    fromSetup: (name, ...args) => handlers[name]({}, ...args),
+    fromSetup: (name, ...args) => handlers[name](setupEvent(), ...args),
+    setup,
+    navigate: (step, event = setupEvent()) => ipcMain.emit("setup:step", event, step),
     checks,
     writes,
     invoke,
@@ -492,6 +520,59 @@ test("an Anthropic model switch needs a successful check and does not leak its s
     ["here", "anthropic"],
   );
   assert(!JSON.stringify(settings()).includes(key));
+});
+
+for (const leave of ["back", "return", "close", "new visit", "replace window", "replace frame"])
+  test(`a successful setup key check cannot save after ${leave}`, async () => {
+    const original = {
+      provider: "openai",
+      models: { openai: "current", anthropic: "claude-previous" },
+      secret: Buffer.from("existing-fixture").toString("base64"),
+      anthropicSecret: Buffer.from("sk-ant-api03-existing").toString("base64"),
+      autoListen: false,
+    };
+    const page = session(original);
+    page.navigate("key");
+    const pending = page.fromSetup("connect", {
+      connection: "anthropic", model: "claude-selected", key: "sk-ant-api03-new",
+    });
+    assert.equal(page.checks.length, 1);
+    if (leave === "close") page.setup.window.close();
+    else if (leave === "new visit") page.setup.open("key");
+    else if (leave === "replace window") {
+      page.setup.window.emit("closed");
+      page.navigate("key");
+    } else if (leave === "replace frame") page.setup.window.webContents.mainFrame = {};
+    else {
+      page.navigate("ai");
+      if (leave === "return") page.navigate("key");
+    }
+    const writes = page.writes.length;
+    page.checks[0].resolve();
+    assert.equal(await pending, null);
+    assert.equal(page.writes.length, writes, "no connection write after navigation");
+    assert.deepEqual(page.writes.at(-1), { ...original, setupStep: leave === "back" ? "ai" : "key" });
+    assert.equal(page.settings().provider, "openai");
+    assert.deepEqual(page.clients, []);
+  });
+
+test("setup navigation does not cancel a bar check; a current setup key is still accepted", async () => {
+  const page = session({ provider: "here", autoListen: false });
+  const pending = page.connect("bar-model");
+  page.navigate("key");
+  page.checks[0].resolve();
+  assert.equal((await pending).model, "bar-model");
+  const choice = { connection: "anthropic", model: "claude-selected", key: "sk-ant-api03-new" };
+  const refused = page.fromSetup("connect", choice);
+  page.checks[1].reject(Error("Refused"));
+  await assert.rejects(refused, /Refused/);
+  assert.equal(page.settings().model, "bar-model");
+  const replacement = page.fromSetup("connect", choice);
+  page.navigate("ai", { sender: page.setup.window.webContents, senderFrame: {} });
+  page.checks[2].resolve();
+  assert.equal((await replacement).model, choice.model);
+  assert.equal(Buffer.from(page.writes.at(-1).anthropicSecret, "base64").toString(), choice.key);
+  assert.equal(page.writes.at(-1).autoListen, false);
 });
 
 for (const previous of [undefined, "retired-provider", "here"])

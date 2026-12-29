@@ -1486,8 +1486,18 @@ handle("shortcut", async (action, value) => {
 // Connect only after the service accepted the key. Until then, the AI that
 // worked before stays in place. Only the latest choice can replace it.
 let connectionRequest = 0;
-handle("connect", async (choice) => {
+setupHandler("connect", async (event, choice) => {
+  const barRequest = fromBar(event);
+  const ownsRequest = () =>
+    barRequest ? fromBar(event) : setup?.owns(event, [setup.window]);
+  if (!ownsRequest()) throw Error("Unknown window.");
+  const visit = setup?.visit;
+  if (!barRequest && !visit) return null;
   const request = ++connectionRequest;
+  const current = () =>
+    request === connectionRequest &&
+    ownsRequest() &&
+    (barRequest || visit === setup.visit);
   const { connection, model, key = "", address } = choice || {};
   if (typeof key !== "string" || typeof model !== "string")
     throw Error("Choose a model first.");
@@ -1548,10 +1558,10 @@ handle("connect", async (choice) => {
           throw Error(tr("Can’t see pictures, so it can’t help on screen."));
       } else await checkKey(connection, model, secret);
     } catch (error) {
-      if (request !== connectionRequest) return null;
+      if (!current()) return null;
       throw error.text ? Error(tr(error.text, error.values)) : error;
     }
-    if (request !== connectionRequest) return null;
+    if (!current()) return null;
     // Keep settings and setup progress saved during the check.
     if (config !== original) next = prepare();
   }

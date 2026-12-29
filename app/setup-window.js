@@ -86,8 +86,12 @@ class Setup {
       ipcMain.on("setup:" + name, (event, value) => {
         if (this.owns(event)) fn(value, event);
       });
-    on("step", (step) => this.moved(step));
-    on("close", () => this.window?.close());
+    on("step", (step, event) => {
+      if (event.sender === this.window?.webContents) this.moved(step);
+    });
+    on("close", (_, event) => {
+      if (event.sender === this.window?.webContents) this.window.close();
+    });
     on("minimize", () => this.window?.minimize());
     on("coach", (action, event) => {
       if (this.step !== "practice" || event.sender !== this.coach?.webContents)
@@ -106,8 +110,8 @@ class Setup {
     on("later", () => this.endHelper());
   }
   // Only these windows may use the setup channels, never a frame inside them.
-  owns(event) {
-    return [this.window, this.helper, this.coach].some(
+  owns(event, windows = [this.window, this.helper, this.coach]) {
+    return windows.some(
       (win) =>
         win &&
         !win.isDestroyed() &&
@@ -152,10 +156,14 @@ class Setup {
     if (step === "help") return this.openHelp(parent);
     const wanted = steps.includes(step) ? step : undefined;
     if (this.active) {
-      if (wanted) this.window.webContents.send("setup", "go", wanted);
+      if (wanted) {
+        this.visit = null;
+        this.window.webContents.send("setup", "go", wanted);
+      }
       this.returnToWindow();
       return;
     }
+    this.visit = null;
     this.start = wanted;
     const { workArea } = screen.getPrimaryDisplay();
     // On a small screen, or with very large text, it shrinks until all of it
@@ -183,6 +191,9 @@ class Setup {
       if (win.isDestroyed()) return;
       win.show();
       this.opened?.();
+    });
+    win.on("close", () => {
+      this.visit = null;
     });
     win.on("closed", () => {
       this.window = null;
@@ -249,6 +260,8 @@ class Setup {
   }
   moved(step) {
     if (!steps.includes(step)) return;
+    // Returning to the same step starts a new visit, not the old key check.
+    this.visit = Symbol();
     const before = this.step;
     this.step = step;
     if (before === "voice" && step !== "voice") this.stopTrial();
