@@ -72,7 +72,10 @@ const speech = (rows) =>
 
 test("opening Updates is local; Check now is the only update control", () => {
   const { open, asked } = settingsPages({
-    version: "0.6.2", packaged: true, automaticUpdates: true, updatesItself: true,
+    version: "0.6.2",
+    packaged: true,
+    automaticUpdates: true,
+    updatesItself: true,
   });
   const rows = open("updates");
   assert.ok(rows.some((r) => r.title.includes("0.6.2")));
@@ -82,7 +85,9 @@ test("opening Updates is local; Check now is the only update control", () => {
   assert.equal(buttons.length, 1);
   assert.equal(buttons[0].title, "Check now");
   assert.deepEqual(asked, [["settings"]]);
-  buttons[0].press();
+  buttons[0].press({ isTrusted: false });
+  assert.deepEqual(asked, [["settings"]]);
+  buttons[0].press({ isTrusted: true });
   assert.deepEqual(asked, [["settings"], ["checkUpdates"]]);
 });
 

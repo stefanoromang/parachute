@@ -11,11 +11,11 @@ Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, 
 - **CollectivIQ's colors and typefaces**, and a parachute for the icon.
 - **Mac installers** built and signed from one command.
 - **Linux and Windows installers** built by this repository on demand.
+- **Manual update checks.** Parachute can report a newer compatible release and open its GitHub page if you choose. It never installs an update.
 
 ## Now
 
 - **Try Linux and Windows by hand.** GitHub installed the `.deb` on Ubuntu and built the Windows installer and ZIP. A first-use session on Debian or a clean Windows PC hasn’t been verified.
-- **Updates that only tell.** Parachute should say a newer version exists and never install one by itself.
 
 ## Next
 

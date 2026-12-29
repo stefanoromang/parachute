@@ -4,7 +4,7 @@ const { EventEmitter } = require("node:events");
 const { readFileSync } = require("node:fs");
 const { createRequire } = require("node:module");
 const path = require("node:path");
-const { compileFunction } = require("node:vm");
+const { compileFunction, runInNewContext } = require("node:vm");
 const { Presence, entries, beside } = loadMenu({}, process.platform);
 
 const tr = (text) => text;
@@ -51,6 +51,40 @@ test("the menu page can only pick something it was offered", () => {
   for (const id of ["listen", "stop", "constructor", "quit"])
     Presence.prototype.pick.call(menu, id);
   assert.deepEqual(chosen, ["quit"]);
+});
+
+test("the tray and Dock only offer a check, even with a stale ready flag", () => {
+  const menu = entries({ tr, keys: [], updates: true, updateReady: true });
+  assert.equal(
+    menu.find((item) => item.id === "updates").label,
+    "Check for updates",
+  );
+});
+
+test("the popup menu only requests an update check on a trusted press", () => {
+  let draw, nodes;
+  const chosen = [];
+  const file = require.resolve("../app/menu");
+  runInNewContext(readFileSync(file, "utf8"), {
+    document: {
+      getElementById: () => ({
+        replaceChildren: (...items) => (nodes = items),
+      }),
+    },
+    h: (tag, props) => ({ tag, ...props }),
+    setPlatform() {},
+    menuBridge: {
+      items: (fn) => (draw = fn),
+      size() {},
+      choose: (id) => chosen.push(id),
+    },
+  });
+  draw({ items: [{ id: "updates", label: "Check for updates" }] });
+  const button = nodes.find((n) => n.tag === "button");
+  button.onclick({ isTrusted: false });
+  assert.deepEqual(chosen, []);
+  button.onclick({ isTrusted: true });
+  assert.deepEqual(chosen, ["updates"]);
 });
 
 test("the menu opens next to its icon and stays on that screen", () => {

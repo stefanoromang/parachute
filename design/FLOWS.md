@@ -234,6 +234,7 @@ flowchart LR
   settings-checks --> settings-checks-off
   settings-more --> settings-window
   settings --> settings-shortcut --> settings-shortcut-record
+  settings --> settings-commands
   settings --> settings-more --> settings-commands
   settings-more --> settings-instructions
   settings-more --> settings-updates
@@ -243,7 +244,7 @@ Settings opens inside the bar, one page at a time. The × on every page closes i
 
 | Page | Contains | Screen |
 | --- | --- | --- |
-| Settings | Eight rows, each with its current value | `settings`, `win-settings` |
+| Settings | Rows show current values. **What you can say** opens the command guide directly. | `settings`, `win-settings` |
 | Your AI | The account, the model, speed on ChatGPT plans, live conversation where it exists. On a local server, **More models** lists and searches without loading any model. Switching checks only the new choice and keeps the previous model on failure | `settings-ai`, `settings-ai-google` |
 | Switch AI | Offers the four setup options. Back on any of them shows all four, and **Keep** there closes setup. If an OpenRouter environment key is available, choosing its row checks the key before switching. The old AI stays connected until the new one works | `settings-switch` |
 | Voice | On or off, language, listen when opened. With ChatGPT, whether speech becomes text on this computer. If that’s off and the model can’t hear, the page says so and offers another model. With any other AI, one line says who hears you | `settings-voice`, `settings-voice-chatgpt`, `settings-voice-deaf`, `settings-voice-google` |
@@ -253,9 +254,9 @@ Settings opens inside the bar, one page at a time. The × on every page closes i
 | One window only | In More, turn on the restriction. Focus the window, open the bar with the shortcut and type “use this window”. A missing or changed window blocks sharing and input. Turn off the switch to return to screen sharing | `settings-window` |
 | Shortcut | The keys. Press new ones to change them | `settings-shortcut`, `settings-shortcut-record`, `settings-shortcut-taken` |
 | More | Phrases, instructions, slower mouse, updates, setup. With multiple displays on Mac, Windows or X11, there’s a screen choice that starts on **The screen I’m using**. Picking a screen pins it until quit. Changing the setting ends the session. Linux also offers mouse sensitivity | `settings-more` |
-| What you can say | Commands that skip the AI | `settings-commands` |
+| What you can say | Choose an AI, type or speak, then review or stop. Search has focus when the guide opens. Filter by phrase or effect; Enter or Space on an example expands its description without running it. Clear an empty search to see every example again. Back or Escape returns to the row in Settings or More that opened the guide. | `settings-commands` |
 | Instructions | Text sent with every request | `settings-instructions` |
-| Updates | Version and last check | `settings-updates` |
+| Updates | Installed version, the GitHub destination and **Check now**. Opening the page does not check | `settings-updates` (older prototype) |
 
 ## When something is off
 
@@ -281,9 +282,11 @@ After any of these, the original request is kept, so nobody has to say it again.
 | Step | Parachute | Screen |
 | --- | --- | --- |
 | They open the bar after updating, and the earlier version had saved **Every click and keystroke** | Says once that it now asks only when it matters. **Change** opens Ask before | `update-asks-less` |
-| They open the bar after setup, or after updating from an earlier version | Says that it gets new versions from GitHub once a day, before the first check. **Keep on** or **Turn off**. Not answered: it stays on | `update-daily` |
-| There’s a new version | Downloads it quietly. Shown only if they asked to check | `update-getting` |
-| It’s ready | Says so the next time the bar has nothing else to show. **Restart** or **Later**. Never restarts by itself | `update-ready` |
-| They choose Later, or say nothing | Installs it when Parachute quits. The menu says **Restart to update** | |
-| This copy can’t replace itself | Says there’s a new version. **View release** or **Later** | `update-manual` |
-| The daily check or download fails | Says nothing and tries again the next day, or the next time Parachute starts | |
+| They start Parachute or just open Updates | Shows no update notice and sends no update request, regardless of old preferences | |
+| They choose **Check now** in Settings or **Check for updates** in the menu | Asks GitHub for the release list and compares versions locally | `settings-updates` |
+| A newer compatible release exists | Names the available and installed versions. **View release** opens the project’s GitHub page; **Later** or leaving the notice does nothing | `update-manual` |
+| No compatible release is newer | Shows the installed version and says it is up to date | `update-daily` |
+| GitHub can’t be reached or checked | Explains that the check failed. No page opens; they can check again themselves | `update-getting` |
+| Their browser cannot open the release page | Shows the address so they can open it themselves | `update-ready` |
+
+The prototype keeps the old screen identifiers and historical pictures. The running app has no daily notice, update download or restart prompt.

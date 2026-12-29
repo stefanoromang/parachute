@@ -264,20 +264,17 @@ function showReply(text) {
 }
 // A problem or a decision. The main process sends the words and names the
 // action behind each button. Nothing here can approve anything.
-function notice({
-  title,
-  text,
-  left,
-  right,
-  progress,
-  updateRequest: request,
-}) {
+function notice({ title, text, left, right, updateRequest: request }) {
   mode = "idle";
   said = "";
   const button = (kind, b) =>
-    btn(kind, b.label, () => {
+    btn(kind, b.label, (event) => {
       if (request !== undefined) {
-        if (request !== updateRequest) return;
+        if (
+          request !== updateRequest ||
+          (b.act === "update" && !event?.isTrusted)
+        )
+          return;
         answerUpdate(b.act);
       }
       closeSheet();
@@ -292,8 +289,6 @@ function notice({
     "notice",
     h("b.sh", null, title),
     h("p.sp2", { dir: "auto" }, text),
-    progress !== undefined &&
-      h(".prog", null, h("i", { style: `width:${progress}%` })),
     (left || right) && two(...buttons.filter(Boolean)),
   );
   updateRequest = request;
@@ -941,18 +936,8 @@ sky.on("ui", async (name, data) => {
       refresh();
       break;
     case "offer":
-      // Nothing to offer any more, for example after a rejected update.
       if (!data && $("sheet").dataset.kind === "offer") closeSheet();
       offer(data ?? null);
-      break;
-    case "update":
-      // Progress stays where it is. Closing it doesn't stop the download.
-      if ($("sheet").dataset.kind === "update")
-        $("sheet").querySelector(".prog i").style.width = data.percent + "%";
-      else if (!data.percent) {
-        notice({ ...data, progress: 0 });
-        $("sheet").dataset.kind = "update";
-      }
       break;
     case "reset":
       reset();

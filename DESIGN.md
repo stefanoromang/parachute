@@ -211,9 +211,8 @@ Checked in December 2026 against the earlier app and the first version of this p
 | The button says “Allow” | “Allow once” suggests there’s a hidden “always” |
 | Parachute waits 24 seconds, then cancels | Nobody should come back to find something was sent |
 | Practice happens on the real desktop | Dark mode and tidying screenshots are useful, and easy to undo |
-| Parachute never restarts by itself to update | It could be in the middle of something |
-| Updates are on for everyone, after one message that names GitHub | Most people never look for one, and a notification is easy to miss. Nobody should learn later that Parachute contacted someone |
-| A waiting update installs when Parachute quits | Nobody has to do anything, and nothing gets interrupted |
+| A version check starts only from **Check now** or **Check for updates** | Merely opening the app or Settings should not contact GitHub, even for an older profile |
+| A newer compatible version offers **View release** or **Later** | Opening the project’s GitHub release page is a separate choice. The app never downloads, installs or restarts for an update |
 
 ## What’s built
 

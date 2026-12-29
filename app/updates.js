@@ -1,11 +1,8 @@
-const fs = require("node:fs");
-const path = require("node:path");
 const { translate } = require("./i18n");
 const repository = "stefanoromang/parachute";
-const github = "https://github.com/" + repository + "/releases";
+const releasePage = "https://github.com/" + repository + "/releases/latest";
 const catalog =
   "https://api.github.com/repos/" + repository + "/releases?per_page=30";
-const day = 24 * 60 * 60 * 1000;
 const versionPattern = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
 function newer(a, b) {
   const before = b.split(".").map(Number);
@@ -86,27 +83,9 @@ function verifyManifest(info, target) {
     throw Error("The update manifest does not match the release.");
 }
 
-// Can this copy replace itself? Not from a disk image, an unpacked archive or
-// a folder Parachute can’t write to. Those get a link to the new version.
-function installsItself({
-  platform = process.platform,
-  execPath = process.execPath,
-  env = process.env,
-  exists = fs.existsSync,
-  writable = (folder) => {
-    try {
-      fs.accessSync(folder, fs.constants.W_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  },
-} = {}) {
-  if (platform === "darwin")
-    return !/^\/Volumes\/|\/AppTranslocation\//.test(execPath);
-  if (platform === "win32")
-    return exists(path.join(path.dirname(execPath), "Uninstall Parachute.exe"));
-  return !!env.APPIMAGE && writable(path.dirname(env.APPIMAGE));
+function installsItself() {
+  // Unsigned on Windows and self-signed on Mac: a copy that can't prove its publisher never replaces itself.
+  return false;
 }
 
 class Updates {
@@ -115,75 +94,30 @@ class Updates {
     app,
     ask,
     shell,
-    busy,
-    beforeRestart,
-    request = fetch,
+    request = (...args) => fetch(...args),
     platform = process.platform,
     arch = process.arch,
     progress = () => {},
-    offered = () => {},
-    renamed = () => {},
-    installs = installsItself,
-    engine = () => require("electron-updater").autoUpdater,
   }) {
-    Object.assign(this, {
-      tr,
-      app,
-      ask,
-      shell,
-      busy,
-      beforeRestart,
-      request,
-      platform,
-      arch,
-      engine,
-      progress,
-      offered,
-      renamed,
-      installs,
-    });
-    this.offer = null;
+    Object.assign(this, { tr, ask, shell, request, platform, arch, progress });
     this.current = app.getVersion();
   }
-  // Only a saved “on” starts the daily check. Until Parachute has said that it
-  // asks GitHub, nothing is sent.
-  schedule(choice) {
-    this.close();
-    this.enabled = choice === true && this.app.isPackaged;
-    if (this.updater) this.updater.autoInstallOnAppQuit = this.enabled;
-    if (!this.enabled) return;
-    this.launchTimer = setTimeout(() => this.check(false), 30000);
-    this.timer = setInterval(() => this.check(false), day);
-    this.launchTimer.unref();
-    this.timer.unref();
+  // Older callers may still pass a saved daily preference. It grants nothing.
+  schedule() {}
+  check(manual) {
+    if (manual !== true) return;
+    return (this.checking ??= this.#check().finally(() => {
+      this.checking = null;
+      this.progress("");
+    }));
   }
-  // Quitting stops the timers. A downloaded update still installs.
-  close() {
-    clearTimeout(this.launchTimer);
-    clearInterval(this.timer);
-  }
-  shouldTell(choice) {
-    return typeof choice !== "boolean" && this.app.isPackaged;
-  }
-  // What the bar can mention when it has nothing else to say.
-  propose(update) {
-    this.offer = update;
-    this.offered();
-  }
-  later() {
-    this.offer = null;
-  }
-  page(update = this.offer) {
-    return this.shell.openExternal(
-      github + (update ? "/tag/v" + update.version : ""),
-    );
-  }
-  async latest() {
+  async #latest() {
     const response = await this.request(catalog, {
       headers: {
         Accept: "application/vnd.github+json",
         "User-Agent": "Parachute-update-check",
       },
+      credentials: "omit",
       redirect: "error",
       signal: AbortSignal.timeout(12000),
     });
@@ -195,168 +129,51 @@ class Updates {
       this.arch,
     );
   }
-  async confirm(title, text, action) {
-    const accepted = await this.ask({
-      title,
-      text,
-      action: action && this.tr(action),
-    });
-    return !!action && accepted === true;
-  }
-  canInstall(update) {
-    return this.app.isPackaged && update.automatic && this.installs();
-  }
-  // A daily check is quiet: it downloads the update and leaves an offer.
-  // Someone who asks while that runs joins it instead of starting another.
-  async check(manual = true) {
-    if (this.checking) {
-      if (!manual || !this.quiet) return;
-      this.quiet = false;
-      if (!this.getting) return this.progress(this.tr("Checking for updates…"));
-      const { percent } = this;
-      this.report(0);
-      if (percent) this.report(percent);
+  async #check() {
+    this.progress(this.tr("Checking for updates…"));
+    let update;
+    try {
+      update = await this.#latest();
+    } catch {
+      await this.ask({
+        title: this.tr("Couldn’t check for updates"),
+        text: this.tr("Check your connection to GitHub and try again."),
+      });
       return;
     }
-    this.checking = true;
-    this.quiet = !manual;
-    if (manual) this.progress(this.tr("Checking for updates…"));
-    try {
-      const update = this.ready || (await this.latest());
-      if (this.quiet) {
-        if (!update || !this.enabled) return;
-        if (!this.ready) {
-          if (!this.canInstall(update)) return this.propose(update);
-          await this.download(update);
-          if (this.quiet && !this.enabled) return;
-          this.ready = update;
-        }
-        if (this.quiet) return this.propose(update);
-      }
-      // This answer replaces an offer that’s still waiting.
-      this.offer = null;
-      if (!update) {
-        await this.confirm(
-          this.tr("Parachute is up to date"),
-          this.tr(
-            "You’re running {version}. No newer compatible download is available.",
-            { version: this.current },
-          ),
-        );
-        return;
-      }
-      if (!this.ready) {
-        const canInstall = this.canInstall(update);
-        const accept = await this.confirm(
-          this.tr("Parachute {version} is available", {
-            version: update.version,
+    if (!update) {
+      await this.ask({
+        title: this.tr("Parachute is up to date"),
+        text: this.tr(
+          "You’re running {version}. No newer compatible download is available.",
+          { version: this.current },
+        ),
+      });
+      return;
+    }
+    const accepted = await this.ask({
+      title: this.tr("Parachute {version} is available", {
+        version: update.version,
+      }),
+      text: this.tr(
+        "You’re running {version}. Open Parachute’s release page on GitHub?",
+        { version: this.current },
+      ),
+      action: this.tr("View release"),
+    });
+    if (accepted === true) {
+      try {
+        await this.shell.openExternal(releasePage);
+      } catch {
+        await this.ask({
+          title: this.tr("Couldn’t open the release page"),
+          text: this.tr("Open this address in your browser: {url}", {
+            url: releasePage,
           }),
-          this.tr(
-            canInstall
-              ? "Current version {version}. Download the update now? You’ll choose when to restart."
-              : "Current version {version}. Open the release page to update this installation manually.",
-            { version: this.current },
-          ),
-          canInstall ? "Download update" : "View release",
-        );
-        if (!accept) return;
-        if (!canInstall) return await this.page(update);
-        await this.download(update);
-        this.ready = update;
+        });
       }
-      if (this.busy())
-        return await this.confirm(
-          this.tr("Update downloaded"),
-          this.tr(
-            "Stop what Parachute is doing, then check for updates again to restart.",
-          ),
-        );
-      if (
-        await this.confirm(
-          this.tr("Parachute {version} is ready", { version: update.version }),
-          this.tr("It restarts in a few seconds and keeps your settings."),
-          "Restart",
-        )
-      ) {
-        // An updater error can clear the download while the dialog is open.
-        if (this.ready !== update) return;
-        await this.restart();
-      }
-    } catch {
-      if (!this.quiet) await this.failure();
-    } finally {
-      this.checking = false;
-      this.getting = null;
-      this.progress("");
     }
-  }
-  // Only a press on Restart gets here. The offer may be older than the task.
-  async restart() {
-    if (!this.ready) return;
-    if (this.busy())
-      return await this.confirm(
-        this.tr("A session is active"),
-        this.tr("Stop the session before restarting."),
-      );
-    this.quiet = false;
-    this.beforeRestart();
-    this.updater.quitAndInstall();
-  }
-  async failure() {
-    if (
-      await this.confirm(
-        this.tr("Couldn’t complete the update"),
-        this.tr("Check your connection or download a release from GitHub."),
-        "View releases",
-      )
-    )
-      await this.page(null);
-  }
-  report(percent) {
-    this.percent = percent;
-    const text = this.tr("Getting Parachute {version}", {
-      version: this.getting,
-    });
-    if (this.quiet) this.progress(text);
-    else this.progress(text, percent);
-  }
-  async download(update) {
-    if (!this.updater) {
-      const engine = (this.updater = this.engine());
-      engine.autoDownload = false;
-      engine.autoInstallOnAppQuit = !!this.enabled;
-      engine.allowDowngrade = false;
-      engine.allowPrerelease = false;
-      engine.disableDifferentialDownload = true;
-      engine.on("download-progress", (info) => {
-        const percent = info?.percent;
-        if (typeof percent !== "number" || !Number.isFinite(percent)) return;
-        this.report(Math.max(0, Math.min(100, Math.round(percent))));
-      });
-      // The new AppImage has the new version in its name. This comes while
-      // Parachute quits, and it may not open again by itself.
-      engine.on("appimage-filename-updated", (file) => this.renamed(file));
-      // Squirrel can still reject the signature after quitAndInstall is called.
-      engine.on("error", () => {
-        if (!this.ready) return;
-        this.ready = null;
-        if (this.offer) this.propose(null);
-        if (!this.quiet) this.failure().catch(() => {});
-      });
-    }
-    const engine = this.updater;
-    engine.setFeedURL({
-      provider: "generic",
-      url: github + "/download/v" + update.version + "/",
-      useMultipleRangeRequest: false,
-    });
-    const check = await engine.checkForUpdates();
-    if (!check?.isUpdateAvailable) throw Error("Update unavailable");
-    verifyManifest(check.updateInfo, update);
-    this.getting = update.version;
-    this.report(0);
-    await engine.downloadUpdate();
-    this.progress("");
+    return update.version;
   }
 }
 module.exports = { findUpdate, installsItself, verifyManifest, Updates };

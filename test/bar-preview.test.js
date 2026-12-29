@@ -426,10 +426,10 @@ test("leaving an update notice settles just that check, once", async () => {
       kind: "notice",
       notice: {
         title: "New version",
-        text: "Download?",
+        text: "Open the release page on GitHub?",
         updateRequest: id,
         left: { label: "Later", act: "dismiss" },
-        right: { label: "Download", act: "update" },
+        right: { label: "View release", act: "update" },
       },
     });
   await notice(1);
@@ -437,8 +437,12 @@ test("leaving an update notice settles just that check, once", async () => {
   await ui("open", "main");
   assert.deepEqual(sent.splice(0), [["next", "dismiss", 1]]);
   await notice(2);
+  const stale = buttons()[1];
   await notice(3);
-  buttons()[1].onclick();
+  stale.onclick({ isTrusted: true });
+  buttons()[1].onclick({ isTrusted: false });
+  assert.equal(get("sheet").hidden, false);
+  buttons()[1].onclick({ isTrusted: true });
   assert.deepEqual(sent.splice(0), [
     ["next", "dismiss", 2],
     ["next", "update", 3],
@@ -574,15 +578,11 @@ test("a screen reader hears a reply without its marks, and its name", async () =
   assert.equal(reply["aria-label"], "Answer");
 });
 
-test("download progress doesn't cover a reply or come back after it is closed", async () => {
-  const { get, ui, text } = loadBar();
-  const update = (percent) =>
-    ui("update", { title: "Getting Parachute 0.10", text: "", percent });
-  await update(0);
-  await update(40);
-  assert.equal(get("sheet").querySelector(".prog i").style.width, "40%");
+test("obsolete download messages never replace what the bar is showing", async () => {
+  const { ui, text } = loadBar();
   await ui("end", { kind: "reply", text: "Here it is" });
-  await update(80);
+  for (const percent of [0, 80])
+    await ui("update", { title: "Old download", text: "", percent });
   assert.equal(text("sheet"), "Here it is");
 });
 

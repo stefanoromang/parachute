@@ -106,6 +106,10 @@ Parachute isn't signed by Apple or Microsoft, because that takes paid certificat
 - **Windows.** Windows will warn about an unknown publisher. Choose **More info**, then **Run anyway**.
 - **Debian and Ubuntu.** `sudo apt install ./Parachute-0.1.0-linux-amd64.deb`. This also installs what Parachute needs to click and type.
 
+### Check for updates
+
+In **Settings → More → Updates**, **Check now** asks GitHub for a newer stable release for your computer. You can also choose **Check for updates** in the app’s tray or Dock menu. If a compatible release exists, **View release** opens the [project’s release page](https://github.com/stefanoromang/parachute/releases/latest); **Later** leaves it closed. Parachute never checks in the background, downloads an app update, or installs one when you quit.
+
 ## Build it yourself
 
 Use Node.js 24 or newer, npm and CMake. This builds for the computer you are on.

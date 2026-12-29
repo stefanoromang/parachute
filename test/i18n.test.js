@@ -237,7 +237,6 @@ test("an error somebody can read as written is translated", () => {
     "Unknown window.",
     "Unknown windows",
     "Unsupported character in the login path.",
-    "Update unavailable",
   ]);
   const seen = new Set();
   const missing = [];

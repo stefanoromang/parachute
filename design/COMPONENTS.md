@@ -50,7 +50,7 @@ Parachute’s home. Everything in daily use grows out of it and returns to it.
 
 **Behavior.** Width changes in `move` from the center, so the middle never jumps. The settings button has no size until it’s needed, but is always in the Tab order. When you point at the bar or tab to Settings, the button takes room from the field. The width stays the same and the microphone stays under the pointer. The stop button replaces the microphone in the same spot, so a second click there always stops.
 
-**Accessibility.** The field is labelled “Ask Parachute”. State changes go to one polite live region.
+**Accessibility.** The field is labelled “Ask Parachute” and shows a focus ring when reached by keyboard. State changes go to one polite live region.
 
 **In the app.** `app/bar.html`, `app/bar.js`, `app/bar-bounds.js`. Resize the window before growing and after shrinking, so nothing is cut off during the animation. Transparent areas must let clicks through.
 
@@ -62,7 +62,7 @@ The bar, opened downward. The bar stays as its top row.
 
 | Property | Value |
 | --- | --- |
-| Width | 352 |
+| Width | 352, or the available window width on a narrower display |
 | Corner | `sheet`, the same as the bar, so it looks like one object |
 | Padding | 4 above, 16 at the sides and below |
 | Height | Fits its content, up to the bottom of the screen less 24. Then the content scrolls and the bar stays |
@@ -99,7 +99,7 @@ A sheet that asks one question.
 
 ## Notice
 
-`note()` in the script · see `off-offline`, `update-daily`, `update-ready`
+`note()` in the script · see `off-offline`, `update-manual`
 
 The same sheet with a heading, one or two sentences and two buttons. For anything that went wrong or needs a decision that isn’t an approval. Left is the quiet choice, right is the way forward. No icon and no red.
 
@@ -268,7 +268,7 @@ One of several, with a circle at the left. A name, then one sentence on why you�
 
 ## Progress line
 
-`.prog` in setup, `.up1` in the bar · see `local-getting`, `update-getting`
+`.prog` in setup · see `local-getting`
 
 Real progress only, with numbers beside it: “0.9 of 1.9 GB”. If there’s no number, use the spinner. Never moves backward.
 

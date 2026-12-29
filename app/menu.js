@@ -19,7 +19,12 @@ menuBridge.items(({ platform, state, kind, items }) => {
         ? h("hr")
         : h(
             "button" + (item.fix ? ".fix" : ""),
-            { role: "menuitem", onclick: () => menuBridge.choose(item.id) },
+            {
+              role: "menuitem",
+              onclick: (event) => {
+                if (item.id !== "updates" || event.isTrusted) menuBridge.choose(item.id);
+              },
+            },
             item.label,
             item.hint && h("span", null, item.hint),
           ),

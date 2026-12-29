@@ -89,7 +89,7 @@ Some topics have their own document, and this guide links to it instead of repea
 | [Workflows](#workflows) | ✅ | ✅ | 🟡 | Steps that look for a button by name need X11. Not on niri or Sway |
 | [Screenshots and recordings](#screenshots-and-recordings) | ✅ | ✅ | 🟡 | No recording on niri or Sway |
 | [Menus, shortcut and login](#menus-shortcut-and-login) | ✅ | 🟡 | 🟡 | On GNOME with Wayland, people add the shortcut in the system settings |
-| [Automatic updates](#updates) | ✅ | ✅ | 🟡 | Not for the Windows ZIP or the Linux archive |
+| [Check for updates](#updates) | ✅ | ✅ | ✅ | Manual check and release link; no in-app installation |
 | [Command line](#command-line) | 🟡 | 🟡 | 🟡 | Run it from the source code. Text only, with gaps on Mac and Windows |
 
 ## What happens when you ask for something
@@ -524,6 +524,7 @@ Parachute understands many short requests by itself. They run at once, don’t n
 | **CMD-6** | `open` only starts apps on a fixed list. Both “open my download folder” and “open my downloads folder” open Downloads. “Open download” alone has no shortcut. Parachute never searches for a program by a name it was given. For an unlisted app, the AI can use a clearly identified icon on the screen or explain the limit. On Windows, `open chrome` checks Chrome’s standard system folders first, then the current user’s installation. On Linux it starts Google Chrome, or Chromium if Chrome isn’t installed. The calculator, calendar, text editor and camera there are those of the desktop in use, or another one from the list if that isn’t installed. `open settings` only opens those of the desktop in use. Apps from Flatpak count too. A local launch says **Done** only if Parachute can identify the requested app in front. Otherwise it asks **Did that work?** without taking a picture or trying again. |
 | **CMD-7** | “Press Command A”, “Press Command+A” and “Press Command-A” mean the same local shortcut. Whisper can mix spaces and plus signs, as in “Press Command Shift + P”. An empty key between two plus signs still makes the shortcut invalid. A shortcut must end with exactly one key, which can have a name like “Page Down”. “Press Next” means a button on the screen, so it goes to your AI. As a step in a saved workflow, `press next` is still Page Down. |
 | **CMD-8** | Sentence endings such as 。, ！ and ？ work on complete commands, and so does the “¡” in front of a Spanish one. A period that names a key, as in `press primary+.`, stays part of the shortcut. In Chinese, “往上滑” and “往下滑” scroll up and down locally. Spanish “Desplázate hacia abajo” and “Desplázate hacia arriba” stay local when Whisper writes the verb as “desplazate” or “desplásate”. Only complete commands match. |
+| **CMD-9** | Searching or opening an example in **Settings → What you can say** changes only the guide. It never fills or submits the bar, contacts an AI, captures the screen, writes to the clipboard or sends desktop input. A real request to point at something can use your AI if the local lookup fails; its preview cannot. |
 
 ### Screens
 
@@ -955,14 +956,14 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | **Shortcut** | The keys that open Parachute | Ctrl + Space |
 | **Show Parachute in** | Menu bar or tray, Dock or taskbar, or both | Both |
 | **Open at login** | Whether it starts with your computer | Off |
-| **More → What you can say** | Nothing. It’s a list to try | |
+| **What you can say** (also in **More**) | First-use steps and offline previews. Search by phrase or effect. Where available, the four quick phrases also appear in your chosen command language, or the interface language on Automatic. Use command words such as `type` in English. | All examples, none running |
 | **More → Instructions** | Up to 3,000 characters that go with every request | Empty |
 | **More → Screen to share until you quit** | Which display Parachute sees, marks and records on Mac, Windows or X11 with multiple displays | The screen I’m using |
 | **More → One window only** | Limit typed requests to one window on Mac, Windows or X11. Open the bar with the shortcut from that window and type `use this window` | Off |
 | **More → Slower mouse** | Moves slowly, so you can follow along | Off |
 | **More → Share button names** | Helps your AI find things. Names can include private text. Not shown for Gemini Live from Google AI Studio, which [never gets them](#seeing-the-screen) | Off |
 | **More → Pause when I move the mouse** | How much movement counts, during a click and before it. Linux only | Easily |
-| **More → Updates** | Automatic updates, and **Check now** | On |
+| **More → Updates** | Installed version and **Check now** | No background checks |
 | **More → Set up again** | Opens setup | |
 
 ### Rules
@@ -1102,34 +1103,34 @@ Things go wrong: the internet drops, a key expires, a plan runs out. Parachute s
 
 ## Updates
 
-Parachute keeps itself up to date. Once a day it asks GitHub whether there’s a new version, downloads it in the background and installs it when you quit.
+Choose **Settings → More → Updates → Check now**, or **Check for updates** from the menu. Parachute checks the project’s public GitHub releases for a newer version that supports your computer. A build attached only to an Actions run isn’t a release.
 
 ### Rules
 
 | Rule | What must stay true |
 | --- | --- |
-| **UPD-1** | Before the very first check, Parachute tells you that it will contact GitHub, and lets you turn it off. |
-| **UPD-2** | It never restarts by itself. |
-| **UPD-3** | An update is checked before it’s installed. On a Mac and on Windows, it must also be signed by the same publisher. |
+| **UPD-1** | Only an explicit check contacts GitHub. Starting the app, opening Settings and an old daily-check preference do not. |
+| **UPD-2** | No copy downloads, installs or restarts for an app update, even on quit. |
+| **UPD-3** | The check selects the newest compatible stable version in the catalog response. It ignores drafts, prereleases, downgrades and releases without an uploaded package for this OS and architecture. It does not certify an installer. |
 | **UPD-4** | The check contains nothing about you, your settings or what you do. GitHub sees your IP address, as any website does. |
-| **UPD-5** | A copy that can’t replace itself, such as the Windows ZIP, offers a release link during both manual and daily checks. |
-| **UPD-6** | If the daily check fails, Parachute doesn’t bother you. It tries again later. |
-| **UPD-7** | Leaving an update notice for Settings or another request dismisses it. It never starts a download or restart, and the next manual or daily check can run. |
+| **UPD-5** | Only **View release** on the current offer opens [Parachute’s release page](https://github.com/stefanoromang/parachute/releases/latest). The app never follows a link from the catalog. Choose the offered version and your platform before downloading in the browser. |
+| **UPD-6** | No newer compatible release and a failed check give different messages. Neither opens a page or schedules a retry. |
+| **UPD-7** | **Later**, Escape, or leaving the notice dismisses it. Two simultaneous checks share one lookup and one decision. A dismissed button cannot answer another check. |
 
 ### Screens
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="design/screens/update-daily.jpg" width="280" alt="Automatic updates"><br>Automatic updates<br><code>update-daily</code></td>
-<td align="center" width="33%"><img src="design/screens/update-getting.jpg" width="280" alt="Downloading"><br>Downloading<br><code>update-getting</code></td>
-<td align="center" width="33%"><img src="design/screens/update-ready.jpg" width="280" alt="Ready to restart"><br>Ready to restart<br><code>update-ready</code></td>
-</tr>
-<tr>
-<td align="center" width="33%"><img src="design/screens/update-manual.jpg" width="280" alt="Can’t update itself"><br>Can’t update itself<br><code>update-manual</code></td>
-<td align="center" width="33%"><img src="design/screens/update-asks-less.jpg" width="280" alt="Fewer questions"><br>Fewer questions<br><code>update-asks-less</code></td>
-<td align="center" width="33%"><img src="design/screens/settings-updates.jpg" width="280" alt="Updates"><br>Updates<br><code>settings-updates</code></td>
+<td><img src="design/screens/update-manual.jpg" width="280" alt="Release notice prototype with Later and View release"><br>Release available · prototype</td>
+<td><img src="design/screens/update-asks-less.jpg" width="280" alt="Fewer questions"><br>Fewer questions</td>
 </tr>
 </table>
+
+<details><summary>Historical prototype screens (not the current settings or update flow)</summary>
+
+The old <a href="design/screens/settings-updates.jpg">automatic switch</a>, <a href="design/screens/update-daily.jpg">daily notice</a>, <a href="design/screens/update-getting.jpg">download progress</a> and <a href="design/screens/update-ready.jpg">restart prompt</a> are no longer in the app.
+
+</details>
 
 **Code and tests.** [updates.js](app/updates.js). Tests: [updates](test/updates.test.js).
 

@@ -23,15 +23,15 @@ For the tray icon, your desktop needs a status notifier host. To save an API key
 
 ## 2. Install Parachute
 
-Download the Linux x64 AppImage or tar.gz archive and `SHA256SUMS` from [Parachute 0.1.0](https://github.com/stefanoromang/parachute/releases/tag/v0.1.0). From your downloads folder, verify the file you downloaded.
+Follow the [download instructions](../README.md#get-it) to get the Linux x64 AppImage or tar.gz archive and its `SHA256SUMS-linux` file. From your downloads folder, verify the file you downloaded.
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS-linux
 ```
 
 Check that the exact filename you downloaded shows `OK`. Choose one installation method below.
 
-### AppImage with in-app updates
+### AppImage
 
 Keep the AppImage in a writable directory. Run these commands from that directory.
 
@@ -40,7 +40,7 @@ chmod +x Parachute-0.1.0-linux-x64.AppImage
 ./Parachute-0.1.0-linux-x64.AppImage
 ```
 
-The AppImage keeps itself up to date if it’s in a folder you can write to. Once a day, it gets new versions from GitHub and installs them when you quit. A message tells you before the first check. You can turn it off under **Settings → More → Updates**, or choose **Check for updates** there or in the tray. For the Omarchy bindings below, use the full path to the AppImage in place of `parachute`.
+The AppImage never replaces itself, even in a writable folder. In a regular session choose **Settings → More → Updates → Check now** or **Check for updates** in the tray. If there is a newer compatible release, **View release** opens GitHub in your browser. Download and verify a new file yourself if you want to install it. For the Omarchy bindings below, use the full path to the AppImage in place of `parachute`.
 
 ### tar.gz with manual updates
 
@@ -114,7 +114,7 @@ Keyboard commands including `type` and `press` are disabled because a focus chan
 
 In a regular session, **Settings → Open at login** is optional. It writes `~/.config/autostart/parachute.desktop`, or uses `$XDG_CONFIG_HOME` if you set it. The entry runs the AppImage when Parachute is an AppImage, otherwise the installed executable, and adds `--login`. A login start waits in the tray without the bar, microphone or screen sharing. Press the shortcut or choose **Ask Parachute** to begin. Turning the setting off removes the file.
 
-An update can save the AppImage under a new name and remove the old one. Parachute then points its own entry to the new file, or does so the next time it opens. It does that only if the old file is gone and you haven’t changed the `Exec` line.
+If you replace the AppImage with a differently named file, launch the new copy once. Parachute can repair its own login entry if the old file is gone and you haven’t changed the `Exec` line.
 
 Each entry Parachute writes carries `X-Parachute-Managed=true`. Parachute only changes or removes a regular file with that marker. Parachute leaves symlinks and files without that marker alone. If it finds one, it shows the setting as off and asks you to move the entry before it creates its own. An entry you disabled with `Hidden=true` or `X-GNOME-Autostart-enabled=false` counts as off, and turning the setting off removes it.
 
@@ -122,7 +122,7 @@ If the entry cannot be read, for example because something that is not a folder 
 
 Choosing **Quit Parachute** in the tray stops the app and its shortcut. If you enabled **Open at login**, Parachute starts again the next time you sign in. On Omarchy, the [shortcut from step 3](#3-set-up-shortcuts-on-omarchy) can start it at any time.
 
-For a desktop launcher that works while Parachute is closed, save `~/.local/share/applications/parachute.desktop` and point `Exec` at your AppImage or `parachute` binary. Rename the AppImage to `Parachute.AppImage` first, so an update keeps that name:
+For a desktop launcher that works while Parachute is closed, save `~/.local/share/applications/parachute.desktop` and point `Exec` at your AppImage or `parachute` binary. Use the same filename for each verified AppImage so the launcher stays valid:
 
 ```ini
 [Desktop Entry]

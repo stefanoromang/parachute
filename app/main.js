@@ -789,11 +789,10 @@ const updates = new Updates({
   tr,
   app,
   shell,
-  busy: () => busy || voice,
-  beforeRestart: () => stop(),
   // The bar asks, so the answer is one of its two buttons.
   ask: async ({ title, text, action }) => {
-    await show();
+    await show({ listen: false });
+    if (!bar || bar.isDestroyed()) return false;
     confirmUpdate?.(false);
     return new Promise((resolve) => {
       confirmUpdate = resolve;
@@ -808,23 +807,13 @@ const updates = new Updates({
       });
     });
   },
-  renamed: (file) => login.repair(file),
-  // An update is waiting, or was taken back.
-  offered: () => {
-    presence?.refresh();
-    if (bar?.isVisible()) updates.offer ? tellNews() : ui("offer");
-  },
-  progress: (text, percent) => {
+  progress: (text) => {
     updateProgress = text;
-    if (percent !== undefined)
-      ui("update", { title: text, text: tr("You can keep working."), percent });
     refreshSettings();
   },
 });
 let updateProgress = "";
-// What the bar mentions when it has nothing else to say, one at a time. That it
-// asks less since the update, that it keeps itself up to date, and then each
-// update that’s waiting.
+// An earlier version asked before every step. Explain the change once.
 let quietOpen = false;
 function tellNews() {
   if (waylandOnly || !config.onboarded || setup?.active) return;
@@ -840,46 +829,9 @@ function tellNews() {
       left: { label: tr("Change"), act: "settings", page: "ask" },
       right: { label: tr("OK"), act: "dismiss" },
     });
-  if (updates.shouldTell(config.automaticUpdates))
-    return ui("offer", {
-      ...(updates.installs()
-        ? {
-            title: tr("Parachute keeps itself up to date"),
-            text: tr(
-              "Once a day, it gets new versions from GitHub and installs them when you quit. GitHub sees your internet address, but nothing you say or do.",
-            ),
-          }
-        : {
-            title: tr("Parachute checks for updates"),
-            text: tr(
-              "Once a day, it asks GitHub if there’s a new version. GitHub sees your internet address, but nothing you say or do.",
-            ),
-          }),
-      seen: "daily:on",
-      left: { label: tr("Turn off"), act: "daily:off" },
-      right: { label: tr("Keep on"), act: "dismiss" },
-    });
-  const update = updates.offer;
-  if (!update) return;
-  const { version } = update;
-  ui("offer", {
-    ...(updates.ready
-      ? {
-          title: tr("Parachute {version} is ready", { version }),
-          text: tr("It restarts in a few seconds and keeps your settings."),
-          right: { label: tr("Restart"), act: "update:restart" },
-        }
-      : {
-          title: tr("Parachute {version} is available", { version }),
-          text: tr("This copy can’t update itself. Download the new one."),
-          right: { label: tr("View release"), act: "update:page" },
-        }),
-    close: "update:later",
-    left: { label: tr("Later"), act: "update:later" },
-  });
 }
-async function checkForUpdates() {
-  await updates.check();
+function checkForUpdates() {
+  return updates.check(true);
 }
 function write(next) {
   // A full disk or a power cut must not cost anyone their keys or approvals.
@@ -901,7 +853,6 @@ function change(name, value) {
     throw Error("Turn on Voice first.");
   write(next);
   if (name === "oneWindow" || name === "shareControls") request = undefined;
-  if (name === "automaticUpdates") updates.schedule(value);
   if (name === "show") applyPresence();
   // These shape a session, so the next request starts a new one.
   if (
@@ -933,9 +884,6 @@ function settings() {
   const connection = provider();
   return {
     version: app.getVersion(),
-    packaged: app.isPackaged,
-    automaticUpdates: config.automaticUpdates !== false,
-    updatesItself: updates.installs(),
     updateProgress,
     provider: connection,
     configured: configured(),
@@ -1030,7 +978,9 @@ setupHandler("set", (event, name, value) => {
   return change(name, value);
 });
 handle("account", (login) => account(login === true));
-handle("checkUpdates", checkForUpdates);
+setupHandler("checkUpdates", (event) => {
+  if (fromBar(event)) return checkForUpdates();
+});
 handle("startAtLogin", (enabled) => {
   if (typeof enabled !== "boolean") throw Error("Choose on or off.");
   login.set(enabled);
@@ -1466,7 +1416,6 @@ function presenceState() {
     busy: busy || reviewing(),
     listening: waylandOnly || config.voice === false ? undefined : voice,
     updates: !waylandOnly,
-    updateReady: !!updates.ready,
     settings: !waylandOnly,
     text: tr("Ready"),
   };
@@ -4044,24 +3993,13 @@ let updateSequence = 0;
 ipcMain.on("next", (event, act, updateRequest) => {
   if (event.sender !== bar?.webContents || typeof act !== "string") return;
   if (act === "update" || act === "dismiss") {
-    if (updateRequest !== updateSequence) return;
+    if (!fromBar(event) || updateRequest !== updateSequence) return;
     const answer = confirmUpdate;
     confirmUpdate = null;
     return answer?.(act === "update");
   }
   if (waylandOnly) return;
   if (act === "asks:seen") return write({ ...config, asksLess: true });
-  if (act === "daily:on") {
-    // The message is on screen, so checks can start. Seeing an old one must
-    // not undo a choice made in Settings since.
-    if (typeof config.automaticUpdates !== "boolean")
-      change("automaticUpdates", true);
-    return;
-  }
-  if (act === "daily:off") return void change("automaticUpdates", false);
-  if (act === "update:later") return updates.later();
-  if (act === "update:page") return updates.page();
-  if (act === "update:restart") return updates.restart();
   if (act === "practice" || act === "practice:last") {
     if (
       event.senderFrame === bar.webContents.mainFrame &&
@@ -4270,7 +4208,8 @@ function cleanup() {
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
   clearTimeout(clearMarks);
-  updates.close();
+  confirmUpdate?.(false);
+  confirmUpdate = null;
   driver.close?.();
   closeLabelWorker();
   live?.close();
@@ -4438,7 +4377,6 @@ else
       });
     presence = new Presence({ state: presenceState, choose, tr });
     applyPresence();
-    if (!waylandOnly) updates.schedule(config.automaticUpdates);
     // macOS activates the app on its first launch. That must not reveal a
     // login start; a later Dock click still opens the bar.
     app.on("activate", (_, visible) => {

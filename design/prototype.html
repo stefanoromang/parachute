@@ -2721,18 +2721,6 @@
       .bar .st.no {
         margin-right: 0;
       }
-      .up1 {
-        height: 4px;
-        border-radius: 2px;
-        background: var(--color-fill);
-        overflow: hidden;
-        margin: 2px 0 14px;
-      }
-      .up1 i {
-        display: block;
-        height: 100%;
-        background: var(--color-text);
-      }
       /* approval preview */
       .pic {
         height: 104px;
@@ -3837,13 +3825,12 @@
             missed: () =>
               dock(bar("miss", "Didn’t catch that. Try again?", { w: 350 })),
             saved: () => dock(bar("ok", "Saved to Movies", { w: 280 })),
-            getting: () =>
+            updateFailed: () =>
               dock(
                 note(
-                  "Getting Parachute 0.10",
-                  "You can keep working.",
-                  "",
-                  '<div class="up1"><i style="width:42%"></i></div>',
+                  "Couldn’t check for updates",
+                  "Check your connection to GitHub and try again.",
+                  b2("OK", 'data-m="idle"'),
                 ),
               ),
             asksless: () =>
@@ -3855,28 +3842,27 @@
                     b2("OK", 'data-m="idle"'),
                 ),
               ),
-            checks: () =>
+            upToDate: () =>
               dock(
                 note(
-                  "Parachute keeps itself up to date",
-                  "Once a day, it gets new versions from GitHub and installs them when you quit. GitHub sees your internet address, but nothing you say or do.",
-                  b1("Turn off", 'data-checks="off"') +
-                    b2("Keep on", 'data-checks="on"'),
+                  "Parachute is up to date",
+                  "You’re running 0.1.0. No newer compatible download is available.",
+                  b2("OK", 'data-m="idle"'),
                 ),
               ),
-            update: () =>
+            releaseNotOpened: () =>
               dock(
                 note(
-                  "Parachute 0.10 is ready",
-                  "It restarts in a few seconds and keeps your settings.",
-                  b1("Later", 'data-m="idle"') + b2("Restart", 'data-m="idle"'),
+                  "Couldn’t open the release page",
+                  "Open this address in your browser: https://github.com/stefanoromang/parachute/releases/latest",
+                  b2("OK", 'data-m="idle"'),
                 ),
               ),
-            elsewhere: () =>
+            releaseAvailable: () =>
               dock(
                 note(
-                  "Parachute 0.10 is available",
-                  "This copy can’t update itself. Download the new one.",
+                  "Parachute 0.2.0 is available",
+                  "You’re running 0.1.0. Open Parachute’s release page on GitHub?",
                   b1("Later", 'data-m="idle"') +
                     b2("View release", 'data-m="idle"'),
                 ),
@@ -4450,7 +4436,7 @@
         more() {
           return page(
             "More",
-            `${link("What you can say", "Quick commands that skip your AI", "", 'data-pg="cmds"')}${link("Instructions", "How Parachute should work with you", "", 'data-pg="inst"')}${line("One window only", S.set.one ? "Focus the window, open the bar with your shortcut and type “use this window”." : "Keep other windows out of view.", sw(S.set.one, "one", "One window only"))}${line("Slower mouse", "So you can follow along", sw(S.set.slow, "slow", "Slower mouse"))}${line("Share button names", "Helps your AI find things. Names can include private text.", sw(S.set.names, "names", "Share button names"))}${link("Updates", "Up to date", "", 'data-pg="upd"')}${link("Set up again", "", "", 'data-go="welcome"')}`,
+            `${link("What you can say", "Quick commands that skip your AI", "", 'data-pg="cmds"')}${link("Instructions", "How Parachute should work with you", "", 'data-pg="inst"')}${line("One window only", S.set.one ? "Focus the window, open the bar with your shortcut and type “use this window”." : "Keep other windows out of view.", sw(S.set.one, "one", "One window only"))}${line("Slower mouse", "So you can follow along", sw(S.set.slow, "slow", "Slower mouse"))}${line("Share button names", "Helps your AI find things. Names can include private text.", sw(S.set.names, "names", "Share button names"))}${link("Updates", "", "", 'data-pg="upd"')}${link("Set up again", "", "", 'data-go="welcome"')}`,
           );
         },
         cmds() {
@@ -4483,7 +4469,7 @@
         upd() {
           return page(
             "Updates",
-            `${line("Parachute 0.9", "Checked today", '<span style="color:var(--color-ok)">Up to date</span>')}${line("Update automatically", "", sw(S.set.daily !== false, "daily", "Update automatically"))}<div class="two" style="padding:10px 0 8px">${b1("Check now", 'data-a="upd"')}</div>`,
+            `${line("Parachute 0.1.0", "Check GitHub for a newer version. Nothing is downloaded or installed.", "")}<div class="two" style="padding:10px 0 8px">${b1("Check now", 'data-a="upd"')}</div>`,
             "more",
           );
         },
@@ -5256,19 +5242,12 @@
           else if (k === "live") {
             S.live = !S.live;
             S.model = S.pair[S.live ? 0 : 1];
-          } else
-            S.set[k] = ["daily", "auto"].includes(k)
-              ? S.set[k] === false
-              : !S.set[k];
+          } else S.set[k] = k === "auto" ? S.set[k] === false : !S.set[k];
           return V.daily("settings");
         }
         if (b.dataset.w) {
           S.where = b.dataset.w;
           return V.daily("settings");
-        }
-        if (b.dataset.checks) {
-          S.set.daily = b.dataset.checks === "on";
-          return V.daily("idle");
         }
         if (b.dataset.m) return V.daily(b.dataset.m);
         if (b.dataset.p) {
@@ -6064,7 +6043,7 @@
             [
               "settings-updates",
               "Updates",
-              "The version, when it last checked, one button.",
+              "Installed version and Check now. The historical picture still shows the retired switch.",
               () => sett("upd"),
             ],
           ],
@@ -6279,27 +6258,27 @@
             ],
             [
               "update-daily",
-              "Automatic updates",
-              "Names GitHub before Parachute contacts it for the first time.",
-              () => mode("checks"),
+              "No newer release",
+              "An explicit check found nothing newer. The picture is the retired daily notice.",
+              () => mode("upToDate"),
             ],
             [
               "update-getting",
-              "Downloading",
-              "Never in the way. People keep working.",
-              () => mode("getting"),
+              "Couldn’t check for updates",
+              "A failed check never downloads or retries. The picture shows the retired download bar.",
+              () => mode("updateFailed"),
             ],
             [
               "update-ready",
-              "Ready to restart",
-              "Never restarts by itself.",
-              () => mode("update"),
+              "Couldn’t open the release page",
+              "Shows the fixed address without retrying. The picture is the retired restart prompt.",
+              () => mode("releaseNotOpened"),
             ],
             [
               "update-manual",
-              "Can’t update itself",
-              "For a copy that runs from a disk image or an unpacked archive.",
-              () => mode("elsewhere"),
+              "New version available",
+              "Every copy offers View release or Later. The picture predates the new wording.",
+              () => mode("releaseAvailable"),
             ],
           ],
         ],

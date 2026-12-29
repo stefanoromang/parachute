@@ -235,11 +235,11 @@ To repair an old entry, Parachute runs Apple’s `tccutil reset` when you press 
 
 ## Update checks
 
-The installed app asks GitHub for public releases shortly after it starts and every 24 hours while it runs. The request contains no commands, settings, API keys, screenshots or audio. GitHub receives your IP address. Before the first check, a message in the bar names GitHub and offers **Keep on** or **Turn off**. Nothing is sent until that message has been on your screen. If you don’t answer, updates stay on. If you turned checks off in an earlier version, they stay off. Change it under **Settings → More → Updates → Update automatically**.
+Only **Check now** in **Settings → More → Updates**, or the menu’s **Check for updates**, requests the public `stefanoromang/parachute` release catalog from `api.github.com`. No update request is sent on startup, at login or on a timer, even if an older version saved automatic updates as on. GitHub sees your IP address. The request sends no credentials, commands, preferences, screenshots or audio and does not follow redirects.
 
-When there’s a new version, Parachute downloads it in the background without asking. It installs when you quit Parachute or press **Restart**, and never restarts by itself. If you turn updates off after a download, that version can still install when you quit on a Mac. A copy that can’t replace itself, such as the Windows ZIP or the Linux archive, only shows a link. **Check for updates** works either way and asks before it downloads.
+The app compares stable release tags and uploaded package names locally for your OS and architecture. Only **View release** for a newer compatible version opens `https://github.com/stefanoromang/parachute/releases/latest` in your browser. Neither release data nor the renderer supplies that address. Cancelling, a failed check or an up-to-date result opens nothing.
 
-The updater checks the file against the SHA-512 digest in the release metadata. Mac updates also require a valid app signature, and Windows updates one from the same publisher. The Linux AppImage and its digest come from the same GitHub release, so this check alone cannot protect against a compromised release account.
+No package or manifest is fetched by this check. It never loads the installation engine, replaces files, installs on quit or restarts the app. A version match is not a signature or checksum verification. The [manifest validator and its tests](test/updates.test.js) and the release verification procedures remain separate; check the published checksum for any package you choose to install manually.
 
 ## Where keys and settings live
 

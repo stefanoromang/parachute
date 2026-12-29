@@ -64,23 +64,15 @@ const korean = {
     "현재 버전은 {version}입니다. 호환되는 새 버전이 없습니다.",
   "Parachute {version} is available":
     "Parachute {version}을(를) 사용할 수 있습니다",
-  "Current version {version}. Download the update now? You’ll choose when to restart.":
-    "현재 버전은 {version}입니다. 지금 업데이트를 다운로드할까요? 다시 시작할 시점은 직접 정할 수 있습니다.",
-  "Current version {version}. Open the release page to update this installation manually.":
-    "현재 버전은 {version}입니다. 릴리스 페이지를 열어 직접 업데이트하세요.",
-  "Update downloaded": "업데이트 다운로드 완료",
-  "Stop what Parachute is doing, then check for updates again to restart.":
-    "Parachute의 작업을 중지한 뒤 업데이트를 다시 확인하여 재시작하세요.",
-  "Parachute {version} is ready": "Parachute {version}이(가) 준비되었습니다",
-  "A session is active": "작업이 진행 중입니다",
-  "Stop the session before restarting.":
-    "다시 시작하기 전에 작업을 중지하세요.",
-  "Couldn’t complete the update": "업데이트를 완료할 수 없습니다",
-  "Check your connection or download a release from GitHub.":
-    "인터넷 연결을 확인하거나 GitHub에서 릴리스를 다운로드하세요.",
-  "Download update": "업데이트 다운로드",
+  "You’re running {version}. Open Parachute’s release page on GitHub?":
+    "현재 버전은 {version}입니다. GitHub에서 Parachute 릴리스 페이지를 열까요?",
+  "Couldn’t check for updates": "업데이트를 확인할 수 없습니다",
+  "Check your connection to GitHub and try again.":
+    "GitHub에 연결할 수 있는지 확인한 뒤 다시 시도하세요.",
+  "Couldn’t open the release page": "릴리스 페이지를 열 수 없습니다",
+  "Open this address in your browser: {url}":
+    "브라우저에서 이 주소를 여세요: {url}",
   "View release": "릴리스 보기",
-  "View releases": "릴리스 보기",
   "ChatGPT isn’t connected yet": "ChatGPT가 아직 연결되지 않았습니다",
   "Nothing has changed. You can try again or choose another way.":
     "변경된 것은 없습니다. 다시 시도하거나 다른 방법을 선택하세요.",
@@ -238,10 +230,6 @@ const korean = {
   "Parachute couldn’t confirm the result. It stopped to avoid a second click.":
     "Parachute가 결과를 확인하지 못했습니다. 두 번 클릭하지 않도록 멈췄습니다.",
   "Look again": "다시 보기",
-  "Getting Parachute {version}": "Parachute {version} 받는 중",
-  "It restarts in a few seconds and keeps your settings.":
-    "몇 초 안에 다시 시작되며 설정은 유지됩니다.",
-  Restart: "다시 시작",
   "Setup isn’t finished": "설정이 끝나지 않았습니다",
   "Some access is off": "일부 권한이 꺼져 있습니다",
   "Moving the mouse": "마우스 이동 중",
@@ -439,11 +427,31 @@ const korean = {
   Dock: "Dock",
   Tray: "트레이",
   Taskbar: "작업 표시줄",
-  "Any page": "모든 페이지",
-  "Any app": "모든 앱",
-  "Any keys": "모든 키",
+  "Scrolls down under the pointer.":
+    "포인터가 있는 곳에서 아래로 스크롤합니다.",
+  "Scrolls up under the pointer.": "포인터가 있는 곳에서 위로 스크롤합니다.",
+  "Opens the calculator app if it’s installed.":
+    "계산기 앱이 설치되어 있으면 엽니다.",
+  "Opens Safari.": "Safari를 엽니다.",
+  "Opens Google in your default browser.": "기본 브라우저에서 Google을 엽니다.",
+  "Uses the active app’s Select All shortcut.":
+    "사용 중인 앱의 전체 선택 단축키를 누릅니다.",
+  "Types “Hello” in the focused field. Keep the word “type” in English.":
+    "선택된 입력란에 ‘Hello’를 입력합니다. 명령어 ‘type’은 영어로 입력하세요.",
+  "Numbers the available controls in the active window. Choosing a number asks for approval.":
+    "현재 창에서 선택할 수 있는 항목에 번호를 붙입니다. 번호를 고르면 실행 전에 확인을 요청합니다.",
+  "On Linux, numbering needs X11 at 100% scale.":
+    "Linux에서 번호를 표시하려면 X11과 100% 화면 배율이 필요합니다.",
+  "Marks a matching Search button. If it can’t find one locally, your AI may receive a screenshot.":
+    "이름이 Search인 버튼을 표시합니다. 이 컴퓨터에서 찾을 수 없으면 AI로 화면 이미지가 전송될 수 있습니다.",
+  "May use your AI": "AI를 사용할 수 있음",
+  "Copies an image of the shared screen. It replaces what’s on your clipboard.":
+    "공유 중인 화면의 이미지를 복사합니다. 클립보드에 있던 내용은 이 이미지로 바뀝니다.",
+  "Saves 10 seconds of silent screen video in your Movies folder.":
+    "화면을 소리 없이 10초간 녹화해 동영상(Movies) 폴더에 저장합니다.",
+  "Saves 10 seconds of silent screen video in your Videos folder.":
+    "화면을 소리 없이 10초간 녹화해 비디오(Videos) 폴더에 저장합니다.",
   "Where you’re typing": "입력 중인 곳",
-  "Then “Click 6”": "그런 다음 “Click 6”",
   "To the clipboard": "클립보드로",
   "Seconds of video": "초 길이의 영상",
   "The local model isn’t part of this version of Parachute.":
@@ -471,7 +479,6 @@ const korean = {
   Paused: "일시 정지됨",
   "Carry on": "계속하기",
   Later: "나중에",
-  "You can keep working.": "계속 작업하셔도 됩니다.",
   "Parachute asks again": "Parachute가 다시 확인을 요청합니다",
   "Parachute asks less now": "Parachute가 이제 덜 묻습니다",
   "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.":
@@ -674,7 +681,23 @@ const korean = {
   "Opens and hides Parachute from any app.":
     "어떤 앱에서든 Parachute를 열고 숨깁니다.",
   "What you can say": "말할 수 있는 명령",
-  "Quick commands that skip your AI": "AI를 거치지 않는 빠른 명령",
+  "First steps and command previews": "시작 방법과 명령 미리보기",
+  "Your first request": "첫 요청 보내기",
+  "Choose a connection in Settings → Your AI. Built-in commands don’t need one.":
+    "설정 → 사용할 AI에서 연결할 AI를 선택하세요. 기본 명령은 AI 없이도 쓸 수 있습니다.",
+  "Close Settings. Type in the bar and press Send, or use the microphone if available.":
+    "설정을 닫으세요. 입력창에 요청을 쓰고 보내기를 누르거나, 마이크를 사용할 수 있으면 말하세요.",
+  "When asked, check the action before choosing Allow. Stop ends the task but can’t undo a step.":
+    "확인 요청이 뜨면 동작을 확인한 뒤 허용을 선택하세요. 중지를 누르면 작업은 끝나지만 이미 실행한 동작은 취소되지 않습니다.",
+  "Search commands": "명령 검색",
+  "Clear search": "검색어 지우기",
+  "Choose an example to read its preview. Nothing runs here.":
+    "예시를 선택하면 설명을 볼 수 있습니다. 여기서는 어떤 명령도 실행되지 않습니다.",
+  "Matches: {count}": "검색 결과: {count}개",
+  "No matches. Try another word or clear the search.":
+    "검색 결과가 없습니다. 다른 단어를 입력하거나 검색어를 지우세요.",
+  "Use the phrases as written. Settings → Voice shows who hears spoken requests.":
+    "예시의 표현을 그대로 사용하세요. 음성 요청이 어디로 가는지는 설정 → 음성에서 확인할 수 있습니다.",
   Instructions: "지침",
   "How Parachute should work with you": "Parachute가 작업하는 방식",
   "Pause when I move the mouse": "마우스를 움직이면 일시 정지",
@@ -687,26 +710,13 @@ const korean = {
     "AI가 항목을 찾는 데 도움이 됩니다. 이름에 개인 정보가 포함될 수 있습니다.",
   Updates: "업데이트",
   "Set up again": "다시 설정하기",
-  "These happen right away, without your AI.": "AI 없이 바로 실행됩니다.",
   "For example: use metric units, and keep emails short.":
     "예: 미터법을 사용하고 이메일은 짧게 써 주세요.",
   "Sent to {service} with your requests. Don’t put passwords here.":
     "요청과 함께 {service}(으)로 전송됩니다. 비밀번호는 입력하지 마세요.",
   Save: "저장",
-  "Check every day": "매일 확인",
-  "Parachute keeps itself up to date":
-    "Parachute가 스스로 최신 상태를 유지합니다",
-  "Once a day, it gets new versions from GitHub and installs them when you quit. GitHub sees your internet address, but nothing you say or do.":
-    "하루에 한 번 GitHub에서 새 버전을 받아 종료할 때 설치합니다. GitHub에는 인터넷 주소만 보이고, 말하거나 하는 일은 전달되지 않습니다.",
-  "This copy can’t update itself. Download the new one.":
-    "이 앱은 스스로 업데이트할 수 없습니다. 새 버전을 다운로드하세요.",
-  "Update automatically": "자동으로 업데이트",
-  "Restart to update": "다시 시작하여 업데이트",
-  "Parachute checks for updates": "Parachute가 업데이트를 확인합니다",
-  "Once a day, it asks GitHub if there’s a new version. GitHub sees your internet address, but nothing you say or do.":
-    "하루에 한 번 GitHub에 새 버전이 있는지 확인합니다. GitHub에는 인터넷 주소만 보이고, 말하거나 하는 일은 전달되지 않습니다.",
-  "Keep on": "계속 켜 두기",
-  "Turn off": "끄기",
+  "Check GitHub for a newer version. Nothing is downloaded or installed.":
+    "GitHub에서 새 버전이 있는지 확인합니다. 업데이트를 다운로드하거나 설치하지 않습니다.",
   "Check now": "지금 확인",
   "switching keyboards": "키보드 전환",
   "Hold Control, Option or Command and press another key with it.":
@@ -1198,8 +1208,6 @@ const simplifiedChinese = {
     "在你停止之前，声音和屏幕会持续发送给 {service}。可能会产生费用。",
   "Encrypted on {computer}. Only ever sent to Google. On its free plan, Google may use what you send to improve its products.":
     "在{computer}上加密保存。只会发送给 Google。使用免费版时，Google 可能会用你发送的内容改进其产品。",
-  "Stop what Parachute is doing, then check for updates again to restart.":
-    "请先停止 Parachute 的操作，然后再次检查更新以重新启动。",
   "ChatGPT isn’t connected yet": "ChatGPT 尚未连接",
   "Nothing has changed. You can try again or choose another way.":
     "没有任何更改。你可以重试或选择其他方式。",
@@ -1345,10 +1353,6 @@ const simplifiedChinese = {
   "Parachute couldn’t confirm the result. It stopped to avoid a second click.":
     "Parachute 无法确认结果。为避免重复点按，它已停止。",
   "Look again": "再看一次",
-  "Getting Parachute {version}": "正在下载 Parachute {version}",
-  "It restarts in a few seconds and keeps your settings.":
-    "几秒内会重新启动，并保留你的设置。",
-  Restart: "重新启动",
   "Setup isn’t finished": "设置尚未完成",
   "Some access is off": "部分权限未打开",
   "Moving the mouse": "正在移动鼠标",
@@ -1534,11 +1538,29 @@ const simplifiedChinese = {
   Dock: "程序坞",
   Tray: "托盘",
   Taskbar: "任务栏",
-  "Any page": "任意页面",
-  "Any app": "任意应用",
-  "Any keys": "任意按键",
+  "Scrolls down under the pointer.": "向下滚动指针所在的区域。",
+  "Scrolls up under the pointer.": "向上滚动指针所在的区域。",
+  "Opens the calculator app if it’s installed.":
+    "打开计算器应用（如果已安装）。",
+  "Opens Safari.": "打开 Safari 浏览器。",
+  "Opens Google in your default browser.": "在默认浏览器中打开 Google。",
+  "Uses the active app’s Select All shortcut.": "按下当前应用的全选快捷键。",
+  "Types “Hello” in the focused field. Keep the word “type” in English.":
+    "在当前输入框中输入“Hello”。命令开头的“type”要用英文。",
+  "Numbers the available controls in the active window. Choosing a number asks for approval.":
+    "给当前窗口中可操作的控件编号。选定编号后，还需要你批准操作。",
+  "On Linux, numbering needs X11 at 100% scale.":
+    "在 Linux 上，编号功能需要使用 X11，并将显示缩放设为 100%。",
+  "Marks a matching Search button. If it can’t find one locally, your AI may receive a screenshot.":
+    "标出名为 Search 的按钮。如果在本机找不到，你的 AI 可能会收到屏幕截图。",
+  "May use your AI": "可能会用到你的 AI",
+  "Copies an image of the shared screen. It replaces what’s on your clipboard.":
+    "复制共享屏幕的截图，替换剪贴板中原有的内容。",
+  "Saves 10 seconds of silent screen video in your Movies folder.":
+    "录制 10 秒无声屏幕视频，存入“影片”(Movies) 文件夹。",
+  "Saves 10 seconds of silent screen video in your Videos folder.":
+    "录制 10 秒无声屏幕视频，存入“视频”(Videos) 文件夹。",
   "Where you’re typing": "你正在输入的位置",
-  "Then “Click 6”": "然后说“Click 6”",
   "To the clipboard": "复制到剪贴板",
   "Seconds of video": "秒视频",
   "The local model isn’t part of this version of Parachute.":
@@ -1564,7 +1586,6 @@ const simplifiedChinese = {
   "Paused. You took over.": "已暂停。你接管了操作。",
   Paused: "已暂停",
   "Carry on": "继续",
-  "You can keep working.": "你可以继续工作。",
   "Parachute asks again": "Parachute 会重新询问",
   "Parachute asks less now": "Parachute 现在会少问一些",
   "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.":
@@ -1752,7 +1773,23 @@ const simplifiedChinese = {
   "Opens and hides Parachute from any app.":
     "在任何应用中打开或隐藏 Parachute。",
   "What you can say": "你可以说什么",
-  "Quick commands that skip your AI": "无需 AI 的快捷指令",
+  "First steps and command previews": "入门步骤和命令预览",
+  "Your first request": "第一次发出请求",
+  "Choose a connection in Settings → Your AI. Built-in commands don’t need one.":
+    "在“设置 → 你的 AI”中选择连接。内置命令不需要连接 AI。",
+  "Close Settings. Type in the bar and press Send, or use the microphone if available.":
+    "关闭设置。在输入栏中输入请求后按“发送”，也可以在麦克风可用时说出请求。",
+  "When asked, check the action before choosing Allow. Stop ends the task but can’t undo a step.":
+    "需要批准时，先查看操作，再选择“允许”。“停止”会结束任务，但不会撤销已执行的步骤。",
+  "Search commands": "搜索命令",
+  "Clear search": "清除搜索",
+  "Choose an example to read its preview. Nothing runs here.":
+    "选择一个示例即可查看说明。这里不会执行任何命令。",
+  "Matches: {count}": "匹配结果：{count} 条",
+  "No matches. Try another word or clear the search.":
+    "没有匹配的命令。换个词试试，或清除搜索。",
+  "Use the phrases as written. Settings → Voice shows who hears spoken requests.":
+    "请使用示例中的原文。在“设置 → 语音”中可以查看谁会听到你的语音请求。",
   Instructions: "指令",
   "How Parachute should work with you": "Parachute 应如何配合你",
   "Pause when I move the mouse": "移动鼠标时暂停",
@@ -1765,25 +1802,13 @@ const simplifiedChinese = {
     "帮助 AI 找到内容。名称可能包含私人文字。",
   Updates: "更新",
   "Set up again": "重新设置",
-  "These happen right away, without your AI.": "这些会立即执行，无需 AI。",
   "For example: use metric units, and keep emails short.":
     "例如：使用公制单位，邮件尽量简短。",
   "Sent to {service} with your requests. Don’t put passwords here.":
     "会随你的请求发送给 {service}。请勿填写密码。",
   Save: "保存",
-  "Check every day": "每天检查",
-  "Parachute keeps itself up to date": "Parachute 会自动保持最新",
-  "Once a day, it gets new versions from GitHub and installs them when you quit. GitHub sees your internet address, but nothing you say or do.":
-    "每天从 GitHub 获取一次新版本，并在你退出时安装。GitHub 能看到你的网络地址，但看不到你说了什么或做了什么。",
-  "This copy can’t update itself. Download the new one.":
-    "这个副本无法自行更新。请下载新版本。",
-  "Update automatically": "自动更新",
-  "Restart to update": "重新启动以更新",
-  "Parachute checks for updates": "Parachute 会检查更新",
-  "Once a day, it asks GitHub if there’s a new version. GitHub sees your internet address, but nothing you say or do.":
-    "每天向 GitHub 询问一次是否有新版本。GitHub 能看到你的网络地址，但看不到你说了什么或做了什么。",
-  "Keep on": "保持开启",
-  "Turn off": "关闭",
+  "Check GitHub for a newer version. Nothing is downloaded or installed.":
+    "在 GitHub 上检查是否有新版本。不会下载或安装更新。",
   "Check now": "立即检查",
   "switching keyboards": "切换输入法",
   "Hold Control, Option or Command and press another key with it.":
@@ -2052,22 +2077,14 @@ const simplifiedChinese = {
   "You’re running {version}. No newer compatible download is available.":
     "当前版本为 {version}，没有可用的兼容更新。",
   "Parachute {version} is available": "Parachute {version} 已发布",
-  "Current version {version}. Download the update now? You’ll choose when to restart.":
-    "当前版本为 {version}。现在下载更新吗？你可以自行选择重启时间。",
-  "Current version {version}. Open the release page to update this installation manually.":
-    "当前版本为 {version}。请打开发行页面手动更新。",
-  "Download update": "下载更新",
+  "You’re running {version}. Open Parachute’s release page on GitHub?":
+    "当前版本为 {version}。要在 GitHub 上打开 Parachute 的发布页面吗？",
   "View release": "查看版本",
-  "Update downloaded": "更新已下载",
-
-  "Parachute {version} is ready": "Parachute {version} 已准备就绪",
-
-  "A session is active": "会话正在进行中",
-  "Stop the session before restarting.": "请先停止会话，再重启。",
-  "Couldn’t complete the update": "无法完成更新",
-  "Check your connection or download a release from GitHub.":
-    "请检查网络连接，或从 GitHub 下载发布版本。",
-  "View releases": "查看所有版本",
+  "Couldn’t check for updates": "无法检查更新",
+  "Check your connection to GitHub and try again.":
+    "请检查能否连接到 GitHub，然后重试。",
+  "Couldn’t open the release page": "无法打开发布页面",
+  "Open this address in your browser: {url}": "请在浏览器中打开此地址：{url}",
 
   "Unknown connection.": "未知的连接方式。",
   "Use a locally installed model.": "请使用本机已安装的模型。",
@@ -2292,8 +2309,6 @@ const traditionalChinese = {
     "在你停止之前，聲音和螢幕會持續傳送給 {service}。可能會產生費用。",
   "Encrypted on {computer}. Only ever sent to Google. On its free plan, Google may use what you send to improve its products.":
     "在{computer}上加密儲存。只會傳送給 Google。使用免費版時，Google 可能會用你傳送的內容改進其產品。",
-  "Stop what Parachute is doing, then check for updates again to restart.":
-    "請先停止 Parachute 的操作，然後再次檢查更新以重新啟動。",
   "ChatGPT isn’t connected yet": "ChatGPT 尚未連接",
   "Nothing has changed. You can try again or choose another way.":
     "沒有任何變更。你可以重試或選擇其他方式。",
@@ -2439,10 +2454,6 @@ const traditionalChinese = {
   "Parachute couldn’t confirm the result. It stopped to avoid a second click.":
     "Parachute 無法確認結果。為避免重複點按，它已停止。",
   "Look again": "再看一次",
-  "Getting Parachute {version}": "正在下載 Parachute {version}",
-  "It restarts in a few seconds and keeps your settings.":
-    "幾秒內會重新啟動，並保留你的設定。",
-  Restart: "重新啟動",
   "Setup isn’t finished": "設定尚未完成",
   "Some access is off": "部分權限未開啟",
   "Moving the mouse": "正在移動滑鼠",
@@ -2628,11 +2639,29 @@ const traditionalChinese = {
   Dock: "Dock",
   Tray: "系統匣",
   Taskbar: "工作列",
-  "Any page": "任意頁面",
-  "Any app": "任意應用程式",
-  "Any keys": "任意按鍵",
+  "Scrolls down under the pointer.": "向下捲動游標所在的區域。",
+  "Scrolls up under the pointer.": "向上捲動游標所在的區域。",
+  "Opens the calculator app if it’s installed.":
+    "如果已安裝計算機，就會打開它。",
+  "Opens Safari.": "打開 Safari 瀏覽器。",
+  "Opens Google in your default browser.": "在預設瀏覽器中開啟 Google。",
+  "Uses the active app’s Select All shortcut.": "按下目前 App 的全選快速鍵。",
+  "Types “Hello” in the focused field. Keep the word “type” in English.":
+    "在目前的輸入欄位輸入「Hello」。指令開頭的「type」要用英文。",
+  "Numbers the available controls in the active window. Choosing a number asks for approval.":
+    "為目前視窗中可操作的控制項編號。選定編號後，仍需你核准操作。",
+  "On Linux, numbering needs X11 at 100% scale.":
+    "在 Linux 上，編號功能需要使用 X11，並將顯示縮放比例設為 100%。",
+  "Marks a matching Search button. If it can’t find one locally, your AI may receive a screenshot.":
+    "標出名為 Search 的按鈕。如果在本機找不到，你的 AI 可能會收到螢幕截圖。",
+  "May use your AI": "可能會用到你的 AI",
+  "Copies an image of the shared screen. It replaces what’s on your clipboard.":
+    "複製共享螢幕的截圖，取代剪貼簿中原有的內容。",
+  "Saves 10 seconds of silent screen video in your Movies folder.":
+    "錄製 10 秒無聲螢幕影片，存入「影片」(Movies) 資料夾。",
+  "Saves 10 seconds of silent screen video in your Videos folder.":
+    "錄製 10 秒無聲螢幕影片，存入「影片」(Videos) 資料夾。",
   "Where you’re typing": "你正在輸入的位置",
-  "Then “Click 6”": "然後說「Click 6」",
   "To the clipboard": "複製到剪貼簿",
   "Seconds of video": "錄影秒數",
   "The local model isn’t part of this version of Parachute.":
@@ -2658,7 +2687,6 @@ const traditionalChinese = {
   "Paused. You took over.": "已暫停。你接手了操作。",
   Paused: "已暫停",
   "Carry on": "繼續",
-  "You can keep working.": "你可以繼續工作。",
   "Parachute asks again": "Parachute 會重新詢問",
   "Parachute asks less now": "Parachute 現在會少問一些",
   "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.":
@@ -2846,7 +2874,23 @@ const traditionalChinese = {
   "Opens and hides Parachute from any app.":
     "在任何應用程式中開啟或隱藏 Parachute。",
   "What you can say": "你可以說什麼",
-  "Quick commands that skip your AI": "不需 AI 的快速指令",
+  "First steps and command previews": "入門步驟與指令預覽",
+  "Your first request": "第一次提出要求",
+  "Choose a connection in Settings → Your AI. Built-in commands don’t need one.":
+    "在「設定 → 你的 AI」選擇連線。內建指令不需連接 AI。",
+  "Close Settings. Type in the bar and press Send, or use the microphone if available.":
+    "關閉設定。在輸入列打字後按「傳送」，也可以在麥克風可用時直接說出要求。",
+  "When asked, check the action before choosing Allow. Stop ends the task but can’t undo a step.":
+    "需要核准時，先查看動作，再選擇「允許」。「停止」會結束工作，但不會復原已執行的步驟。",
+  "Search commands": "搜尋指令",
+  "Clear search": "清除搜尋",
+  "Choose an example to read its preview. Nothing runs here.":
+    "選擇一個範例即可查看說明。這裡不會執行任何指令。",
+  "Matches: {count}": "符合的指令：{count} 筆",
+  "No matches. Try another word or clear the search.":
+    "找不到符合的指令。請換個詞或清除搜尋。",
+  "Use the phrases as written. Settings → Voice shows who hears spoken requests.":
+    "請使用範例中的原文。在「設定 → 語音」可以查看誰會聽到你的語音要求。",
   Instructions: "指示",
   "How Parachute should work with you": "Parachute 應如何配合你",
   "Pause when I move the mouse": "移動滑鼠時暫停",
@@ -2859,25 +2903,13 @@ const traditionalChinese = {
     "協助 AI 找到內容。名稱可能包含私人內容。",
   Updates: "更新",
   "Set up again": "重新設定",
-  "These happen right away, without your AI.": "這些會立即執行，不需 AI。",
   "For example: use metric units, and keep emails short.":
     "例如：使用公制單位，電子郵件盡量簡短。",
   "Sent to {service} with your requests. Don’t put passwords here.":
     "會隨你的請求傳送給 {service}。請勿在此輸入密碼。",
   Save: "儲存",
-  "Check every day": "每天檢查",
-  "Parachute keeps itself up to date": "Parachute 會自動保持最新",
-  "Once a day, it gets new versions from GitHub and installs them when you quit. GitHub sees your internet address, but nothing you say or do.":
-    "每天從 GitHub 取得一次新版本，並在你結束 Parachute 時安裝。GitHub 能看到你的 IP 位址，但看不到你說了什麼或做了什麼。",
-  "This copy can’t update itself. Download the new one.":
-    "這個副本無法自行更新。請下載新版本。",
-  "Update automatically": "自動更新",
-  "Restart to update": "重新啟動以更新",
-  "Parachute checks for updates": "Parachute 會檢查更新",
-  "Once a day, it asks GitHub if there’s a new version. GitHub sees your internet address, but nothing you say or do.":
-    "每天向 GitHub 詢問一次是否有新版本。GitHub 能看到你的 IP 位址，但看不到你說了什麼或做了什麼。",
-  "Keep on": "保持開啟",
-  "Turn off": "關閉",
+  "Check GitHub for a newer version. Nothing is downloaded or installed.":
+    "在 GitHub 上檢查是否有新版本。不會下載或安裝更新。",
   "Check now": "立即檢查",
   "switching keyboards": "切換輸入法",
   "Hold Control, Option or Command and press another key with it.":
@@ -3146,22 +3178,14 @@ const traditionalChinese = {
   "You’re running {version}. No newer compatible download is available.":
     "目前版本為 {version}，沒有可用的相容更新。",
   "Parachute {version} is available": "Parachute {version} 已推出",
-  "Current version {version}. Download the update now? You’ll choose when to restart.":
-    "目前版本為 {version}。要立即下載更新嗎？你可以自行選擇重新啟動的時間。",
-  "Current version {version}. Open the release page to update this installation manually.":
-    "目前版本為 {version}。請開啟版本發布頁面手動更新。",
-  "Download update": "下載更新",
+  "You’re running {version}. Open Parachute’s release page on GitHub?":
+    "目前版本為 {version}。要在 GitHub 上開啟 Parachute 的版本發布頁面嗎？",
   "View release": "檢視版本",
-  "Update downloaded": "更新已下載",
-
-  "Parachute {version} is ready": "Parachute {version} 已準備就緒",
-
-  "A session is active": "工作階段正在進行中",
-  "Stop the session before restarting.": "請先停止工作階段，再重新啟動。",
-  "Couldn’t complete the update": "無法完成更新",
-  "Check your connection or download a release from GitHub.":
-    "請檢查網路連線，或從 GitHub 下載發行版本。",
-  "View releases": "檢視所有版本",
+  "Couldn’t check for updates": "無法檢查更新",
+  "Check your connection to GitHub and try again.":
+    "請檢查能否連上 GitHub，然後再試一次。",
+  "Couldn’t open the release page": "無法開啟版本發布頁面",
+  "Open this address in your browser: {url}": "請在瀏覽器中開啟此網址：{url}",
 
   "Unknown connection.": "未知的連線方式。",
   "Use a locally installed model.": "請使用本機已安裝的模型。",

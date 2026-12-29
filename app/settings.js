@@ -170,6 +170,12 @@ const connect = async (connection, model) => {
 // Identify the destination even when a model or permission changes the rows.
 const section = (name, title, detail, props) =>
   opens(title, detail, () => go(name), { ...props, "data-page": name });
+const commandGuide = () =>
+  section(
+    "commands",
+    tr("What you can say"),
+    tr("First steps and command previews"),
+  );
 
 let checkResults = [],
   checking = false,
@@ -207,6 +213,7 @@ const pages = {
       prefs.platform === "darwin" ? ["Menu bar", "Dock"] : ["Tray", "Taskbar"];
     return [
       section("ai", tr("Your AI"), aiLine()),
+      commandGuide(),
       section(
         "voice",
         tr("Voice"),
@@ -600,11 +607,7 @@ const pages = {
   },
   more() {
     return [
-      section(
-        "commands",
-        tr("What you can say"),
-        tr("Quick commands that skip your AI"),
-      ),
+      commandGuide(),
       section(
         "instructions",
         tr("Instructions"),
@@ -683,28 +686,147 @@ const pages = {
     ];
   },
   commands() {
-    const own = prefs.languages.find((l) => l.id === prefs.language)?.examples;
+    const mac = prefs.platform === "darwin";
+    const lang = prefs.language === "auto" ? prefs.locale : prefs.language;
+    const own =
+      lang !== "en" && prefs.languages.find((l) => l.id === lang)?.examples;
+    // languageCatalog supplies these four phrases in order. English command
+    // words are examples, not interface strings to translate with tr().
+    const examples = [
+      ["Scroll down", tr("Scrolls down under the pointer.")],
+      ["Scroll up", tr("Scrolls up under the pointer.")],
+      ["Open Calculator", tr("Opens the calculator app if it’s installed.")],
+      [
+        "Open browser",
+        tr(mac ? "Opens Safari." : "Opens Google in your default browser."),
+      ],
+      [
+        mac ? "Press Command A" : "Press Ctrl A",
+        tr("Uses the active app’s Select All shortcut."),
+      ],
+      [
+        "Type Hello",
+        tr(
+          "Types “Hello” in the focused field. Keep the word “type” in English.",
+        ),
+        tr("Where you’re typing"),
+      ],
+      [
+        "Show numbers",
+        [
+          tr(
+            "Numbers the available controls in the active window. Choosing a number asks for approval.",
+          ),
+          prefs.platform === "linux" &&
+            tr("On Linux, numbering needs X11 at 100% scale."),
+        ]
+          .filter(Boolean)
+          .join(" "),
+      ],
+      [
+        "Point to the Search button",
+        tr(
+          "Marks a matching Search button. If it can’t find one locally, your AI may receive a screenshot.",
+        ),
+        tr("May use your AI"),
+      ],
+      [
+        "Take a screenshot",
+        tr(
+          "Copies an image of the shared screen. It replaces what’s on your clipboard.",
+        ),
+        tr("To the clipboard"),
+      ],
+      [
+        "Record 10",
+        tr(
+          mac
+            ? "Saves 10 seconds of silent screen video in your Movies folder."
+            : "Saves 10 seconds of silent screen video in your Videos folder.",
+        ),
+        tr("Seconds of video"),
+      ],
+    ];
+    const find = h("input.find", {
+      id: "command-search",
+      type: "search",
+      dir: "auto",
+      autocomplete: "off",
+      spellcheck: "false",
+    });
+    const clear = btn("sec sm", tr("Clear search"), () => {
+      find.value = "";
+      find.oninput();
+      find.focus();
+    });
+    const status = h("p.tip", { role: "status" });
+    const list = h(".cmds");
+    const fold = (text) =>
+      text
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/(\p{Script=Latin})\p{M}+/gu, "$1");
+    find.oninput = () => {
+      const terms = fold(find.value.trim()).split(/\s+/u);
+      const rows = [];
+      for (const [i, [phrase, effect, hint]] of examples.entries()) {
+        const alias = own?.[i];
+        const searchable = fold(
+          [alias, phrase, effect, hint].filter(Boolean).join(" "),
+        );
+        if (!terms.every((term) => searchable.includes(term))) continue;
+        const id = "command-effect-" + i;
+        const note = h("p.tip", { id, hidden: true }, effect);
+        const button = opens(
+          h("bdi", { lang: alias ? lang : "en" }, alias || phrase),
+          alias ? h("bdi", { lang: "en" }, phrase) : hint,
+          () => {
+            note.hidden = !note.hidden;
+            button.setAttribute("aria-expanded", String(!note.hidden));
+          },
+          { "aria-controls": id, "aria-expanded": "false" },
+        );
+        rows.push(h(".guide-example", null, button, note));
+      }
+      list.replaceChildren(...rows);
+      clear.disabled = !find.value;
+      status.textContent = !find.value.trim()
+        ? tr("Choose an example to read its preview. Nothing runs here.")
+        : rows.length
+          ? tr("Matches: {count}", { count: rows.length })
+          : tr("No matches. Try another word or clear the search.");
+    };
+    find.oninput();
     return [
+      h("h2.lab", null, tr("Your first request")),
       h(
-        ".cmds",
+        "ol.guide-steps",
         null,
         ...[
-          ...(own && prefs.language !== "en"
-            ? own.map((text) => ["“" + text + "”", ""])
-            : []),
-          ["“Scroll down”", "Any page"],
-          ["“Open Calculator”", "Any app"],
-          ["“Press Command A”", "Any keys"],
-          ["“Type Hello”", "Where you’re typing"],
-          ["“Show numbers”", "Then “Click 6”"],
-          ["“Point to the Search button”", ""],
-          ["“Take a screenshot”", "To the clipboard"],
-          ["“Record 10”", "Seconds of video"],
-        ].map(([say, what]) =>
-          h("div", null, h("bdi", null, say), h("span", null, tr(what))),
+          tr(
+            "Choose a connection in Settings → Your AI. Built-in commands don’t need one.",
+          ),
+          tr(
+            "Close Settings. Type in the bar and press Send, or use the microphone if available.",
+          ),
+          tr(
+            "When asked, check the action before choosing Allow. Stop ends the task but can’t undo a step.",
+          ),
+        ].map((step) => h("li", null, step)),
+      ),
+      h(
+        "label.lab.guide-label",
+        { for: "command-search" },
+        tr("Search commands"),
+      ),
+      h(".guide-search", null, find, clear),
+      status,
+      list,
+      tip(
+        tr(
+          "Use the phrases as written. Settings → Voice shows who hears spoken requests.",
         ),
       ),
-      tip(tr("These happen right away, without your AI.")),
     ];
   },
   instructions() {
@@ -736,19 +858,19 @@ const pages = {
   },
   updates() {
     return [
-      row("Parachute " + prefs.version, prefs.updateProgress, ""),
-      prefs.packaged &&
-        toggles(
-          tr(prefs.updatesItself ? "Update automatically" : "Check every day"),
-          "",
-          prefs.automaticUpdates,
-          attempt((on) => set("automaticUpdates", on)),
-        ),
+      row(
+        "Parachute " + prefs.version,
+        prefs.updateProgress ||
+          tr(
+            "Check GitHub for a newer version. Nothing is downloaded or installed.",
+          ),
+        "",
+      ),
       two(
         btn(
           "sec",
           tr("Check now"),
-          quietly(() => sky.invoke("checkUpdates")),
+          quietly((event) => event?.isTrusted && sky.invoke("checkUpdates")),
         ),
       ),
     ];
@@ -765,7 +887,7 @@ const titles = {
   checks: ["Computer check", "access"],
   shortcut: ["Shortcut", "main"],
   more: ["More", "main"],
-  commands: ["What you can say", "more"],
+  commands: ["What you can say", "main"],
   instructions: ["Instructions", "more"],
   updates: ["Updates", "more"],
 };
@@ -908,6 +1030,9 @@ function go(next) {
   stopRecording();
   const settings = $("settings");
   const from = page;
+  // Both the main page and More open the same guide.
+  if (next === "commands")
+    titles.commands[1] = from === "more" ? "more" : "main";
   const [title, back] = titles[next] || [];
   if (back === from) positions.set(from, settings.scrollTop);
   page = next;
@@ -928,9 +1053,11 @@ function go(next) {
     return;
   }
   settings.scrollTop = 0;
-  // Start at the search field or the title, so Tab reaches the controls next.
+  // The command guide is ready to search; other pages start at their title.
   if (next !== "main")
-    settings.querySelector("input.find, [role=heading]").focus();
+    settings
+      .querySelector(next === "commands" ? "input.find" : "[role=heading]")
+      .focus();
 }
 function openSettings(next = "main") {
   if (prefs?.wayland) return;
@@ -966,7 +1093,7 @@ function applyPrefs(next) {
   if (
     !page ||
     recording ||
-    ["instructions", "models", "language"].includes(page)
+    ["instructions", "models", "language", "commands"].includes(page)
   )
     return;
   const top = $("settings").scrollTop;
