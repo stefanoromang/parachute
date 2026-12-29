@@ -364,6 +364,12 @@ app
     denyDisplay = true;
     try {
       await require("./smoke-first-use")({ bar, run, check, saved });
+      if (
+        process.env.GITHUB_ACTIONS === "true" &&
+        process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
+        process.env.GITHUB_REPOSITORY === "stefanoromang/parachute"
+      )
+        await require("./smoke-activity-export")(bar, dir);
       assert(displayWrapped, "The display request guard must be installed");
       assert.equal(displayRequests, beforeGuide, "Settings requested capture");
     } finally {
