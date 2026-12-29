@@ -2,10 +2,39 @@ process.on("uncaughtException", (e) => {
   console.error(e);
   process.exitCode = 1;
 });
+const hostedExport =
+  process.env.GITHUB_ACTIONS === "true" &&
+  process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
+  process.env.GITHUB_REPOSITORY === "stefanoromang/parachute";
+const hostedSpeech = hostedExport && process.platform === "darwin";
+const rendererLimit = 15_000;
+const voiceListLimit = 1_500;
+// One absolute ceiling, never reset by progress. The printer owns 15s;
+// say and afconvert each own 10s before Chromium enumerates local voices.
+const suiteLimit =
+  60_000 +
+  (hostedExport ? 15_000 : 0) +
+  (hostedSpeech ? 2 * 10_000 + voiceListLimit : 0);
+let phase = "startup";
 setTimeout(() => {
-  console.error("Smoke timeout");
+  console.error(`Smoke timeout after ${suiteLimit}ms: ${phase}`);
   process.exit(1);
-}, 60000).unref();
+}, suiteLimit).unref();
+// Event-only awaits have no polling assertion to report what's missing.
+async function eventWithin(event, what) {
+  let timer;
+  try {
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(Error("No " + what + " within " + rendererLimit + "ms")),
+        rendererLimit,
+      );
+    });
+    return await Promise.race([event, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const {
   app,
   BrowserWindow,
@@ -265,7 +294,7 @@ app
     const run = (code) => bar.webContents.executeJavaScript(code, true);
     const check = async (code) => {
       // The first question of a busy hosted Mac took longer than 4 seconds.
-      const until = performance.now() + 15000;
+      const until = performance.now() + rendererLimit;
       while (performance.now() < until) {
         if (await run(code)) return;
         await wait(25);
@@ -364,18 +393,17 @@ app
     denyDisplay = true;
     try {
       await require("./smoke-first-use")({ bar, run, check, saved });
-      if (
-        process.env.GITHUB_ACTIONS === "true" &&
-        process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
-        process.env.GITHUB_REPOSITORY === "stefanoromang/parachute"
-      )
+      if (hostedExport) {
+        phase = "native Activity PDF / CSV";
         await require("./smoke-activity-export")(bar, dir);
+      }
       assert(displayWrapped, "The display request guard must be installed");
       assert.equal(displayRequests, beforeGuide, "Settings requested capture");
     } finally {
       denyDisplay = false;
     }
     // Nothing opens a process or a network connection on these pages.
+    phase = "Settings pages and diagnostics";
     for (const page of [
       "main",
       "ai",
@@ -419,12 +447,8 @@ app
     // With ChatGPT, people choose whether it hears them. Other AIs only say so.
     const choice = row("Turn speech into text");
     await open("voice");
-    if (
-      process.platform === "darwin" &&
-      process.env.GITHUB_ACTIONS === "true" &&
-      process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
-      process.env.GITHUB_REPOSITORY === "stefanoromang/parachute"
-    ) {
+    if (hostedSpeech) {
+      phase = "Mac speech file and renderer voice list";
       // Separate paths: say writes a scratch file; the real renderer only lists voices.
       const pcm = require("./synthetic-speech")(
         16000,
@@ -444,7 +468,7 @@ app
           try { return (synth?.getVoices() || []).filter(v => v.localService === true); }
           catch { return []; }
         };
-        const deadline = performance.now() + 1500;
+        const deadline = performance.now() + ${voiceListLimit};
         while (synth && !voices().length && performance.now() < deadline)
           await new Promise(resolve => setTimeout(resolve, 50));
         const local = voices(), selected = localAnswerVoice();
@@ -468,6 +492,7 @@ app
         `Mac speech: ${pcm.length / 2} decoded samples; renderer: ${probe.count} local voices, ${probe.selected ? "selected one" : "text-only"}. No playback or VoiceOver test.`,
       );
     }
+    phase = "desktop controls, commands and workflows";
     assert.equal(await run(`!!${choice}`), false);
     for (const hears of ["ai", "here"]) {
       // In one go, so the real settings can't redraw the page in between.
@@ -1801,6 +1826,7 @@ app
     assert.match(await feedback.after(centerClick, false), /screen changed/);
     console.log("Local click feedback ignores motion elsewhere");
     // Test launch and teardown with a synthetic microphone and no external provider.
+    phase = "quiet login renderer reload";
     ipcMain.removeHandler("voice");
     let rate = 24000;
     let voiceCalls = 0;
@@ -1836,7 +1862,7 @@ app
       bar.webContents.once("did-finish-load", resolve),
     );
     bar.reload();
-    await loaded;
+    await eventWithin(loaded, phase);
     await wait(1200);
     assert.equal(settingsCalls, 1);
     assert.equal(warmCalls, 0);
@@ -1853,11 +1879,13 @@ app
     ipcMain.removeHandler("settings");
     ipcMain.handle("settings", () => stored);
     console.log("Login launch stays quiet with automatic listening saved");
+    phase = "manual renderer reload";
     loaded = new Promise((resolve) =>
       bar.webContents.once("did-finish-load", resolve),
     );
     bar.reload();
-    await loaded;
+    await eventWithin(loaded, phase);
+    phase = "synthetic auto-listening, typing and Stop";
     // The microphone can't be read on every test machine, so say it's allowed.
     await check("settled && prefs.autoListen");
     await run('prefs.permissions.mic = "ready"; prefs.configured = true');
@@ -1900,6 +1928,7 @@ app
     await run('$("stop").click()');
     await check(idle);
     console.log("Automatic listening with synthetic audio and Stop passed");
+    phase = "worklet cancellation and restart";
     // Simulate a worklet rejecting after Stop and a successful restart.
     await run(`{
       const original = AudioWorklet.prototype.addModule;
@@ -1912,12 +1941,16 @@ app
     await check('typeof window.abortOld==="function"');
     await run('$("stop").click()');
     await check(idle);
-    await run("beginVoice()");
-    await run("window.abortOld(); window.oldStart");
+    await eventWithin(run("beginVoice()"), "replacement voice worklet startup");
+    await eventWithin(
+      run("window.abortOld(); window.oldStart"),
+      "stale worklet settlement",
+    );
     await run('sky.invoke("settings")');
     await check('voice && stream && context?.state==="running"');
     await run('$("stop").click()');
     await check(idle);
+    phase = "pending display selection and Stop";
     // A slow share survives the next request and ends with Stop. Simulate
     // the displays as well as the sources, even on a single-screen runner.
     {
@@ -1997,7 +2030,11 @@ app
       console.log("A slow share survives a new request and ends with Stop");
     }
     // Losing the microphone must also end sharing and leave typing usable.
-    await run("beginVoice()");
+    phase = "lost microphone releases display";
+    await eventWithin(
+      run("beginVoice()"),
+      "voice startup before simulated mic loss",
+    );
     await run(`(async () => {
       const canvas = document.createElement("canvas");
       const screen = canvas.captureStream(1);
@@ -2023,18 +2060,20 @@ app
     console.log("Lost microphone ends sharing and leaves typing available");
     // Exercise both Live sample rates through the actual renderer worklet.
     for (const sampleRate of [16000, 24000]) {
+      phase = `synthetic PCM at ${sampleRate} Hz`;
       rate = sampleRate;
       const block = new Promise((resolve) =>
         ipcMain.once("audio", (_, data) => resolve(data.byteLength)),
       );
-      await run("beginVoice()");
+      await eventWithin(run("beginVoice()"), `${phase} startup`);
       await check('voice && mode === "listening"');
-      assert.equal(await block, (rate / 50) * 2);
+      assert.equal(await eventWithin(block, phase), (rate / 50) * 2);
       await run('$("stop").click()');
       await check(idle);
     }
     console.log("Live PCM rates and Stop passed");
     // Access that was taken away shows up when Settings opens again.
+    phase = "permissions and localized Settings";
     if (process.platform === "darwin") {
       ipcMain.removeHandler("settings");
       ipcMain.handle("settings", async () => ({
@@ -2085,6 +2124,7 @@ app
     }
     console.log("Korean and Chinese bar and settings passed");
     // Quit is in the menu. Only an entry the menu offers can do something.
+    phase = "application shutdown";
     const { Presence, entries } = require("../app/presence");
     assert.equal(
       entries({ tr: (text) => text, keys: [], settings: true }).at(-1).id,
@@ -2107,7 +2147,7 @@ app
     );
     assert.deepEqual(chosen, []);
     app.quit();
-    await quitting;
+    await eventWithin(quitting, "will-quit event");
     console.log("Quit reaches app shutdown");
     app.exit(process.exitCode || 0);
   })
