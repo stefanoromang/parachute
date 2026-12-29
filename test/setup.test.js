@@ -203,6 +203,7 @@ async function shortcutPage(platform = "win32", save) {
     classList: { toggle() {}, remove() {} },
   };
   const page = {
+    document: { hasFocus: () => true },
     window: {
       addEventListener: (name, fn) => listeners.set(name, fn),
       removeEventListener: (name) => listeners.delete(name),

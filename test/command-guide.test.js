@@ -27,6 +27,7 @@ function guide(saved = {}) {
   let focused = true;
   const document = { hasFocus: () => focused };
   const window = new EventTarget();
+  const panelEvents = new Map();
   function element(tag) {
     return {
       tag,
@@ -82,6 +83,9 @@ function guide(saved = {}) {
       querySelector(selector) {
         return this.querySelectorAll(selector)[0];
       },
+      contains(node) {
+        return node === this || (!!node?.parent && this.contains(node.parent));
+      },
       getBoundingClientRect: () =>
         tag === "section" ? { top: 0, bottom: 160 } : { top: 80, bottom: 118 },
       focus() {
@@ -104,7 +108,9 @@ function guide(saved = {}) {
     prefs,
     document,
     input,
-    panel: element("main"),
+    panel: Object.assign(element("main"), {
+      addEventListener: (name, fn) => panelEvents.set(name, fn),
+    }),
     $: (id) =>
       ({ settings: root, gear, "control-mode": modeLabel })[id] ||
       root.querySelector(`[id="${id}"]`),
@@ -185,6 +191,7 @@ function guide(saved = {}) {
     prefs,
     context,
     effects,
+    barEvent: (name, target) => panelEvents.get(name)?.({ type: name, target }),
     paint: () => frames.splice(0).forEach((fn) => fn()),
     focusWindow(next) {
       focused = next;
@@ -464,18 +471,28 @@ for (const destination of ["commands", undefined]) {
     assert.equal(g.input.value, "unfinished request");
     const visit = vm.runInContext("navigation", g.context);
     if (destination) target.value = "clipboard";
-    // Hosted X11: even document.hasFocus() goes false between the two focuses.
-    g.focusWindow(false);
-    g.focusWindow(true);
-    g.paint();
-    await Promise.resolve();
-    assert.equal(g.root.hidden, false);
-    assert.equal(vm.runInContext("navigation", g.context), visit);
-    assert.equal(
-      g.document.activeElement,
-      destination ? target : g.button("How to use"),
-    );
+    // A native focus cycle can span multiple paints, more than once on X11.
+    for (let i = 0; i < 2; i++) {
+      g.focusWindow(false);
+      g.paint();
+      g.paint();
+      assert.equal(
+        g.root.hidden,
+        true,
+        "do not display Settings over another app",
+      );
+      g.context.applyPrefs({ ...g.prefs, slow: true });
+      g.focusWindow(true);
+      await Promise.resolve();
+      assert.equal(g.root.hidden, false);
+      assert.equal(vm.runInContext("navigation", g.context), visit);
+      assert.equal(
+        g.document.activeElement,
+        destination ? target : g.button("How to use"),
+      );
+    }
     if (destination) assert.equal(target.value, "clipboard");
+    g.barEvent("keydown", g.document.activeElement);
     g.focusWindow(false);
     g.paint();
     assert.equal(
@@ -483,6 +500,8 @@ for (const destination of ["commands", undefined]) {
       true,
       "the next genuine outside blur still dismisses Settings",
     );
+    g.focusWindow(true);
+    assert.equal(g.root.hidden, true, "a bar gesture ended this Help return");
   });
 }
 
@@ -506,13 +525,32 @@ test("closing Settings or choosing another page wins over a late Help return", a
   }
 });
 
-test("a queued Help blur cannot dismiss explicit navigation or a new Help visit", async () => {
+test("typing in the bar while Help is open cancels its destination without changing pages", async () => {
+  const g = guide();
+  g.open();
+  const closed = Promise.withResolvers();
+  g.context.sky.invoke = () => closed.promise;
+  const pending = g.button("How to use").click();
+  g.input.focus();
+  g.input.value = "new draft";
+  g.barEvent("input", g.input);
+  closed.resolve("commands");
+  await pending;
+  assert.equal(g.root.hidden, false);
+  assert.equal(g.root.querySelector("input.find"), undefined);
+  assert.equal(g.document.activeElement, g.input);
+  assert.equal(g.input.value, "new draft");
+});
+
+test("a suspended Help return cannot undo an explicit bar action", async () => {
   for (const action of [
     "page",
     "close",
     "help",
     "outside pointer",
-    "sustained blur",
+    "outside before focus",
+    "typing",
+    "gear",
   ]) {
     const g = guide();
     g.open();
@@ -520,25 +558,29 @@ test("a queued Help blur cannot dismiss explicit navigation or a new Help visit"
       Promise.resolve(name === "openSetup" ? undefined : g.prefs);
     await g.button("How to use").click();
     g.focusWindow(false);
-    assert.equal(
-      g.root.hidden,
-      false,
-      "a Help return gives native focus one paint to settle",
-    );
+    g.paint();
+    g.paint();
+    assert.equal(g.root.hidden, true);
     if (action === "page") g.context.go("more");
     if (action === "close") {
       g.context.closeSettings();
       g.open();
     }
-    if (action === "help") await g.button("How to use").click();
-    if (action === "outside pointer") {
-      g.context.leaveSettings(); // The panel's outside-pointer handler, not a window blur.
-      assert.equal(g.root.hidden, true);
+    if (action === "help") {
+      g.focusWindow(true);
+      await g.button("How to use").click();
     }
-    g.paint();
+    if (action === "outside pointer") g.focusWindow(true);
+    if (action.startsWith("outside")) g.barEvent("pointerdown", g.input);
+    if (action === "typing") g.barEvent("input", g.input);
+    if (action === "gear") {
+      g.focusWindow(true);
+      g.context.$("gear").onclick();
+    }
+    g.focusWindow(true);
     assert.equal(
       g.root.hidden,
-      ["sustained blur", "outside pointer"].includes(action),
+      action.startsWith("outside") || ["typing", "gear"].includes(action),
     );
     if (action === "page") assert.ok(g.button("Instructions"));
   }

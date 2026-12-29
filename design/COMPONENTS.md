@@ -119,7 +119,7 @@ When the answer is complete and Parachute is idle, **Close** stays in the bar ab
 
 A sheet whose first row is a 30 back button, a `heading` title and a 30 close button. The main page keeps the bar instead, and its settings button becomes the close button. A click anywhere else closes Settings too, in the bar or in another app. It stays open while that would lose something: unsaved instructions, a shortcut being recorded, or a permission someone is turning on in the system’s settings. Pages never nest more than three deep. Each is made of rows, choice lists and at most one pair of buttons.
 
-**Control mode** uses one labelled native select with a description below it. The selected value is the confirmed mode, including while the separate confirmation is open. A rejected change leaves that value in place. **How to use**, last on the main page, opens a resizable reading window at up to 720 × 596. The window uses the local theme and fonts, contains no task controls and can be scrolled or closed by keyboard.
+**Control mode** uses one labelled native select with a description below it. The selected value is the confirmed mode, including while the separate confirmation is open. A rejected change leaves that value in place. **How to use**, last on the main page, opens a resizable reading window at up to 720 × 596. The window uses the local theme and fonts, contains no task controls and can be scrolled or closed by keyboard. After Help returns, Settings hides on loss of focus. Until the next bar gesture, refocusing the bar resumes that page rather than treating another app’s focus as a deliberate dismissal.
 
 ## Menu
 

@@ -194,7 +194,7 @@ function openSheet(kind, ...nodes) {
   answerUpdate();
   retryable = false;
   carryOn = undefined;
-  if (!$("settings").hidden) closeSettings();
+  closeSettings();
   $("sheet").replaceChildren(...nodes.filter(Boolean));
   $("sheet").dataset.kind = kind;
   $("sheet").hidden = false;

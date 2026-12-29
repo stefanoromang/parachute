@@ -178,27 +178,33 @@ function modeSetting() {
 }
 // Native Help can close before the bar gets its keyboard back on X11.
 function resumeHelp() {
-  if (!helpReturn || helpReturn.restored || !document.hasFocus()) return;
-  const { destination } = helpReturn;
-  if (destination === "commands") go("commands");
-  else $("open-help").focus();
-  // A queued blur is stale if the returned page still has the keyboard.
-  helpReturn = { restored: true };
+  const trip = helpReturn;
+  if (!trip || readingHelp || !document.hasFocus()) return;
+  const settings = $("settings");
+  if (trip.restored && !settings.hidden) return;
+  if (settings.hidden) {
+    settings.hidden = false;
+    panel.classList.toggle("paged", page !== "main");
+    applyPrefs(prefs);
+  }
+  if (trip.destination === "commands" && page !== "commands") go("commands");
+  else $(page === "commands" ? "command-search" : "open-help").focus();
+  trip.restored = true;
+  helpReturn = trip;
 }
 async function openHelp() {
   if (readingHelp) return;
-  const visit = navigation;
-  helpReturn = undefined;
+  const trip = (helpReturn = {});
   readingHelp = true;
   try {
-    const destination = await sky.invoke("openSetup", "help");
-    if (page === "main" && visit === navigation) {
-      helpReturn = { destination };
-      resumeHelp();
-    }
+    trip.destination = await sky.invoke("openSetup", "help");
+  } catch (error) {
+    if (helpReturn === trip) helpReturn = undefined;
+    throw error;
   } finally {
     readingHelp = false;
   }
+  resumeHelp();
 }
 function accessRows() {
   const { input, screen, mic } = prefs.permissions;
@@ -1518,6 +1524,7 @@ function go(next) {
   const [title, back] = titles[next] || [];
   if (back === from) positions.set(from, settings.scrollTop);
   page = next;
+  settings.hidden = false;
   draw1(title, back, pages[next]());
   // Fit the page with or without the command bar before scrollTop is clamped.
   refresh();
@@ -1550,7 +1557,8 @@ function openSettings(next = "main") {
   $("settings").hidden = false;
   go(Object.hasOwn(pages, next) ? next : "main");
 }
-function closeSettings() {
+function closeSettings(focusPrompt = true) {
+  if (!page) return;
   helpReturn = undefined;
   releaseActivityPage?.();
   releaseActivityPage = undefined;
@@ -1562,7 +1570,7 @@ function closeSettings() {
   panel.classList.remove("paged");
   page = "";
   refresh();
-  input.focus();
+  if (focusPrompt && document.hasFocus()) input.focus();
 }
 function settingsBack() {
   const back = titles[page]?.[1];
@@ -1590,6 +1598,7 @@ function applyPrefs(next) {
     $("settings").querySelector("input.find").oninput();
   if (
     !page ||
+    (helpReturn?.restored && $("settings").hidden) ||
     recording ||
     ["instructions", "models", "language", "commands", "activity"].includes(
       page,
@@ -1613,37 +1622,40 @@ $("gear").onclick = () =>
 // while that would lose something: text that isn't saved, keys being recorded
 // or a permission people are turning on in the system's own settings.
 function leaveSettings(event) {
+  // A blur alone cannot distinguish Help teardown from a click in another app.
+  // Hide while away, keeping this visit (including the search field) until input.
+  if (event?.type === "blur" && helpReturn?.restored) {
+    if (!document.hasFocus() && !$("settings").hidden) {
+      $("settings").hidden = true;
+      panel.classList.remove("paged");
+      refresh();
+    }
+    return;
+  }
   if (
     $("settings").hidden ||
     (choosingMode && page === "main") ||
-    (event?.type === "blur" &&
-      ((readingHelp && page === "main") ||
-        (helpReturn && (!helpReturn.restored || document.hasFocus())))) ||
+    (event?.type === "blur" && helpReturn) ||
     (activityDialog && page === "activity") ||
     recording ||
     (checking && ["access", "checks"].includes(page))
   )
     return;
-  // X11 can briefly give focus away again after returning from native Help.
-  if (event?.type === "blur" && helpReturn?.restored) {
-    const trip = helpReturn;
-    if (!trip.checkingBlur) {
-      trip.checkingBlur = true;
-      requestAnimationFrame(() => {
-        if (helpReturn !== trip) return; // Navigation or another Help visit won.
-        helpReturn = undefined;
-        if (!document.hasFocus()) leaveSettings();
-      });
-    }
-    return;
-  }
   const area = $("settings").querySelector("textarea");
   if (area && area.value !== prefs.preferences) return;
   if (page === "access" && accessRows().some((r) => r.off)) return;
   closeSettings();
 }
 window.addEventListener("blur", leaveSettings);
+function useBar() {
+  if (!helpReturn) return;
+  helpReturn = undefined;
+  if ($("settings").hidden) closeSettings(false);
+}
+panel.addEventListener("keydown", useBar, true);
+panel.addEventListener("input", useBar, true);
 panel.addEventListener("pointerdown", ({ target }) => {
+  useBar();
   if (!$("settings").contains(target) && !$("gear").contains(target))
     leaveSettings();
 });
