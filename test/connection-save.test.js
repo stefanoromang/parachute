@@ -513,9 +513,10 @@ for (const previous of [undefined, "retired-provider", "here"])
     if (!activeBefore) {
       // A screen question must take the setup branch before capture or inference.
       await command("What color is the sample page?");
-      // A stale auto-listen request from the bar still cannot open a mic or a model.
+      assert.deepEqual(opened, ["ai"]);
+      // An automatic start without a configured AI must leave setup alone.
       assert.equal(await invoke("voice", true), undefined);
-      assert.deepEqual(opened, ["ai", "ai"]);
+      assert.deepEqual(opened, ["ai"]);
     }
     assert.deepEqual([checks, writes, clients], [[], [], []]);
     const choose = () => invoke("connect", { connection: "anthropic", model });
