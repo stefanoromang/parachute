@@ -436,7 +436,14 @@ class Guard {
     return {
       window: found?.window,
       items,
-      ...(strict && { frame: { ...found.frame } }),
+      ...((strict || wholeFrame(found?.frame, bounds)) && {
+        frame: {
+          x: found.frame.x,
+          y: found.frame.y,
+          width: found.frame.width,
+          height: found.frame.height,
+        },
+      }),
     };
   }
   map(options) {
