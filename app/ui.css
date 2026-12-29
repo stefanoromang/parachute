@@ -22,6 +22,9 @@
     var(--color-surface-bottom)
   );
 }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root {
     --surface: var(--color-surface-solid);
@@ -67,7 +70,7 @@ img {
   display: none !important;
 }
 :focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-focus);
   outline-offset: 3px;
 }
 svg.i {
@@ -102,11 +105,11 @@ button svg {
   transform: scale(0.97);
 }
 .btn.pri {
-  background: var(--color-primary);
-  color: var(--color-on-light);
+  background: var(--color-action);
+  color: var(--color-on-action);
 }
 .btn.pri:hover {
-  background: var(--color-key-face);
+  background: var(--color-action-hover);
 }
 .btn.sec {
   background: var(--color-fill);
@@ -158,16 +161,12 @@ button svg {
   width: 16px;
 }
 .rnd.mic {
-  background: linear-gradient(
-    160deg,
-    var(--color-ice),
-    var(--color-sky) 60%,
-    var(--color-indigo)
-  );
+  background: var(--brand-shaded);
+  color: var(--color-on-accent);
 }
 .rnd.stop {
-  background: var(--color-primary);
-  color: var(--color-on-light);
+  background: var(--color-action);
+  color: var(--color-on-action);
 }
 
 /* Status circle. The shape carries the meaning, not only the color. */
@@ -182,7 +181,7 @@ button svg {
 }
 .st.go {
   animation: turn 0.9s linear infinite;
-  background: conic-gradient(var(--color-primary), transparent);
+  background: conic-gradient(var(--color-focus), transparent);
   box-shadow: none;
   mask: radial-gradient(farthest-side, transparent 66%, black 69%);
 }
@@ -191,7 +190,7 @@ button svg {
   box-shadow: none;
 }
 .st.ok::after {
-  border: solid var(--color-on-light);
+  border: solid var(--color-on-status);
   border-width: 0 0 2.2px 2.2px;
   content: "";
   height: 5px;
@@ -203,7 +202,7 @@ button svg {
   box-shadow: none;
 }
 .st.no::after {
-  background: var(--color-on-light);
+  background: var(--color-on-status);
   content: "";
   height: 2.4px;
   width: 9px;
@@ -326,6 +325,7 @@ button.ln:disabled {
 }
 .seg button[aria-checked="true"] {
   background: var(--color-fill-hover);
+  box-shadow: inset 0 0 0 1px var(--color-outline);
   color: var(--color-text);
   font-weight: 600;
 }
@@ -366,7 +366,7 @@ button.ln:disabled {
   width: 20px;
 }
 .md[aria-checked="true"] > i {
-  box-shadow: inset 0 0 0 6px var(--color-primary);
+  box-shadow: inset 0 0 0 6px var(--color-action);
 }
 .md em {
   background: var(--color-fill);
@@ -506,7 +506,7 @@ button.ln:disabled {
   overflow: hidden;
 }
 .prog i {
-  background: var(--color-primary);
+  background: var(--color-action);
   display: block;
   height: 100%;
   transition: width var(--motion-quick) linear;
@@ -558,6 +558,38 @@ button.ln:disabled {
   position: absolute;
   white-space: nowrap;
   width: 1px;
+}
+@media (prefers-contrast: more) {
+  .surface,
+  .btn,
+  .rnd,
+  .sw,
+  .seg,
+  .field,
+  .area,
+  .find {
+    box-shadow: inset 0 0 0 1px var(--color-outline);
+  }
+  .seg button[aria-checked="true"] {
+    background: var(--color-action);
+    color: var(--color-on-action);
+  }
+}
+@media (forced-colors: active) {
+  .seg button[aria-checked="true"],
+  .md[aria-checked="true"] > i {
+    border: 2px solid Highlight;
+  }
+  .sw,
+  .btn,
+  .field,
+  .area,
+  .find {
+    border: 1px solid ButtonText;
+  }
+  .sw::after {
+    background: ButtonText;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

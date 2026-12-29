@@ -256,6 +256,20 @@ const pages = {
             attempt((value) => set("show", value)),
           ),
         ),
+      row(
+        tr("Appearance"),
+        "",
+        segments(
+          tr("Appearance"),
+          [
+            ["light", tr("Light")],
+            ["dark", tr("Dark")],
+            ["system", tr("System")],
+          ],
+          prefs.appearance ?? "system",
+          attempt((value) => set("appearance", value)),
+        ),
+      ),
       prefs.startAtLoginAvailable &&
         toggles(
           tr("Open at login"),

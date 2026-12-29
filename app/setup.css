@@ -1,5 +1,6 @@
 /* Setup, the drag helper and the practice panel. See design/COMPONENTS.md. */
 #win {
+  background: var(--color-surface-solid);
   border-radius: var(--radius-window);
   height: 596px;
   overflow: hidden;
@@ -24,6 +25,12 @@
   inset: 0;
   position: absolute;
   transition: opacity var(--motion-arrive);
+}
+:root[data-theme="light"] #sky {
+  opacity: 0.12;
+}
+.bright :focus-visible {
+  outline-color: var(--color-on-light);
 }
 .bright #scrim {
   opacity: 0;
@@ -84,7 +91,7 @@
   width: 20px;
 }
 #rail i {
-  background: var(--color-primary);
+  background: var(--color-focus);
   height: 1.5px;
   left: 0;
   opacity: 0.3;
@@ -185,7 +192,7 @@ h1 {
 }
 .bright .foot .btn.pri {
   background: var(--color-accent);
-  color: var(--color-text);
+  color: var(--color-on-accent);
 }
 .rnd.back {
   height: 38px;
@@ -241,12 +248,8 @@ h1 {
 /* Microphone */
 .micbig {
   animation: call 2.2s ease-out infinite;
-  background: linear-gradient(
-    160deg,
-    var(--color-ice),
-    var(--color-sky) 55%,
-    var(--color-indigo)
-  );
+  background: var(--brand-shaded);
+  color: var(--color-on-accent);
   border-radius: 50%;
   display: grid;
   height: 112px;
@@ -384,6 +387,7 @@ h1 {
 .way.big {
   align-items: flex-start;
   background: var(--brand-shaded);
+  color: var(--color-on-accent);
   flex-direction: column;
   grid-row: 1 / 4;
   padding: 26px;
@@ -395,7 +399,7 @@ h1 {
   height: 132px;
 }
 .way.big > svg {
-  color: var(--color-text);
+  color: var(--color-on-accent);
   margin-bottom: auto;
   width: 34px;
 }
@@ -403,7 +407,7 @@ h1 {
    and blue stand clear of the card's own gradient. The file is 822 by 288
    pixels, so on a screen with two pixels per point it is never wider than 411. */
 .way.big > .maker {
-  background: var(--color-surface-solid);
+  background: var(--color-on-light);
   border-radius: var(--radius-tile);
   box-shadow: 0 10px 24px -10px var(--color-shadow);
   display: block;
@@ -424,12 +428,13 @@ h1 {
   line-height: 1.2;
 }
 .way.big small {
-  color: var(--color-text);
+  color: var(--color-on-accent);
   font-size: var(--size-body);
   margin-top: 4px;
 }
 .way em {
-  background: var(--color-fill-hover);
+  background: var(--color-on-light);
+  color: var(--color-on-accent);
   border-radius: var(--radius-card);
   font-size: var(--size-caption);
   font-style: normal;
@@ -624,7 +629,27 @@ h1 {
   width: 7px;
 }
 .pips .now {
-  background: var(--color-primary);
+  background: var(--color-focus);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #win #sky,
+  #win #scrim {
+    opacity: 0;
+  }
+  #win.bright {
+    background: var(--color-daylight);
+  }
+  .bright #close {
+    color: var(--color-on-light);
+  }
+  .card,
+  .way {
+    background: var(--color-surface-solid);
+  }
+  .way.big,
+  .micbig:not(.no) {
+    background: var(--color-accent);
+  }
 }
 
 /* The tile to drag into System Settings */

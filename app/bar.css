@@ -5,8 +5,39 @@
   margin: 0 auto;
   max-width: 100%;
   overflow: hidden;
+  position: relative;
   transition: width var(--motion-move) var(--ease-out);
   width: 240px;
+}
+/* Paint the edge inside the measured window. Don't grow the capture bounds. */
+#bar::after {
+  background: linear-gradient(
+    45deg,
+    var(--color-rim-pink),
+    var(--color-brand-magenta) 25%,
+    var(--color-rim-purple) 50%,
+    var(--color-rim-indigo) 72%,
+    var(--color-brand-blue)
+  );
+  border-radius: inherit;
+  content: "";
+  inset: 0;
+  mask:
+    linear-gradient(white 0 0) content-box,
+    linear-gradient(white 0 0);
+  mask-composite: exclude;
+  padding: 1px;
+  pointer-events: none;
+  position: absolute;
+}
+@media (prefers-contrast: more),
+  (prefers-reduced-transparency: reduce),
+  (forced-colors: active) {
+  #bar::after {
+    background: none;
+    border: 1px solid currentColor;
+    mask: none;
+  }
 }
 #command {
   align-items: center;

@@ -20,6 +20,7 @@ function settingsPages(prefs) {
     panel: { addEventListener() {} },
     fail: assert.fail,
     choices: () => ({}),
+    segments: () => ({}),
     $: () => ({ querySelector() {} }),
     h: () => ({}),
     tr: (text, values) => translate("en", text, values),

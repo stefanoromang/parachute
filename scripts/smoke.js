@@ -360,6 +360,15 @@ app
     };
     const row = (text) =>
       `[...$("settings").querySelectorAll("button, .ln")].find((b) => b.textContent.startsWith(${JSON.stringify(text)}))`;
+    const beforeGuide = displayRequests;
+    denyDisplay = true;
+    try {
+      await require("./smoke-first-use")({ bar, run, check, saved });
+      assert(displayWrapped, "The display request guard must be installed");
+      assert.equal(displayRequests, beforeGuide, "Settings requested capture");
+    } finally {
+      denyDisplay = false;
+    }
     // Nothing opens a process or a network connection on these pages.
     for (const page of [
       "main",
@@ -1263,6 +1272,23 @@ app
     await check(
       `panel.scrollWidth <= panel.clientWidth && ${reply}.scrollHeight > ${reply}.clientHeight`,
     );
+    // Emulate a smaller viewport in the bar only, not a different desktop.
+    bar.webContents.enableDeviceEmulation({
+      screenPosition: "desktop",
+      viewSize: { width: 320, height: 320 },
+      scale: 1,
+    });
+    try {
+      await check(`innerWidth === 320 && !panel.getAnimations().length &&
+        [panel, $("sheet"), ${reply}].every(el => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1 &&
+            el.scrollWidth <= el.clientWidth + 1;
+        })`);
+    } finally {
+      bar.webContents.disableDeviceEmulation();
+    }
+    await check(near("innerWidth", 352));
     // Streaming replies send the full text so far, then the final answer.
     // Neither moves the place someone is reading.
     const reading = await run(
@@ -1955,9 +1981,12 @@ app
         "panel.scrollWidth <= panel.clientWidth && !/Your AI|Ask before/.test(panel.innerText)",
       );
       if (language === "zh-Hant") {
-        await run('openSettings("commands")');
+        await run(
+          `$("settings").querySelector('button[data-page="commands"]').click()`,
+        );
         await check(
-          'panel.innerText.includes("錄影秒數") && panel.scrollWidth <= panel.clientWidth',
+          `$("settings").querySelector('input[type="search"]')?.labels[0]?.textContent === "搜尋指令" &&
+            panel.innerText.includes("向下捲動") && panel.scrollWidth <= panel.clientWidth`,
         );
       }
       await run("closeSettings()");

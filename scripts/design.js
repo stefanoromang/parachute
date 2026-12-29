@@ -11,6 +11,7 @@ const groups = ["color", "font", "size", "space", "radius", "motion", "ease"];
 
 function css(tokens) {
   const base = [];
+  const light = [];
   const windows = [];
   for (const group of groups) {
     for (const [name, token] of Object.entries(tokens[group])) {
@@ -19,6 +20,7 @@ function css(tokens) {
         ? `cubic-bezier(${token.$value.join(", ")})`
         : token.$value;
       base.push(`  --${group}-${name}: ${value};`);
+      if (token.light) light.push(`  --${group}-${name}: ${token.light};`);
       if (token.windows)
         windows.push(`  --${group}-${name}: ${token.windows};`);
     }
@@ -26,6 +28,9 @@ function css(tokens) {
   return `/* Generated from design/tokens.json by \`npm run design\`. Do not edit. */
 :root {
 ${base.join("\n")}
+}
+:root[data-theme="light"] {
+${light.join("\n")}
 }
 .win {
 ${windows.join("\n")}

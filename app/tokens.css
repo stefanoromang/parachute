@@ -12,6 +12,15 @@
   --color-fill: #ffffff1c;
   --color-fill-hover: #ffffff30;
   --color-primary: #ffffff;
+  --color-action: #ffffff;
+  --color-action-hover: #e6e6ee;
+  --color-on-action: #15151f;
+  --color-on-accent: #ffffff;
+  --color-on-status: #15151f;
+  --color-focus: #ffffff;
+  --color-rim-purple: #ad61e2;
+  --color-rim-indigo: #7482fb;
+  --color-rim-pink: #ff4fa0;
   --color-accent: #4b55d6;
   --color-sky: #8d3fbf;
   --color-ice: #ff8fc4;
@@ -64,6 +73,32 @@
   --motion-arrive: 700ms;
   --motion-climb: 1400ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-theme="light"] {
+  --color-text: #15151f;
+  --color-text-2: #51515c;
+  --color-text-3: #60606b;
+  --color-surface-top: #fffffffa;
+  --color-surface-bottom: #f5f5f9fc;
+  --color-surface-solid: #fcfcfe;
+  --color-well: #eff0f4;
+  --color-line: #e2e2e8;
+  --color-fill: #ececf2;
+  --color-fill-hover: #dedfea;
+  --color-action: #4b55d6;
+  --color-action-hover: #3840a0;
+  --color-on-action: #ffffff;
+  --color-on-status: #ffffff;
+  --color-focus: #4b55d6;
+  --color-rim-purple: #6a2f8f;
+  --color-rim-indigo: #3840a0;
+  --color-rim-pink: #bf3b78;
+  --color-ice: #4b55d6;
+  --color-ok: #146c46;
+  --color-warn: #835700;
+  --color-stop: #b42e39;
+  --color-shadow: #15151f38;
+  --color-outline: #777780;
 }
 .win {
   --radius-window: 8px;

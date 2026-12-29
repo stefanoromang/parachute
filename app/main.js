@@ -106,7 +106,8 @@ const {
   unsupported,
 } = require("./window-only");
 const { computerCheck, desktopCommand } = require("./diagnostics");
-const { setOption } = require("./options");
+const { appearance, setOption } = require("./options");
+const { installAppearance } = require("./appearance");
 const { checkKey, inspectServer, localServer } = require("./connections");
 const { localModels } = require("./opencode-models");
 const { trouble, unanswered, unsure } = require("./trouble");
@@ -310,6 +311,7 @@ function packagedWhisper() {
 }
 let config = {},
   configPath,
+  refreshAppearance,
   shortcut,
   barReady = false,
   startedAtLogin = false;
@@ -854,6 +856,7 @@ function change(name, value) {
   write(next);
   if (name === "oneWindow" || name === "shareControls") request = undefined;
   if (name === "show") applyPresence();
+  if (name === "appearance") refreshAppearance();
   // These shape a session, so the next request starts a new one.
   if (
     [
@@ -909,6 +912,7 @@ function settings() {
     shortcutKeys: labels(shortcut),
     shortcutFixed: !!driver.gnome,
     show: config.show || "both",
+    appearance: appearance(config.appearance),
     screens: manyScreens && !windowOnly.active ? workScreen.options() : [],
     oneWindow: windowOnly.active,
     windowSupported,
@@ -972,6 +976,7 @@ function handle(name, fn) {
 setupHandler("set", (event, name, value) => {
   if (
     !ours(event) ||
+    (name === "appearance" && !fromBar(event)) ||
     (name === "oneWindow" && (!fromBar(event) || (value && !windowSupported)))
   )
     throw Error("That setting couldn’t be changed.");
@@ -4261,11 +4266,22 @@ else
       try {
         const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
         if (saved && typeof saved === "object")
-          config = waylandOnly ? { language: saved.language } : askLess(saved);
+          config = waylandOnly
+            ? {
+                language: saved.language,
+                appearance: appearance(saved.appearance),
+              }
+            : askLess(saved);
       } catch {
         console.warn("Could not read preferences. Using defaults.");
       }
     }
+    refreshAppearance = installAppearance(
+      session.defaultSession,
+      ipcMain,
+      () => BrowserWindow.getAllWindows(),
+      () => appearance(config.appearance),
+    );
     packagedWhisper();
     useConnectorFolder(path.join(app.getPath("userData"), "connector"));
     // Voice works with every model here. Keep the choice of anyone who made one.

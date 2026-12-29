@@ -21,7 +21,7 @@
   box-shadow:
     0 0 0 2px var(--color-primary),
     0 5px 14px -3px var(--color-shadow);
-  color: var(--color-text);
+  color: var(--color-on-accent);
   font-family: var(--font-ui);
   font-size: var(--size-label);
 }
@@ -96,6 +96,22 @@
   place-items: center;
   /* Centered with margins, so arriving can still scale it. */
   margin: -13.5px 0 0 -13.5px;
+}
+@media (forced-colors: active) {
+  .number,
+  .mark span {
+    background: Canvas;
+    border: 2px solid CanvasText;
+    color: CanvasText;
+  }
+  .label path,
+  .pointer path {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .line line {
+    stroke: CanvasText;
+  }
 }
 /* Parachute's own pointer. It points up and to the left, like the one people
    know. The margins put its tip on the exact coordinate. Leave transform
