@@ -127,17 +127,57 @@ test("Orca proof distinguishes startup, accessibility events and new spoken outp
     "SPEECH: Using speech server factory: speechdispatcherfactory\nORCA: Starting ATSPI registry.\n";
   const spoken =
     "04:26:11.123456 - SPEECH OUTPUT: '请先切换到直接执行模式。'\n";
-  assert.deepEqual(screenReaderProof(startup + spoken, startup.length), {
-    backend: true,
-    registry: true,
-    refusal: true,
-  });
+  const proof = screenReaderProof(
+    Buffer.from(startup + spoken),
+    Buffer.byteLength(startup),
+  );
+  assert.ok(proof.backend && proof.registry && proof.refusal);
+  assert.equal(proof.speech.rows, 1);
   for (const text of [
     "",
     "04:26:11.123456 - EVENT: " + spoken,
     "04:26:11.123456 - SPEECH OUTPUT: '已取消预览。'",
   ]) {
     const old = startup + spoken;
-    assert.equal(screenReaderProof(old + text, old.length).refusal, false);
+    assert.equal(
+      screenReaderProof(Buffer.from(old + text), Buffer.byteLength(old))
+        .refusal,
+      false,
+    );
   }
+});
+
+test("only a complete fresh UTF-8 Orca utterance counts, even across partial PTY writes", () => {
+  const phrase = "请先切换到直接执行模式",
+    stamp = "04:26:11.123456 - ";
+  const old = Buffer.from(
+    `之前的字\r\n${stamp}SPEECH OUTPUT: '${phrase}。'\r\n`,
+  );
+  const args = Buffer.from(`${stamp}SPEECH OUTPUT: '`);
+  const suffix = Buffer.from(`${phrase}。'{'x': 'private fixture'}\r\n`);
+  const data = Buffer.concat([old, args, suffix]),
+    at = old.length;
+  assert.equal(screenReaderProof(data, at).refusal, true);
+  assert.equal(screenReaderProof(data.subarray(0, -2), at).refusal, false);
+  assert.equal(screenReaderProof(data, at + args.length + 1).refusal, false);
+  const escaped = [...phrase]
+    .map((c) => "\\u" + c.charCodeAt(0).toString(16))
+    .join("");
+  const diagnostics = screenReaderProof(
+    Buffer.concat([
+      old,
+      Buffer.from(
+        `${stamp}EVENT: ${phrase}\n${stamp}SPEECH OUTPUT: '${escaped}'\n`,
+      ),
+    ]),
+    at,
+  );
+  assert.equal(diagnostics.refusal, false);
+  assert.equal(diagnostics.speech.rows, 1);
+  assert.equal(diagnostics.speech.escapedUtterance, true);
+  assert.equal(diagnostics.speech.rawRefusalAnywhere, true);
+  assert.doesNotMatch(
+    JSON.stringify(diagnostics),
+    /private fixture|请|SPEECH OUTPUT/,
+  );
 });

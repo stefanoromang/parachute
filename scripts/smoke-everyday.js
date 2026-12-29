@@ -39,16 +39,75 @@ function fixtureProfile(argv, entry) {
   );
   return argv[start + 1];
 }
-function screenReaderProof(text, offset = text.length) {
+// Jammy 42.0-1ubuntu2 ships these upstream formats unchanged: debug.println
+// timestamps the line; speech._speak writes literal Unicode, then voice data.
+// https://github.com/GNOME/orca/blob/ORCA_42_0/src/orca/speech.py
+const guideRefusal = "请先切换到直接执行模式";
+const escapedRefusal = [...guideRefusal]
+  .map((c) => "\\u" + c.charCodeAt(0).toString(16))
+  .join("");
+function screenReaderProof(bytes, offset = bytes.length) {
+  // A PTY read may end inside a UTF-8 character or a row. A row already
+  // underway at submission is not fresh, even if its text arrives later.
+  let start = offset;
+  if (offset && bytes[offset - 1] !== 10) {
+    const next = bytes.indexOf(10, offset);
+    start = next < 0 ? bytes.length : next + 1;
+  }
+  const end = bytes.lastIndexOf(10) + 1;
+  const fresh = bytes.toString("utf8", start, end);
+  const speech = {
+    freshBytes: Math.max(0, bytes.length - offset),
+    rows: 0,
+    prefixRows: 0,
+    dispatcherRows: 0,
+    legacyMatch: false,
+    rawRefusalAnywhere: fresh.includes(guideRefusal),
+    escapedRefusalAnywhere: fresh.toLowerCase().includes(escapedRefusal),
+    escapedUtterance: false,
+    startWords: false,
+    endWords: false,
+    localizedControl: false,
+    liveQueued: fresh.includes("WEB: Event to be handled as live region"),
+    inactiveTab: fresh.includes(
+      "WEB: Live region source is not in active tab.",
+    ),
+    ignoredLive: fresh.includes(
+      "WEB: Ignoring because live region event not to be handled.",
+    ),
+  };
+  let refusal = false;
+  for (const line of fresh.split("\n")) {
+    if (/^\d{2}:\d{2}:\d{2}\.\d+ - SPEECH DISPATCHER: Speaking /.test(line))
+      speech.dispatcherRows++;
+    if (!line.includes("SPEECH OUTPUT:")) continue;
+    speech.prefixRows++;
+    speech.legacyMatch ||=
+      /^\d\d:\d\d:\d\d\.\d+ - SPEECH OUTPUT: '[^'\n]*请先切换到直接执行模式/.test(
+        line,
+      );
+    const utterance =
+      /^\d{2}:\d{2}:\d{2}\.\d{6} - SPEECH OUTPUT: '([^'\r\n]*)'/.exec(
+        line,
+      )?.[1];
+    if (utterance === undefined) continue;
+    speech.rows++;
+    speech.localizedControl ||=
+      utterance.includes("控制模式") || utterance.includes("活动记录");
+    speech.startWords ||= utterance.includes("请先切换");
+    speech.endWords ||= utterance.includes("直接执行模式");
+    speech.escapedUtterance ||= utterance
+      .toLowerCase()
+      .includes(escapedRefusal);
+    refusal ||= utterance.includes(guideRefusal);
+  }
   return {
-    backend: text.includes(
+    backend: bytes.includes(
       "SPEECH: Using speech server factory: speechdispatcherfactory",
     ),
-    registry: text.includes("ORCA: Starting ATSPI registry."),
-    refusal:
-      /^\d\d:\d\d:\d\d\.\d+ - SPEECH OUTPUT: '[^'\n]*请先切换到直接执行模式/m.test(
-        text.slice(offset),
-      ),
+    registry: bytes.includes("ORCA: Starting ATSPI registry."),
+    refusal,
+    speech,
   };
 }
 let phase = "bootstrap",
@@ -133,7 +192,7 @@ async function everyday() {
     new Access(null, undefined, keys);
   const log = path.join(process.env.HOME, "orca.log");
   const transcript = () =>
-    fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
+    fs.existsSync(log) ? fs.readFileSync(log) : Buffer.alloc(0);
   stage("Electron and application initialization");
   app.on("web-contents-created", (_, contents) => {
     contents.on("console-message", ({ level, lineNumber }) => {
@@ -201,7 +260,7 @@ async function everyday() {
     await focusBar();
     await run('$("gear").focus(); $("gear").click()');
   };
-  const submit = async () => {
+  const submit = async (beforeSend) => {
     await focusBar();
     lastCheck = "focus command input";
     await run('$("prompt").focus()');
@@ -212,6 +271,7 @@ async function everyday() {
       "command input received fixture text",
     );
     lastCheck = "submit command form";
+    beforeSend?.();
     await run('$("command").requestSubmit()');
   };
   await check(
@@ -442,13 +502,27 @@ async function everyday() {
     Object.assign(state, screenReaderProof(transcript()));
     return state.backend && state.registry;
   });
-  const beforeRefusal = transcript().length;
-  await submit();
+  let beforeRefusal;
+  await submit(() => {
+    const before = transcript();
+    const { rows, dispatcherRows, localizedControl } = screenReaderProof(
+      before,
+      0,
+    ).speech;
+    state.priorSpeech = { rows, dispatcherRows, localizedControl };
+    beforeRefusal = before.length;
+  });
   await check(
     'input.placeholder === "请先切换到直接执行模式。" && $("live").textContent === input.placeholder',
   );
   assert.deepEqual(effects, []);
   assert.deepEqual(JSON.parse(fs.readFileSync(history, "utf8")), rows);
+  state.refusalFocus = {
+    native: bar.isFocused(),
+    visible: bar.isVisible(),
+    ...(await run(`({ document: document.hasFocus(), prompt: document.activeElement === input,
+      statusRole: $("live").getAttribute("role") === "status", hidden: document.hidden || !!$("live").closest('[hidden], [aria-hidden="true"], [inert]') })`)),
+  };
   // Ignore focus dumps and DOM events; only an actual output line counts.
   stage("Orca speech output after Guide refusal");
   await until("new spoken refusal", () => {
