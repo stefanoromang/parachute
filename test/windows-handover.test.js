@@ -289,7 +289,7 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
           return change("workScreen", id);
         },
         command: text => ipcMain.listeners("command")[0]({ sender: bar.webContents }, text),
-        carry: () => ipcMain.listeners("next")[0]({ sender: bar.webContents }, "carry"),
+        carry: () => ipcMain.listeners("next")[0]({ sender: bar.webContents, senderFrame: bar.webContents.mainFrame }, "carry", state.ended.at(-1)?.offerId),
         next: (act) => ipcMain.listeners("next")[0]({ sender: bar.webContents }, act),
         set setup(value) { setup = value; },
         point: (text) => guard.point(text),

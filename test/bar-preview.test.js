@@ -994,6 +994,7 @@ test("a message names its way out and the bar only reports which button it was",
   const { get, ui, sent, buttons, text } = loadBar();
   await ui("end", {
     kind: "notice",
+    offerId: 42,
     notice: {
       title: "Not sent",
       text: "Everything is still as it was.",
@@ -1005,7 +1006,7 @@ test("a message names its way out and the bar only reports which button it was",
   assert.match(text("sheet"), /Not sent.*DiscardTry again/);
   buttons()[1].onclick();
   assert.equal(get("sheet").hidden, true);
-  assert.deepEqual(sent, [["next", "carry"]]);
+  assert.deepEqual(sent, [["next", "carry", 42]]);
 });
 
 test("a reply is shown as text, with only bold, lists and web addresses formatted", async () => {
@@ -1025,6 +1026,24 @@ test("a reply is shown as text, with only bold, lists and web addresses formatte
   assert.equal(list.children[1].children[0].localName, "a");
   assert.equal(list.children[1].children[1], ".");
   assert.deepEqual([...last.children], ["http://example.com"]);
+});
+
+test("typing pause task after takeover submits to the bar; the parked result keeps Stop available", async () => {
+  const { get, ui, type, submit, sent } = loadBar({ prefs: { voice: false } });
+  await ui("end", {
+    kind: "paused",
+    text: "Paused. You took over.",
+    offerId: 73,
+  });
+  type("pause task");
+  await submit();
+  assert.deepEqual(sent.splice(0), [["command", "pause task"]]);
+  await ui("reset");
+  await ui("end", { kind: "reply", text: "Task paused.", canStop: true });
+  assert.equal(get("stop").hidden, false);
+  get("stop").onclick();
+  assert.deepEqual(sent, [["stop"]]);
+  assert.equal(get("sheet").hidden, true);
 });
 
 test("steps in a reply keep their numbers across blank lines and bullets", async () => {
@@ -1784,10 +1803,14 @@ test("Carry on with no transcript resumes the same live microphone", async (t) =
   });
   t.after(() => ui("reset"));
   await submit();
-  await ui("end", { kind: "paused", text: "Paused. You took over." });
+  await ui("end", {
+    kind: "paused",
+    text: "Paused. You took over.",
+    offerId: 17,
+  });
   assert.equal(get("carry").hidden, false);
   get("carry").onclick();
-  assert.deepEqual(sent.splice(0), [["next", "carry"]]);
+  assert.deepEqual(sent.splice(0), [["next", "carry", 17]]);
   // With no words to replay the main process asks the bar to listen.
   await ui("listen");
   assert.equal(get("carry").hidden, true);
@@ -2016,6 +2039,7 @@ test("Enter in the empty bar carries on after a pause", async (t) => {
   };
   const card = (act) => ({
     kind: "notice",
+    offerId: 43,
     notice: {
       title: "Paused",
       text: "A key is still held down.",
@@ -2024,7 +2048,7 @@ test("Enter in the empty bar carries on after a pause", async (t) => {
     },
   });
   for (const pause of [
-    { kind: "paused", text: "Paused. You took over." },
+    { kind: "paused", text: "Paused. You took over.", offerId: 42 },
     card("carry"),
   ]) {
     await ui("end", pause);
@@ -2032,7 +2056,7 @@ test("Enter in the empty bar carries on after a pause", async (t) => {
     await enter(true);
     assert.deepEqual(sent, []);
     await enter();
-    assert.deepEqual(sent.splice(0), [["next", "carry"]]);
+    assert.deepEqual(sent.splice(0), [["next", "carry", pause.offerId]]);
     // One press goes on once.
     assert.equal(get("sheet").hidden, true);
     await ui("status", "Working…");

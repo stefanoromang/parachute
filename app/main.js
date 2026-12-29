@@ -191,6 +191,7 @@ const { clickPatch, pointTarget, hit } = require("./controls/map");
 const { closeLabelWorker } = require("./pointing");
 const { isWorkflow, managesWorkflows, workflow } = require("./workflows");
 const { learningCommand, WorkflowLesson } = require("./workflow-learning");
+const { taskCommand, eligibleGoal, TaskAgenda } = require("./task-agenda");
 const {
   approve: showApproval,
   patchMatches,
@@ -470,8 +471,21 @@ function end(kind, data, speechSession) {
       right: { label: tr("OK"), act: "dismiss" },
     };
   }
+  const act =
+    kind === "paused" ? "carry" : kind === "notice" && data.right?.act;
+  followUp = ["carry", "retry"].includes(act)
+    ? { id: ++offerSequence, act, owner: request }
+    : undefined;
+  if (request?.parkable)
+    request.parkable =
+      act === "carry" &&
+      !request.inspect &&
+      (kind === "paused" || data.title === tr("Paused"))
+        ? "paused"
+        : false;
   ui("end", {
     kind,
+    ...(followUp && { offerId: followUp.id }),
     ...(speechSession === undefined ? {} : { voiceSession: speechSession }),
     ...(kind === "notice" ? { notice: data } : { text: data }),
   });
@@ -489,9 +503,13 @@ const trace = (text, values) => {
 // Remember what the words meant when submitted. With numbers on screen,
 // even a bare "click" is a numbered selection. Once the badges disappear
 // a retry must never turn it into a plain click or a request to the AI.
+const agenda = new TaskAgenda();
+let followUp,
+  offerSequence = 0;
 let request,
   acted = false;
 function rememberRequest(text, spokenTurn) {
+  followUp = undefined;
   request = {
     text,
     spokenTurn,
@@ -834,6 +852,10 @@ const guard = new Guard({
         },
         listen: spoken ? listenForAnswer : undefined,
         onEnd: (why) => {
+          if (why !== "allow") {
+            agenda.clear();
+            if (request) request.parkable = false;
+          }
           answered = { why, effect: proposal.kind };
         },
         onStop: () => stop(),
@@ -2283,6 +2305,7 @@ async function followedStep(action, { hand, atApp }) {
   return false;
 }
 function cancel({ keepWarm = true } = {}) {
+  followUp = undefined;
   if (request) request.spokenTurn = undefined;
   readingSession = undefined;
   clearThinkingBar();
@@ -2297,6 +2320,16 @@ function cancel({ keepWarm = true } = {}) {
   if (!numbers.active) clearOverlay();
 }
 function stop(message = "") {
+  // A takeover is a pause, not the user's Stop. Keep older parked goals only
+  // across an ordinary pause, never across a cancelled/expired review or error.
+  const original = originals.get(message) || message;
+  if (!original.startsWith("Paused · ") || guard.blocked) {
+    agenda.clear();
+    if (request) request.parkable = false;
+  }
+  endSession(message);
+}
+function endSession(message = "") {
   const blocked = message && guard.blocked && guard.reason;
   // Null discards Carry and Retry; undefined would let a retry open the mic.
   if (!message || blocked) request = null;
@@ -2312,8 +2345,10 @@ function stop(message = "") {
   sharing.end();
   pictures = [];
   left = { pictures };
-  live?.close();
+  const closing = live;
   live = null;
+  closing?.close();
+  if (!message) answered = undefined;
   // Ends GNOME's screen sharing. Only a new command or voice session opens it.
   driver.close?.();
   // Release the OCR pool with the session; a new one is built on demand.
@@ -3942,7 +3977,13 @@ function connect() {
   }
   const sessionMode = controlMode(config.controlMode);
   const guide = sessionMode === "guide";
-  const client = new Client(key, {
+  // A late callback from a closed connection must never bind or act on the
+  // next connection's identical-looking desktop.
+  let client;
+  const currentClient = () => {
+    if (!client || live !== client) throw Error("Cancelled");
+  };
+  client = new Client(key, {
     prepare,
     tr: trace,
     provider: mode,
@@ -3982,12 +4023,33 @@ function connect() {
     ]
       .filter(Boolean)
       .join("\n"),
-    cancel,
+    cancel: () => {
+      if (live === client) cancel();
+    },
     working: () => busy,
     shortcuts,
     // Only current, final local transcripts reach this hook. Consume Stop
     // before remembering a request, running a workflow or taking a picture.
     workflow: (text, spokenTurn) => {
+      // Fixed bar-only advice is safe even for a late transcript. Only its
+      // owning client may clear the request or reach an operational command.
+      const barOnly = taskCommand(text)
+        ? "Type task commands in the bar."
+        : learningCommand(text)
+          ? "Type workflow learning commands in the bar."
+          : desktopCommand(text)
+            ? "Type computer commands in the bar."
+            : browserCommand(text)
+              ? "Type browser commands in the bar."
+              : "";
+      if (barOnly) {
+        if (live === client) {
+          request = null;
+          followUp = undefined;
+        }
+        return tr(barOnly);
+      }
+      if (live !== client) return tr("Cancelled");
       if (spokenStop(text)) {
         stop();
         return tr("Stopped");
@@ -3998,18 +4060,6 @@ function connect() {
           return tr("Cancelled");
         return rememberInstruction(line);
       }
-      if (learningCommand(text)) {
-        request = null;
-        return tr("Type workflow learning commands in the bar.");
-      }
-      if (desktopCommand(text)) {
-        request = undefined;
-        return tr("Type computer commands in the bar.");
-      }
-      if (browserCommand(text)) {
-        request = undefined;
-        return tr("Type browser commands in the bar.");
-      }
       rememberRequest(
         text,
         voice && live === client && !hearsDirectly() ? spokenTurn : undefined,
@@ -4019,10 +4069,13 @@ function connect() {
       return inPlace(() => runWorkflow(text, true));
     },
     controlRefs: !guide && namesShared(),
-    observe: (frame, share = true) =>
-      guard.observe(frame, share && namesShared(), { pointOnly: guide }),
-    bind: (frame) =>
-      bindScreen(frame, {
+    observe: (frame, share = true) => {
+      currentClient();
+      return guard.observe(frame, share && namesShared(), { pointOnly: guide });
+    },
+    bind: (frame) => {
+      currentClient();
+      return bindScreen(frame, {
         display: left.pictures.includes(frame) ? left.display : shared(),
         guard,
         act,
@@ -4036,8 +4089,10 @@ function connect() {
             : undefined,
         media,
         patchMatches,
-      }),
+      });
+    },
     zoom: async (box, _frame, bound) => {
+      currentClient();
       const token = epoch;
       const hiding = hideThinkingBar();
       if (hiding) await hiding;
@@ -4046,14 +4101,19 @@ function connect() {
       offerStop(token);
       return shot;
     },
-    point: (text) => inPlace(() => guard.point(text, config.language)),
+    point: (text) => {
+      currentClient();
+      return inPlace(() => guard.point(text, config.language));
+    },
     partial: (text) => ui("partial", text),
     numbers: (text) => {
+      currentClient();
       const command = numberCommand(text, numbers.active, config.language);
       if (command !== undefined) return navigate(command);
       numbers.clear();
     },
     act: async (steps, localOnly) => {
+      currentClient();
       if (!localOnly) return act(steps);
       checkMode(controlMode(config.controlMode), steps);
       const token = epoch;
@@ -4098,8 +4158,10 @@ function connect() {
         .then(() => token === epoch && end());
     },
     // A door or a cough isn't a request that went wrong.
-    missed: (brief) =>
-      finish(brief ? "" : tr("Didn’t catch that. Try again?"), "missed"),
+    missed: (brief) => {
+      if (live === client)
+        finish(brief ? "" : tr("Didn’t catch that. Try again?"), "missed");
+    },
     preview: () => visibility?.restore(true, voice ? voiceSession : undefined),
     // Local models already request Stop immediately.
     showStop: () => {
@@ -4110,12 +4172,14 @@ function connect() {
       return hide ?? showStop();
     },
     error: (message) => {
+      if (live !== client) return;
       if (waiting || voice) return stop(message);
       // Nothing was asked of it. An answer stays, and the next request
       // connects again.
       if (live === client) live = null;
     },
     status: (text) => {
+      if (live !== client) return;
       // Somebody says something new in a live conversation. There are no words
       // to keep, and what was typed before must not stand in for them.
       if (request && hearsDirectly() && (text === "Listening…" || !busy))
@@ -4134,6 +4198,7 @@ function connect() {
     },
     displayVersion: () => displayVersion,
     frame: async (background = false, working = false) => {
+      if (live !== client) return "";
       const token = epoch;
       // A live conversation follows the person too, but only between requests.
       if (background !== true) await followScreen();
@@ -4916,9 +4981,98 @@ async function rememberInstruction(line) {
     if (instructionReview === signal) instructionReview = undefined;
   }
 }
+const carryPrompt = (text) =>
+  "Carry on with this request. Part of it may already be done, so look at the screen first: " +
+  text;
+
+function taskNotice(text) {
+  // A status about the stack is not completion of the current task, nor a new
+  // offer to repeat it. In particular, do not replace a pending review.
+  followUp = undefined;
+  ui("end", {
+    kind: "reply",
+    text,
+    canStop: !!request || busy || !!agenda.size,
+  });
+}
+
+function manageTask(action) {
+  if (action === "invalid")
+    return taskNotice(
+      tr(
+        "Type “pause task”, “list paused tasks”, “resume task” or “discard paused task”.",
+      ),
+    );
+  if (action === "list") {
+    const tasks = agenda.list();
+    return taskNotice(
+      tasks.length
+        ? tr("Paused tasks, newest first:") +
+            "\n" +
+            tasks.map((text, i) => `${i + 1}. ${text}`).join("\n")
+        : tr("No paused tasks."),
+    );
+  }
+  if (action === "discard")
+    return taskNotice(
+      agenda.pop() ? tr("Paused task discarded.") : tr("No paused tasks."),
+    );
+  if (
+    windowOnly.active ||
+    waylandOnly ||
+    lesson ||
+    voice ||
+    readingSession !== undefined ||
+    checkingComputer ||
+    numbers.active ||
+    driver.unsupported
+  )
+    return taskNotice(tr("Task switching is unavailable here."));
+  if (action === "pause") {
+    if (
+      !request?.parkable ||
+      (!busy && request.parkable !== "paused") ||
+      request.inspect ||
+      request.readOnly ||
+      acted ||
+      guard.blocked ||
+      guard.doubtful
+    )
+      return taskNotice(tr("No eligible typed task to pause."));
+    if (!agenda.push(request.text))
+      return taskNotice(tr("Eight tasks are paused. Discard one first."));
+    endSession(); // Drop the client, review, number targets and screen, but not the stack.
+    return taskNotice(
+      tr("Task paused. Type another request or “resume task”."),
+    );
+  }
+  if (!agenda.size) return taskNotice(tr("No paused tasks."));
+  if (busy || executing !== undefined || request?.parkable === "paused")
+    return taskNotice(tr("Pause or finish the current task first."));
+  if (!configured())
+    return taskNotice(tr("Task switching is unavailable here."));
+  const text = agenda.pop();
+  if (!text) return taskNotice(tr("No paused tasks."));
+  endSession(); // B's conversation and one-use targets must not accompany A.
+  rememberRequest(text);
+  request.parkable = true;
+  return run(carryPrompt(text));
+}
+
 ipcMain.on("command", (event, input, editor) => {
   if (!fromBar(event) || typeof input !== "string") return;
   if (!input.trim()) return;
+  const management = taskCommand(input);
+  if (management) {
+    if (editor !== undefined || !bar.isFocused() || !bar.isVisible()) return;
+    if (reviewing() || (instructionReview && !instructionReview.aborted)) {
+      stop(); // Cancel the old decision, never interpret this as permission to resume.
+      return taskNotice(tr("Review cancelled. No task resumed."));
+    }
+    if (confirmUpdate || setup?.active || setup?.trial || lesson?.editor)
+      return;
+    return manageTask(management);
+  }
   // A new submission owns the next decision, even on a route (such as the
   // browser) that normally refuses to interrupt a separate approval window.
   if (
@@ -4929,6 +5083,7 @@ ipcMain.on("command", (event, input, editor) => {
     request = null;
     stop();
   }
+  followUp = undefined; // Submissions that route locally also retire the old bar buttons.
   if (waylandOnly) return waylandCommand(event, input);
   const handled = manageLearning(input, editor);
   if (handled) return handled;
@@ -4949,15 +5104,34 @@ ipcMain.on("command", (event, input, editor) => {
     return runBrowser(command);
   }
   rememberRequest(input);
+  request.parkable =
+    bar.isFocused() &&
+    bar.isVisible() &&
+    !reviewing() &&
+    !voice &&
+    !setup?.active &&
+    !setup?.trial &&
+    !confirmUpdate &&
+    !checkingComputer &&
+    !lesson &&
+    !windowOnly.active &&
+    !isLive(provider()) &&
+    request.number === undefined &&
+    eligibleGoal(input) &&
+    !shortcuts.peek(input, config.language);
   return run(input, request.number);
 });
 // Buttons in the bar only name a step. They never carry a request or approve.
 let confirmUpdate;
 let updateSequence = 0;
-ipcMain.on("next", (event, act, updateRequest) => {
+ipcMain.on("next", (event, act, noticeId) => {
   if (event.sender !== bar?.webContents || typeof act !== "string") return;
+  if (act === "dismissTask") {
+    if (fromBar(event) && followUp?.id === noticeId) followUp = undefined;
+    return;
+  }
   if (act === "update" || act === "dismiss") {
-    if (!fromBar(event) || updateRequest !== updateSequence) return;
+    if (!fromBar(event) || noticeId !== updateSequence) return;
     const answer = confirmUpdate;
     confirmUpdate = null;
     return answer?.(act === "update");
@@ -4978,12 +5152,22 @@ ipcMain.on("next", (event, act, updateRequest) => {
   if (act.startsWith("setup:")) return openSetup(act.slice(6));
   if (act === "listen") return ui("listen");
   if (act !== "retry" && act !== "carry") return;
+  if (
+    !fromBar(event) ||
+    !followUp ||
+    noticeId !== followUp.id ||
+    act !== followUp.act ||
+    followUp.owner !== request
+  )
+    return;
   if (reviewing() || (mode() !== "drive" && (busy || executing !== undefined)))
     return;
+  followUp = undefined;
   // A stale retry for a local lesson must not reopen the microphone.
   if (lesson || request === null) return;
   // A live conversation has no words to repeat.
   if (!request) return ui("listen");
+  request.parkable = false; // A continuation is not a new direct bar submission.
   const { text, number } = request;
   if (request.inspect) {
     // Look again is a read-only turn. Never replay a workflow or numbered
@@ -5006,15 +5190,11 @@ ipcMain.on("next", (event, act, updateRequest) => {
     number !== undefined ||
     shortcuts.match(text, config.language) ||
     isWorkflow(text);
-  return run(
-    act === "retry" || local
-      ? text
-      : "Carry on with this request. Part of it may already be done, so look at the screen first: " +
-          text,
-    number,
-  );
+  return run(act === "retry" || local ? text : carryPrompt(text), number);
 });
 async function run(input, command) {
+  if (taskCommand(input))
+    return end("note", tr("Type task commands in the bar."));
   if (desktopCommand(input))
     return end("note", tr("Type computer commands in the bar."));
   if (windowOnly.active && !windowOnly.pin) {
@@ -5168,6 +5348,9 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  agenda.clear();
+  request = null;
+  followUp = undefined;
   activity?.close();
   clearThinkingBar();
   visibility?.cancelFocus?.();

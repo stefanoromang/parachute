@@ -11,6 +11,7 @@ const { isWorkflow } = require("../workflows");
 const { numberCommand } = require("../controls/numbers");
 const { desktopCommand } = require("../diagnostics");
 const { browserCommand } = require("../browser-commands");
+const { taskCommand } = require("../task-agenda");
 const { languageCode, languageInstructions } = require("../languages");
 const { watchMovement } = require("../input-guard");
 const { needsReview } = require("../controls/guard");
@@ -366,6 +367,11 @@ function createSession({
     }
   }
   async function start(request, input) {
+    if (taskCommand(input))
+      return settle(request, {
+        ok: false,
+        message: "Type task commands in the bar.",
+      });
     if (rememberLine(input) !== undefined)
       return settle(request, {
         ok: false,

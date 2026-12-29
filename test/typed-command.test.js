@@ -11,6 +11,7 @@ const { longPause } = require("../app/commands");
 
 function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   const ipcMain = new EventEmitter();
+  const lifecycle = new EventEmitter();
   const handles = new Map();
   ipcMain.handle = (name, fn) => handles.set(name, fn);
   if (driver.gnome) t.after(() => ipcMain.emit("stop", {}));
@@ -40,12 +41,16 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       exit() {},
       requestSingleInstanceLock: () => false,
       quit() {},
-      on() {},
+      on: (...args) => lifecycle.on(...args),
       getVersion: () => "",
       getLoginItemSettings: () => ({}),
       getPath: () => options.directory,
     },
-    globalShortcut: { isRegistered: () => true, unregister() {} },
+    globalShortcut: {
+      isRegistered: () => true,
+      unregister() {},
+      unregisterAll() {},
+    },
     screen: {
       getCursorScreenPoint: cursor,
       getPrimaryDisplay: () => display,
@@ -124,9 +129,10 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     });
     stub("../app/controls/window-mac", options.macSource);
   }
-  const { sharesNames } = require("../app/providers");
+  const { sharesNames, saveConfig } = require("../app/providers");
   stub("../app/providers", {
     sharesNames,
+    saveConfig,
     credentials: () => ({}),
     listensOnOpen: () => false,
     takeProviderEnvironment: () => ({}),
@@ -264,6 +270,12 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       action,
     );
   submit.bar = fakeBar;
+  submit.connect = (choice) =>
+    handles.get("connect")(
+      { sender: webContents, senderFrame: webContents.mainFrame },
+      choice,
+    );
+  submit.quit = () => lifecycle.emit("will-quit");
   submit.editInstructions = (text, before) =>
     handles.get("set")(
       { sender: webContents, senderFrame: webContents.mainFrame },
@@ -298,13 +310,14 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       "controlMode",
       value,
     );
-  submit.action = (act, event = {}) =>
+  submit.action = (act, event = {}, id = webContents.last?.offerId) =>
     next(
       { sender: webContents, senderFrame: webContents.mainFrame, ...event },
       act,
+      id,
     );
   submit.lesson = () => webContents.lesson;
-  submit.retry = () => next({ sender: webContents }, "retry");
+  submit.retry = () => submit.action("retry");
   submit.listen = () => handles.get("voice")({ sender: webContents }, false);
   submit.speechEnded = (id, event = {}) =>
     ipcMain.emit(
@@ -315,7 +328,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   submit.next = (act) =>
     new Promise((resolve) => {
       ends.once("end", resolve);
-      next({ sender: webContents }, act);
+      submit.action(act);
     });
   submit.stop = () => ipcMain.emit("stop", {});
   submit.hide = () => ipcMain.emit("hide", { sender: webContents });
@@ -1641,6 +1654,253 @@ test("AIs that button names don’t help never get them, whatever was saved", as
     }
 });
 
+test("a focused bar parks nested tasks; completion, stale buttons and discard never dispatch one", async (t) => {
+  const asked = [],
+    clients = [],
+    heard = [];
+  class Client {
+    constructor(_, callbacks) {
+      clients.push(callbacks);
+      this.interrupt = callbacks.cancel;
+    }
+    async ask(text) {
+      asked.push(text);
+    }
+    close() {}
+  }
+  const submit = loadCommand(t, Client, {}, undefined, {
+    platform: "linux",
+    config: { provider: "chatgpt" },
+    ui: (name) => {
+      if (name === "listen") heard.push(name);
+    },
+  });
+  let focused = true;
+  submit.bar.isFocused = () => focused;
+  submit.bar.hide = () => {
+    focused = false;
+  };
+  submit.bar.showInactive = () => {};
+  t.after(submit.stop);
+  const send = (text) => {
+    focused = true;
+    return submit({}, text);
+  };
+  const a = "Describe this page",
+    b = "Explain this chart",
+    c = "Compare these totals";
+  await send(a);
+  clients[0].error("Paused · You took control");
+  const oldOffer = submit.last().offerId;
+  await send("pause task");
+  assert.deepEqual(asked, [a], "parking is local, not a replacement AI prompt");
+  await send(b);
+  await send("pause task");
+  await send(c);
+  clients.at(-1).done("Fixture result");
+  assert.deepEqual(asked, [a, b, c], "nothing resumes when C ends");
+  await send("pause task"); // A finished C is not eligible.
+  await send("list paused tasks");
+  assert.ok(submit.last().text.includes(b));
+  assert.ok(submit.last().text.indexOf(a) > submit.last().text.indexOf(b));
+  assert.ok(!submit.last().text.includes(c));
+  await send("resume task");
+  assert.match(asked.at(-1), /look at the screen first: Explain this chart$/);
+  assert.equal(clients.length, 4, "fresh provider session for B");
+  assert.equal(
+    await clients[0].frame(),
+    "",
+    "closed A cannot capture B's screen",
+  );
+  await assert.rejects(
+    clients[0].act([{ action: "press", text: "tab" }]),
+    /Cancelled/,
+  );
+  clients[0].done("old finish");
+  clients[0].error("old error");
+  assert.equal(submit.bar.busy(), true, "A cannot complete or stop B");
+  clients.at(-1).error("Paused · You took control");
+  assert.ok(Number.isSafeInteger(oldOffer));
+  assert.notEqual(submit.last().offerId, oldOffer);
+  await submit.action("carry", {}, oldOffer);
+  await submit.action("retry", {}, oldOffer);
+  await submit.action("carry", { senderFrame: {} });
+  assert.equal(asked.length, 4, "an offer from A cannot start B");
+  await send("discard paused task");
+  await send("resume task");
+  assert.equal(asked.length, 4, "discard does not run A");
+  assert.deepEqual(heard, []);
+});
+
+test("task commands reject malformed, stale, voice, hidden, review and wrong-frame input without starting the AI", async (t) => {
+  const prompts = [];
+  let callbacks,
+    focused = true,
+    visible = true,
+    reviewing = false;
+  class Client {
+    constructor(_, hooks) {
+      callbacks = hooks;
+      this.interrupt = hooks.cancel;
+    }
+    async ask(text) {
+      prompts.push(text);
+    }
+    close() {}
+  }
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "task-agenda-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const config = { provider: "chatgpt", localVoice: true };
+  const submit = loadCommand(t, Client, {}, undefined, {
+    platform: "linux",
+    directory,
+    config,
+    approve: assert.fail,
+    reviewing: () => reviewing,
+  });
+  t.after(submit.stop);
+  submit.bar.isFocused = () => focused;
+  submit.bar.isVisible = () => visible;
+  submit.bar.hide = () => {
+    focused = false;
+  };
+  submit.bar.showInactive = () => {};
+  const send = (text) => {
+    focused = true;
+    return submit({}, text);
+  };
+  const list = async () => {
+    await send("list paused tasks");
+    return submit.last().text;
+  };
+  const a = "Read this table";
+  for (const malformed of [
+    "resume task 3",
+    "pause task\nother",
+    "discard paused",
+    "list paused task",
+    "please resume task",
+  ])
+    await send(malformed);
+  assert.deepEqual(prompts, []);
+  await send(a);
+  await submit({}, "pause task"); // No native focus.
+  visible = false;
+  await send("pause task");
+  visible = true;
+  await submit({ senderFrame: {} }, "pause task");
+  await submit({ sender: {} }, "pause task");
+  await submit({}, "pause task", 99); // A stale workflow editor.
+  assert.equal(await list(), "No paused tasks.");
+  await send("pause task");
+  assert.match(await list(), /Read this table/);
+  config.oneWindow = true; // Even a stale stack cannot grant a new window.
+  await send("resume task");
+  assert.deepEqual(prompts, [a]);
+  assert.match(await list(), /Read this table/);
+  config.oneWindow = false;
+  assert.deepEqual(
+    fs.readdirSync(directory),
+    [],
+    "no agenda, history or prompt file",
+  );
+  await send("Explain this chart");
+  await send("resume task");
+  assert.equal(prompts.length, 2, "a busy request cannot be replaced by a pop");
+  reviewing = true;
+  await send("resume task");
+  reviewing = false;
+  assert.equal(await list(), "No paused tasks.");
+  for (const text of [
+    "remembered sample",
+    "Allow",
+    "Describe this page: example",
+    "Read the sample token",
+  ]) {
+    await send(text);
+    await send("pause task");
+    assert.equal(await list(), "No paused tasks.");
+  }
+  await send(a);
+  assert.match(callbacks.workflow("pause task"), /bar/);
+  await send("pause task");
+  assert.equal(await list(), "No paused tasks.");
+  await send(a);
+  await send("pause task");
+  submit.stop();
+  assert.equal(await list(), "No paused tasks.");
+  await send(a);
+  await send("pause task");
+  await submit.option("oneWindow", true);
+  assert.equal(await list(), "No paused tasks.");
+  await submit.option("oneWindow", false);
+  await send(a);
+  await send("pause task");
+  await submit.setMode("guide");
+  assert.equal(await list(), "No paused tasks.");
+  await send(a);
+  await send("pause task");
+  const settings = await submit.connect({
+    connection: "here",
+    model: "qwen3-vl-2b",
+  });
+  assert.equal(settings.provider, "here");
+  assert.equal(await list(), "No paused tasks.");
+  assert.ok(
+    !fs
+      .readFileSync(path.join(directory, "preferences.json"), "utf8")
+      .includes(a),
+  );
+  await submit.connect({ connection: "chatgpt", model: "fixture" });
+  await send(a);
+  await send("pause task");
+  submit.quit(); // Actual will-quit callback, no native app.
+  assert.equal(await list(), "No paused tasks.");
+});
+
+test("resuming a typed goal uses a fresh view, invalidates the old target and still enforces Guide and Dry run", async (t) => {
+  for (const mode of ["guide", "dry-run"]) {
+    const s = modeDesktop(t, mode);
+    let focused = true;
+    s.submit.bar.isFocused = () => focused;
+    s.submit.bar.hide = () => {
+      focused = false;
+    };
+    s.submit.bar.showInactive = () => {};
+    const send = (text) => {
+      focused = true;
+      return s.send(text);
+    };
+    await send("Sort these rows");
+    const old = s.client;
+    const before = await old.frame();
+    await old.observe(before, false);
+    const stale = old.bind(before);
+    await send("pause task");
+    s.frame = "new fixture picture";
+    await send("resume task");
+    assert.notEqual(s.client, old);
+    assert.equal(await old.frame(), "");
+    assert.throws(() => old.bind(s.frame));
+    const after = await s.client.frame();
+    assert.equal(after, s.frame);
+    assert.notEqual(before, after);
+    await s.client.observe(after, false);
+    const steps = [{ action: "press", text: "enter", effect: "send" }];
+    await assert.rejects(stale(steps));
+    s.accept = (proposal) => proposal.step.action === "preview";
+    await assert.rejects(
+      s.client.bind(after)(steps),
+      mode === "guide" ? /Switch to Drive/ : /cancel/i,
+    );
+    assert.deepEqual(
+      s.reviews.map((p) => p.step.action),
+      mode === "guide" ? [] : ["preview", "press"],
+    );
+    assert.deepEqual(s.calls, []);
+  }
+});
+
 test("a request that takes long pauses and carries on where it was", async (t) => {
   const asked = [];
   class Client {
@@ -2664,29 +2924,30 @@ test("retrying a numbered command stays local after its badges disappear", async
     pause = true;
     await submit({}, text);
     pause = false;
-    assert.equal(submit.last().notice?.right.act, "carry");
-    for (const retry of ["carry", "retry"]) {
-      await submit.next(retry);
-      assert.deepEqual(submit.last(), missing);
-    }
+    const offer = submit.last();
+    assert.equal(offer.notice?.right.act, "carry");
+    await submit.action("retry"); // Not the offered verb.
+    assert.equal(submit.last(), offer);
+    await submit.next("carry");
+    assert.deepEqual(submit.last(), missing);
+    await submit.action("retry", {}, offer.offerId);
+    assert.deepEqual(submit.last(), missing);
   }
   assert.deepEqual(asked, []);
   assert.deepEqual(presses, []);
   await submit({}, "Describe this picture");
-  await submit.next("carry");
+  await submit.action("carry"); // The provider already answered; no offer is open.
   // Local speech recognition checks workflows before numbered controls.
   // A new spoken selection must replace the earlier model request.
   for (const text of ["show numbers", "click Save"]) {
     assert.equal(voice.workflow(text), undefined);
     await voice.numbers(text);
   }
-  await submit.next("carry");
-  assert.deepEqual(submit.last(), missing);
+  const last = submit.last();
+  await submit.action("carry");
+  assert.equal(submit.last(), last);
   assert.deepEqual(presses, []);
-  assert.deepEqual(asked, [
-    "Describe this picture",
-    "Carry on with this request. Part of it may already be done, so look at the screen first: Describe this picture",
-  ]);
+  assert.deepEqual(asked, ["Describe this picture"]);
 });
 
 test("computer commands stay local, and diagnostic IPC rejects an unrelated frame", async (t) => {

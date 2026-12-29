@@ -508,6 +508,23 @@ test("remember from the CLI is neither sent to a provider nor echoed", async () 
   assert.match(run.stderr(), /bar/);
 });
 
+test("the CLI cannot list, park, discard or resume bar tasks, even in a model conversation", async () => {
+  const asked = [];
+  const run = harness({
+    stdin:
+      "Sample question\npause task\nresume task unexpected-suffix\nlist paused tasks\ndiscard paused task\n",
+    ask: (client, text) => {
+      asked.push(text);
+      client.done("Sample answer");
+    },
+  });
+  assert.equal(await run.code, 1);
+  assert.deepEqual(asked, ["Sample question"]);
+  assert.equal(run.stdout(), "Sample answer\n");
+  assert.deepEqual(run.acts, []);
+  assert.doesNotMatch(run.stderr(), /unexpected-suffix/);
+});
+
 test("a reserved browser command stays out of an existing CLI conversation", async () => {
   let frames = 0;
   const run = harness({

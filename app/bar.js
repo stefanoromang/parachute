@@ -281,7 +281,7 @@ function showReply(text) {
 }
 // A problem or a decision. The main process sends the words and names the
 // action behind each button. Nothing here can approve anything.
-function notice({ title, text, left, right, updateRequest: request }) {
+function notice({ title, text, left, right, updateRequest: request }, offerId) {
   mode = "idle";
   said = "";
   const taskOffer =
@@ -303,8 +303,12 @@ function notice({ title, text, left, right, updateRequest: request }) {
       closeSheet();
       refresh();
       if (request !== undefined) return;
-      if (b.act === "settings") openSettings(b.page);
+      if (taskOffer && b.act === "dismiss")
+        sky.send("next", "dismissTask", offerId);
+      else if (b.act === "settings") openSettings(b.page);
       else if (b.act === "mic") sky.invoke("permissions", "mic").catch(fail);
+      else if (["carry", "retry"].includes(b.act))
+        sky.send("next", b.act, offerId);
       else sky.send("next", b.act);
     });
     return node;
@@ -440,7 +444,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) endReading(true);
 });
 document.addEventListener("play", () => endReading(true), true);
-function finish({ kind, text, notice: problem, voiceSession: id }) {
+function finish({
+  kind,
+  text,
+  notice: problem,
+  voiceSession: id,
+  offerId,
+  canStop,
+}) {
   if (
     id !== undefined &&
     (!Number.isSafeInteger(id) || id !== voiceSession || !voice)
@@ -451,8 +462,14 @@ function finish({ kind, text, notice: problem, voiceSession: id }) {
   }
   clearTimeout(startErrorTimer);
   endReading(true);
-  if (kind === "notice") return notice(problem);
-  if (kind === "paused") return show("paused", text);
+  if (kind === "notice") return notice(problem, offerId);
+  if (kind === "paused") {
+    // The ID belongs to this particular offer, not the task showing later.
+    $("carry").onclick = () => {
+      if (mode === "paused") sky.send("next", "carry", offerId);
+    };
+    return show("paused", text);
+  }
   if (kind === "missed" && !text) return show(voice ? "listening" : "idle");
   if (kind === "missed" || kind === "note") {
     show("idle");
@@ -468,6 +485,10 @@ function finish({ kind, text, notice: problem, voiceSession: id }) {
     if (id !== undefined) reset(); // Retire queued PCM and every track before rendering or waiting for a show.
     show(voice ? "listening" : "idle");
     showReply(text);
+    if (canStop === true) {
+      retryable = true; // The reply lists parked work. Stop still clears it.
+      refresh();
+    }
     const plain = withoutMarks(text);
     if (id !== undefined) {
       if (canRead) reading = { text: plain, id };
@@ -759,9 +780,6 @@ $("stop").onclick = () => {
   else if (voice || starting === version || pausedTask) reset();
   sky.send("stop");
   if (pausedTask) announce(tr("Stopped"));
-};
-$("carry").onclick = () => {
-  if (mode === "paused") sky.send("next", "carry");
 };
 document.onkeydown = (e) => {
   if (e.isComposing) return;

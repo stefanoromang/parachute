@@ -29,6 +29,23 @@ const korean = {
     "클립보드에 복사할 화면 영역입니다.",
   "Control mode": "제어 모드",
   "Mode: {mode}": "모드: {mode}",
+  "Type task commands in the bar.": "작업 명령은 명령 막대에 입력하세요.",
+  "Type “pause task”, “list paused tasks”, “resume task” or “discard paused task”.":
+    "명령 막대에 ‘pause task’, ‘list paused tasks’, ‘resume task’, ‘discard paused task’ 중 하나를 입력하세요.",
+  "Paused tasks, newest first:": "최근에 일시 정지한 작업부터 표시합니다:",
+  "No paused tasks.": "일시 정지한 작업이 없습니다.",
+  "Paused task discarded.": "일시 정지한 작업을 버렸습니다.",
+  "Task switching is unavailable here.": "여기서는 작업을 전환할 수 없습니다.",
+  "No eligible typed task to pause.":
+    "입력한 작업 중 일시 정지할 수 있는 작업이 없습니다.",
+  "Eight tasks are paused. Discard one first.":
+    "작업 여덟 개가 일시 정지되어 있습니다. 먼저 하나를 버리세요.",
+  "Task paused. Type another request or “resume task”.":
+    "작업을 일시 정지했습니다. 다른 요청이나 ‘resume task’를 입력하세요.",
+  "Pause or finish the current task first.":
+    "먼저 현재 작업을 일시 정지하거나 마치세요.",
+  "Review cancelled. No task resumed.":
+    "검토를 취소했습니다. 다시 시작한 작업은 없습니다.",
   Drive: "직접 실행",
   Guide: "안내",
   "Dry run": "미리보기",
@@ -1452,6 +1469,20 @@ const simplifiedChinese = {
   "Control mode": "控制模式",
   "Mode: {mode}": "模式：{mode}",
   Drive: "直接执行",
+  "Type task commands in the bar.": "请在命令栏输入任务命令。",
+  "Type “pause task”, “list paused tasks”, “resume task” or “discard paused task”.":
+    "请输入“pause task”、“list paused tasks”、“resume task”或“discard paused task”。",
+  "Paused tasks, newest first:": "已暂停的任务（最近暂停的排在最前）：",
+  "No paused tasks.": "没有已暂停的任务。",
+  "Paused task discarded.": "已丢弃暂停的任务。",
+  "Task switching is unavailable here.": "此处无法切换任务。",
+  "No eligible typed task to pause.": "没有可以暂停的文字任务。",
+  "Eight tasks are paused. Discard one first.":
+    "已有八个暂停的任务。请先丢弃一个。",
+  "Task paused. Type another request or “resume task”.":
+    "任务已暂停。请输入其他请求或“resume task”。",
+  "Pause or finish the current task first.": "请先暂停或完成当前任务。",
+  "Review cancelled. No task resumed.": "已取消审核，未恢复任何任务。",
   Guide: "引导",
   "Dry run": "预演",
   "Unavailable in Guide": "引导模式下不可用",
@@ -2812,6 +2843,20 @@ const traditionalChinese = {
   "Control mode": "控制模式",
   "Mode: {mode}": "模式：{mode}",
   Drive: "直接執行",
+  "Type task commands in the bar.": "請在指令列輸入任務指令。",
+  "Type “pause task”, “list paused tasks”, “resume task” or “discard paused task”.":
+    "請輸入「pause task」、「list paused tasks」、「resume task」或「discard paused task」。",
+  "Paused tasks, newest first:": "已暫停的任務（最近暫停的排在最前面）：",
+  "No paused tasks.": "沒有已暫停的任務。",
+  "Paused task discarded.": "已捨棄暫停的任務。",
+  "Task switching is unavailable here.": "此處無法切換任務。",
+  "No eligible typed task to pause.": "沒有可以暫停的文字任務。",
+  "Eight tasks are paused. Discard one first.":
+    "已有八個暫停的任務。請先捨棄一個。",
+  "Task paused. Type another request or “resume task”.":
+    "任務已暫停。請輸入其他要求或「resume task」。",
+  "Pause or finish the current task first.": "請先暫停或完成目前的任務。",
+  "Review cancelled. No task resumed.": "已取消審核，未恢復任何任務。",
   Guide: "引導",
   "Dry run": "預演",
   "Unavailable in Guide": "引導模式下無法使用",

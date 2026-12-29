@@ -25,6 +25,23 @@ open downloads
 
 Spoken English can include “Hey Parachute”, “Can you”, “Could you” and “please”. For example, try “Hey Parachute, can you open Chrome?” The greeting is optional. It won't turn the microphone on. For other languages, see the [exact local phrases](../app/phrases.json).
 
+## Pause a task and come back
+
+Suppose you ask `summarize this page`, then need to check a chart first. Open the bar while Parachute is working. When it pauses, type `pause task` instead of choosing **Carry on**. Ask `explain this chart`. Nothing goes back to the page automatically when the chart answer arrives.
+
+| Type in the focused bar | What happens |
+| --- | --- |
+| `pause task` | Park the current eligible request. Start another one whenever you want. |
+| `list paused tasks` | See the parked requests, newest first. Nothing runs. |
+| `resume task` | Remove the newest parked request and ask it again against the **current** screen. Return to the page or window you intend to use before opening the bar. |
+| `discard paused task` | Forget the newest parked request. Nothing runs. |
+
+You can park up to eight requests; a ninth never replaces an older one. For example, park A, park B, then finish C. The first `resume task` brings back B; the next one after B finishes brings back A. **Stop**, hiding the bar, quitting, changing AI or control mode, or cancelling a review clears the stack.
+
+Only short, typed English screen requests from a fixed vocabulary can be parked. Examples include `describe this window`, `read this table`, `find the total` and `sort these rows`. A request that has begun sending input can't be parked. Free-form text, credentials, numbered selections, saved workflows, **Remember**, approvals and speech are not eligible. Task switching is unavailable during voice, in **One window only** and in the limited niri/Sway mode. A local transcript of a task command asks you to type instead; a live voice provider may already hear what you say.
+
+Parking keeps the request words only in main-process memory, not in Activity or a file. Resuming starts a fresh conversation with your current AI and its normal screen-sharing, **Guide**, **Dry run** and approval checks. It does not restore a screenshot, audio, a selected field, a click, or an old approval. Work already done is not undone.
+
 ## Keep other windows private
 
 Turn on **Settings → More → One window only**. Focus the app window, open the bar with your keyboard shortcut, then type `use this window`. After “Using this window only”, type a request. To switch windows, select another with the same steps. If a window moves, loses focus or closes, select it again. Stop clears the selection. The restriction stays on until you turn it off in Settings.
