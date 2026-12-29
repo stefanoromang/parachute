@@ -46,6 +46,178 @@ let stage = "recording";
 function passed(name) {
   if (ci) console.log(`whisper.${name}=true`);
 }
+
+// Pinned whisper.cpp 96ec4d9: Metal registration can compile embedded libraries
+// even for CPU inference. The stdout bind message may be buffered; a matched
+// loopback connection is independent evidence. Missing output is not a timestamp.
+const coldLines = [
+  [
+    /^ggml_metal_device_init: tensor API disabled for pre-M5 and pre-A19 devices$/,
+    "metal-device",
+  ],
+  [
+    /^ggml_metal_library_init: using embedded metal library$/,
+    "metal-library-start",
+  ],
+  [
+    /^ggml_metal_library_compile_all: loaded \d+ libraries from embedded data in /,
+    "metal-libraries-loaded",
+  ],
+  [
+    /^whisper_init_from_file_with_params_no_state: loading model from 'ggml-model\.bin'$/,
+    "model-open",
+  ],
+  [/^whisper_init_with_params_no_state: use gpu\s*= 0$/, "cpu-inference"],
+  [/^whisper_init_with_params_no_state: devices\s*= \d+$/, "devices-counted"],
+  [/^whisper_model_load: loading model$/, "weights-start"],
+  [/^whisper_model_load: model size\s*=/, "weights-read"],
+  [/^whisper_init_state: compute buffer \(decode\)\s*=/, "decode-buffer"],
+  [
+    /^whisper server listening at http:\/\/127\.0\.0\.1:\d{1,5}$/,
+    "bind-reported",
+  ],
+  [
+    /^couldn't bind to server socket: hostname=127\.0\.0\.1 port=\d{1,5}$/,
+    "bind-failed",
+  ],
+  [/^error: server listen failed$/, "listen-failed"],
+];
+
+function observeColdPipe(stream, mark) {
+  let tail = "",
+    remaining = 64 * 1024;
+  function read(bytes) {
+    mark("native-output");
+    const text = bytes.toString("latin1", 0, Math.min(bytes.length, remaining));
+    remaining -= text.length;
+    let start = 0;
+    while (start < text.length) {
+      const end = text.indexOf("\n", start);
+      const stop = end < 0 ? text.length : end;
+      if (tail !== null)
+        tail =
+          tail.length + stop - start > 512
+            ? null
+            : tail + text.slice(start, stop);
+      if (end < 0) break;
+      if (tail !== null) {
+        const match = coldLines.find(([pattern]) => pattern.test(tail));
+        if (match) mark(match[1]);
+      }
+      tail = "";
+      start = end + 1;
+    }
+    if (!remaining) stopReading();
+  }
+  function stopReading() {
+    tail = "";
+    stream.off("data", read);
+    stream.resume(); // Keep draining. Never retain output from a later transcription.
+  }
+  stream.on("error", () => {});
+  stream.on("data", read);
+  return stopReading;
+}
+
+// Observe only production's first open and its own /health polls. No second child,
+// extra request, timer, body read or log of a native/API-provided string.
+function observeCold(server) {
+  const { spawn, request } = server;
+  const connected = require("node:diagnostics_channel").channel(
+    "undici:client:connected",
+  );
+  const start = performance.now(),
+    seen = new Set(),
+    pipes = [];
+  let port,
+    lastPoll,
+    finished = false;
+  function mark(name, at = performance.now()) {
+    if (finished || seen.has(name)) return;
+    seen.add(name);
+    console.log(`whisper.cold.${name}.ms=${Math.round(at - start)}`);
+  }
+  function onConnect({ socket }) {
+    if (
+      port &&
+      socket?.remoteAddress === "127.0.0.1" &&
+      socket.remotePort === port
+    )
+      mark("tcp-connected");
+  }
+  mark("open", start);
+  connected.subscribe(onConnect);
+  server.spawn = (file, args, options) => {
+    mark("spawn-call");
+    const child = spawn(file, args, {
+      ...options,
+      stdio: [options.stdio[0], "pipe", "pipe"],
+    });
+    mark("spawn-return");
+    child.once("spawn", () => mark("spawn-event"));
+    child.once("error", () => mark("child-error"));
+    child.once("exit", () => mark("child-exit"));
+    pipes.push(
+      observeColdPipe(child.stderr, mark),
+      observeColdPipe(child.stdout, mark),
+    );
+    return child;
+  };
+  server.request = async (url, options) => {
+    if (!url.endsWith("/health")) return request(url, options);
+    port ??= Number(new URL(url).port);
+    lastPoll = performance.now();
+    mark("health-poll", lastPoll);
+    let res;
+    try {
+      res = await request(url, options);
+    } catch (err) {
+      const refused =
+        err.code === "ECONNREFUSED" ||
+        err.cause?.code === "ECONNREFUSED" ||
+        (Array.isArray(err.cause?.errors) &&
+          err.cause.errors.some((item) => item?.code === "ECONNREFUSED"));
+      mark(
+        options.signal.aborted
+          ? "poll-aborted"
+          : refused
+            ? "refused"
+            : "transport-error",
+      );
+      throw err;
+    }
+    mark(
+      [200, 404, 503].includes(res.status)
+        ? `http-${res.status}`
+        : "http-other",
+    );
+    if (!res.ok) return res;
+    return {
+      ok: res.ok,
+      json: async () => {
+        try {
+          const body = await res.json();
+          mark(body?.status === "ok" ? "json-ok" : "json-not-ok");
+          return body;
+        } catch (err) {
+          mark("json-error");
+          throw err;
+        }
+      },
+    };
+  };
+  return (outcome) => {
+    if (finished) return;
+    if (lastPoll !== undefined) mark("last-health-poll", lastPoll);
+    mark(outcome);
+    finished = true;
+    server.spawn = spawn;
+    server.request = request;
+    connected.unsubscribe(onConnect);
+    for (const stopReading of pipes) stopReading();
+  };
+}
+
 class CheckedWhisper extends WhisperServer {
   args(port, path) {
     const args = super.args(port, path);
@@ -62,6 +234,7 @@ class CheckedWhisper extends WhisperServer {
     // Production calls warm only after parsing a successful health response.
     const startup = stage === "health";
     if (startup) {
+      this.finishCold?.("accepted");
       passed("health");
       stage = "warm";
     }
@@ -70,7 +243,20 @@ class CheckedWhisper extends WhisperServer {
   }
   async open(program) {
     if (stage === "warm") stage = "health"; // Before spawn, including a failed retry.
-    return super.open(program);
+    if (!intel || stage !== "health" || this.coldAttempted)
+      return super.open(program);
+    this.coldAttempted = true;
+    this.finishCold = observeCold(this);
+    try {
+      return await super.open(program);
+    } catch (err) {
+      this.finishCold?.(
+        err.name === "TimeoutError" ? "deadline" : "open-failed",
+      );
+      throw err;
+    } finally {
+      this.finishCold = null;
+    }
   }
 }
 
