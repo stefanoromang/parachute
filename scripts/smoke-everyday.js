@@ -336,20 +336,7 @@ async function everyday() {
   });
   // Observe only this trip. Export fixed labels/booleans, never a URL, DOM
   // text, arbitrary key, field value or an accessibility transcript.
-  await run(`window.parachuteHelpProbe = { escape: false, visit: navigation, events: [] };
-    const noteHelp = (what) => {
-      const events = window.parachuteHelpProbe.events;
-      if (events.length < 48) events.push([what, page === 'main' || page === 'commands' ? page : page ? 'other' : 'closed',
-        document.hasFocus(), readingHelp, helpReturn?.restored ? 'restored' : helpReturn ? 'pending' : 'none']);
-    };
-    for (const event of ['focus','blur']) window.addEventListener(event, () => noteHelp(event));
-    const originalGo = go, originalCloseSettings = closeSettings;
-    go = function(next) { noteHelp('go:' + (next === 'main' || next === 'commands' ? next : 'other')); return originalGo(next); };
-    closeSettings = function() {
-      const stack = String(new Error().stack);
-      const origin = ['openSheet', 'leaveSettings', 'settingsBack', 'onclick'].find(tag => stack.includes(tag));
-      noteHelp('close:' + (origin || 'other')); return originalCloseSettings();
-    };
+  await run(`window.parachuteHelpProbe = { escape: false, visit: navigation };
     document.addEventListener('keydown', function escaped(e) {
       if (e.isTrusted && e.key === 'Escape') {
         window.parachuteHelpProbe.escape = true;
@@ -404,7 +391,7 @@ async function everyday() {
           focus: at?.type === 'search' ? 'search' : at === input ? 'prompt' : at === document.body ? 'body' : 'other',
           docFocused: document.hasFocus(), helpPending: readingHelp,
           visitChanged: navigation !== window.parachuteHelpProbe.visit,
-          escape: window.parachuteHelpProbe.escape, events: window.parachuteHelpProbe.events, helpRow: !!${helpButton} };
+          escape: window.parachuteHelpProbe.escape, helpRow: !!${helpButton} };
       })()`).catch(() => null);
       throw error;
     }
