@@ -1,6 +1,6 @@
 // Runs in a private Chromium world. Only names needed for the search enter
 // before approval. Field contents, page data and DOM references stay here.
-function locate(action, name, origin, scope, choice) {
+function locate(action, name, origin, scope, choice, deadline) {
   const normalize = (s) =>
     s.trim().replace(/\s+/gu, " ").normalize().toLowerCase();
   const wanted = normalize(name);
@@ -183,6 +183,7 @@ function locate(action, name, origin, scope, choice) {
   function find() {
     if (
       stale ||
+      Date.now() >= deadline ||
       location.origin !== origin ||
       location.href !== address ||
       document.activeElement !== focus ||
@@ -261,7 +262,9 @@ function locate(action, name, origin, scope, choice) {
   for (const type of events) window.addEventListener(type, invalidate, true);
   const observer = new MutationObserver(invalidate);
   let target, cancelWait;
-  const timer = setTimeout(release, 30000);
+  // The main process fixes the lifetime before lookup. Neither review can
+  // repin the node, restart this timer or extend the dispatch deadline.
+  const timer = setTimeout(release, Math.max(0, deadline - Date.now()));
   function release() {
     clearTimeout(timer);
     stale = true;

@@ -1,6 +1,8 @@
 const { randomUUID } = require("node:crypto");
 const { cleanName } = require("../controls/map");
 const { locate } = require("./control");
+const reviewTime = 24_000; // Same per-question limit as the local approval panel.
+const browserTime = 30_000;
 
 // All errors that cross into the bar are fixed codes. Chromium exceptions
 // may contain URLs, field data or page-controlled text.
@@ -130,7 +132,7 @@ function windowFor({ BrowserWindow, session }, origin) {
 // No debugger socket or general script API. This connection exists only
 // while checking one control in this one WebContents. The private world
 // holds the node reference. Parameters are CDP data, never source text.
-async function locateControl(debuggerClient, step, origin, wait) {
+async function locateControl(debuggerClient, step, origin, wait, deadline) {
   const { action, name, scope, text } = step;
   const { frameTree } = await wait(
     debuggerClient.sendCommand("Page.getFrameTree"),
@@ -153,6 +155,7 @@ async function locateControl(debuggerClient, step, origin, wait) {
         origin,
         scope ?? null,
         action === "select" ? text : null,
+        deadline,
       ].map((value) => ({ value })),
     }),
   );
@@ -267,13 +270,14 @@ function createBrowser(electron) {
   }
 
   // `code` says what an error or a long wait means at that moment.
-  async function operation(signal, code, run) {
+  async function operation(signal, code, budget, run) {
     if (signal?.aborted) fail("cancelled");
     if (pending) fail("refused");
     const controller = (pending = new AbortController());
+    const deadline = Date.now() + budget;
     const timeout = setTimeout(
       () => controller.abort(new BrowserError(code())),
-      30000,
+      budget,
     );
     signal?.addEventListener("abort", cancel, { once: true });
     const { promise: aborted, resolve: stop } = Promise.withResolvers();
@@ -281,10 +285,11 @@ function createBrowser(electron) {
     const wait = async (promise) => {
       const result = await Promise.race([promise, aborted]);
       controller.signal.throwIfAborted();
+      if (Date.now() >= deadline) fail(code());
       return result;
     };
     try {
-      return await run(controller, wait);
+      return await run(controller, wait, deadline);
     } catch (error) {
       if (controller.signal.aborted) throw controller.signal.reason;
       if (error instanceof BrowserError) throw error;
@@ -302,7 +307,7 @@ function createBrowser(electron) {
     if (!url || isOpen()) fail("refused");
     const origin = new URL(url).origin;
     const loading = () => "load";
-    return operation(signal, loading, async (controller, wait) => {
+    return operation(signal, loading, browserTime, async (controller, wait) => {
       const win = windowFor(electron || require("electron"), origin);
       const tab = (current = { win, origin, revision: 0 });
       const moved = () => tab.revision++;
@@ -347,6 +352,7 @@ function createBrowser(electron) {
           text.length > 5000 ||
           /[\0\r]/.test(text)) ||
       typeof check !== "function" ||
+      (reviewBatch !== undefined && typeof reviewBatch !== "function") ||
       typeof approve !== "function"
     )
       fail("refused");
@@ -356,9 +362,34 @@ function createBrowser(electron) {
     // Once the page got the action, nothing may sound as if it didn't.
     let sent = false;
     const code = () => (sent ? "unconfirmed" : "changed");
-    return operation(signal, code, async (controller, wait) => {
-      const local = controller.signal;
-      const changed = () => controller.abort(new BrowserError(code()));
+    const budget = browserTime + (reviewBatch ? reviewTime : 0);
+    return operation(signal, code, budget, async (ctrl, wait, deadline) => {
+      const local = ctrl.signal;
+      // The extra time is for the second question, never a late answer to
+      // the first. The panel remains authoritative and Stop aborts its signal.
+      const decision = async (ask, proposal) => {
+        if (!reviewBatch) {
+          if ((await wait(ask(proposal))) !== true) fail("cancelled");
+          return; // Drive keeps the panel's existing timing.
+        }
+        const until = Date.now() + reviewTime;
+        const elapsed = performance.now() + reviewTime;
+        const timer = setTimeout(
+          () => ctrl.abort(new BrowserError("cancelled")),
+          reviewTime,
+        );
+        try {
+          if (
+            (await wait(ask(proposal))) !== true ||
+            Date.now() >= until ||
+            performance.now() >= elapsed
+          )
+            fail("cancelled");
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+      const changed = () => ctrl.abort(new BrowserError(code()));
       // The action can change the address itself, or open the next page.
       const moved = () => {
         if (!sent) changed();
@@ -409,6 +440,7 @@ function createBrowser(electron) {
           { action, name, text, scope },
           origin,
           wait,
+          deadline,
         );
         const info = await control.ready();
         await checkpoint();
@@ -417,8 +449,7 @@ function createBrowser(electron) {
         if ((await control.current()) !== true) fail("changed");
         await checkpoint();
         if (reviewBatch) {
-          if ((await wait(reviewBatch({ origin, signal: local }))) !== true)
-            fail("cancelled");
+          await decision(reviewBatch, { origin, signal: local });
           await checkpoint();
           if (
             (await control.current()) !== true ||
@@ -428,20 +459,17 @@ function createBrowser(electron) {
             fail("changed");
           await checkpoint();
         }
-        const yes = await wait(
-          approve({
-            action,
-            name,
-            scope,
-            text,
-            role: info.role,
-            origin,
-            signal: local,
-            ...picture,
-          }),
-        );
+        await decision(approve, {
+          action,
+          name,
+          scope,
+          text,
+          role: info.role,
+          origin,
+          signal: local,
+          ...picture,
+        });
         local.throwIfAborted();
-        if (yes !== true) fail("cancelled");
         await checkpoint();
         if (
           action === "click" &&

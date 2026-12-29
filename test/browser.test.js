@@ -299,3 +299,192 @@ test("an invalid request, missing reviewer or stale foreground never reaches Chr
   assert.equal(reviews, 0);
   tab.close();
 });
+
+// Run the production isolated-world functions against one in-memory named
+// button. Both the main operation and that node use the same mock clock.
+function timedBrowser(wc) {
+  const { runInNewContext } = require("node:vm");
+  const state = { clicks: 0 };
+  class Button {
+    closest(selector) {
+      return selector.startsWith("button,") ? this : null;
+    }
+    getAttribute(name) {
+      return name === "aria-label" ? "Continue" : null;
+    }
+    checkVisibility() {
+      return true;
+    }
+    getBoundingClientRect() {
+      return { x: 10, y: 10, width: 80, height: 28 };
+    }
+    contains(node) {
+      return node === this;
+    }
+    matches() {
+      return false;
+    }
+    click() {
+      state.clicks++;
+    }
+  }
+  state.node = new Button();
+  state.replace = () => {
+    state.node = new Button();
+  };
+  const window = new EventTarget();
+  const world = {
+    window,
+    top: window,
+    document: {
+      activeElement: {},
+      visibilityState: "visible",
+      querySelectorAll: (s) => (s.startsWith("button,") ? [state.node] : []),
+      elementFromPoint: () => state.node,
+    },
+    location: { origin: "https://example.org", href: "https://example.org/" },
+    innerWidth: 200,
+    innerHeight: 100,
+    HTMLElement: Button,
+    HTMLButtonElement: Button,
+    HTMLAnchorElement: class {},
+    HTMLInputElement: class {},
+    HTMLTextAreaElement: class {},
+    HTMLSelectElement: class {},
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    Date,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: queueMicrotask,
+    cancelAnimationFrame() {},
+  };
+  let control,
+    attached = false;
+  wc.getOwnerBrowserWindow = () => ({
+    getContentBounds: () => ({ width: 200, height: 100 }),
+  });
+  wc.capturePage = async () => ({
+    isEmpty: () => false,
+    toDataURL: () => "synthetic preview",
+  });
+  wc.debugger = {
+    isAttached: () => attached,
+    attach: () => {
+      attached = true;
+    },
+    detach: () => {
+      attached = false;
+    },
+    async sendCommand(method, request) {
+      if (method === "Page.getFrameTree")
+        return { frameTree: { frame: { id: "fixture" } } };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: 1 };
+      assert.equal(method, "Runtime.callFunctionOn");
+      const fn = runInNewContext(`(${request.functionDeclaration})`, world);
+      const args = request.arguments.map((arg) => arg.value);
+      if (!request.objectId) {
+        control = fn(...args);
+        return { result: { objectId: "pinned" } };
+      }
+      assert.equal(request.objectId, "pinned");
+      return { result: { value: await fn.apply(control, args) } };
+    },
+  };
+  return state;
+}
+
+test("Dry run fits two 18-second browser reviews on one pinned node, without extending either review", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: Date.UTC(2026, 0, 1),
+  });
+  const { tab, wc } = harness();
+  const state = timedBrowser(wc);
+  await tab.open("https://example.org");
+  t.after(() => tab.close());
+  for (const [name, runMs, allowMs, expected] of [
+    ["both valid", 18_000, 18_000, true],
+    ["expired Run", 24_000, 0, "cancelled"],
+    ["expired Allow", 18_000, 24_001, "cancelled"],
+    ["node changed during Run", 18_000, 18_000, "changed"],
+    ["node changed during Allow", 18_000, 18_000, "changed"],
+    ["page changed during Allow", 18_000, 18_000, "changed"],
+    ["owner changed during Allow", 18_000, 18_000, "cancelled"],
+    ["Stop during Allow", 18_000, 18_000, "cancelled"],
+  ]) {
+    const before = state.clicks,
+      prompts = [],
+      stop = new AbortController();
+    let owned = true;
+    const decide = (phase, ms) => () => {
+      prompts.push(phase);
+      t.mock.timers.tick(ms);
+      if (name === `node changed during ${phase}`) state.replace();
+      if (name === `page changed during ${phase}`)
+        wc.emit("did-navigate-in-page");
+      if (name === `owner changed during ${phase}`) owned = false;
+      if (name === `Stop during ${phase}`) stop.abort();
+      // Simulate even a late positive reply: expiry must never become consent.
+      return true;
+    };
+    const result = tab.perform(
+      { action: "click", name: "Continue" },
+      {
+        signal: stop.signal,
+        check: () => owned,
+        preview: decide("Run", runMs),
+        approve: decide("Allow", allowMs),
+      },
+    );
+    if (expected === true) assert.equal(await result, true, name);
+    else await assert.rejects(result, { code: expected }, name);
+    assert.equal(state.clicks, before + Number(expected === true), name);
+    assert.deepEqual(
+      prompts,
+      name.endsWith("Run") ? ["Run"] : ["Run", "Allow"],
+      name,
+    );
+    assert.equal(wc.debugger.isAttached(), false, name);
+  }
+});
+
+test("one review retains the 30-second whole-operation limit; two reviews cannot renew the 54-second limit", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  for (const dry of [false, true]) {
+    const { tab, wc } = harness();
+    const state = timedBrowser(wc);
+    await tab.open("https://example.org");
+    const result = tab.perform(
+      { action: "click", name: "Continue" },
+      {
+        check: () => true,
+        preview: dry
+          ? () => {
+              t.mock.timers.tick(18_000);
+              return true;
+            }
+          : undefined,
+        approve: () => {
+          t.mock.timers.tick(18_000);
+          // Delay the first post-Allow read, not the review itself.
+          wc.capturePage = async () => {
+            t.mock.timers.tick(dry ? 18_000 : 12_000);
+            return {
+              isEmpty: () => false,
+              toDataURL: () => "synthetic preview",
+            };
+          };
+          return true;
+        },
+      },
+    );
+    await assert.rejects(result, { code: "changed" });
+    assert.equal(state.clicks, 0);
+    assert.equal(wc.debugger.isAttached(), false);
+    tab.close();
+  }
+});

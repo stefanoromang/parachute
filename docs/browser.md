@@ -22,6 +22,8 @@ browser select Sort = Most recent
 2. Check the site, control name and proposed action in the review. A click includes a small picture around the target. Typing shows the replacement text and replaces the entire field without pressing Enter. A menu selection shows the option you requested. A site can use or send either change immediately.
 3. Approve by hand only if the action looks right. Check the result on the page before continuing. A site can ignore a scripted action or run its own code in response.
 
+In **Dry run**, **Run** and **Allow** are separate decisions with up to 24 seconds each. If either expires, the page or control changes during review, or you press Stop before dispatch, Parachute sends no input.
+
 The name must match one control. Capitalization and extra spaces don't matter. Try the accessible name, field label or placeholder. You can click buttons, same-site links, menu items, radio buttons and checkboxes. Typing works in ordinary text and search fields and text areas. Use `select` for a standard drop-down with a single choice. Give the option's displayed name. Hidden, disabled and duplicate options are refused. Choosing the current option leaves it unchanged.
 
 Parachute skips password fields and other sensitive controls it recognizes. **Keep passwords, access codes, payment details and private links out of these commands.**
