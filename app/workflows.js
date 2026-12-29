@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { setTimeout: delay } = require("node:timers/promises");
+const timers = require("node:timers/promises");
 const {
   cleanTranscript,
   local,
@@ -10,6 +10,7 @@ const {
 } = require("./commands");
 const { withoutTrailingPunctuation } = require("./languages");
 const { findLabel, hit } = require("./controls/map");
+const { matchesState, observeGone } = require("./rust-core");
 const { learningCommand } = require("./workflow-learning");
 const { saveFile } = require("./save-file");
 
@@ -32,20 +33,16 @@ function json(text) {
 
 // States come from a native control. A label that says "checked" and an
 // absent state both tell us nothing about whether the box is ticked.
-const conditions = new Map([
-  ["selected", { roles: ["tab", "radio"], value: true, label: "Selected" }],
+const conditions = new Map(
   [
-    "unselected",
-    { roles: ["tab", "radio"], value: false, label: "Unselected" },
-  ],
-  ["checked", { roles: ["checkbox", "switch"], value: true, label: "Checked" }],
-  [
-    "unchecked",
-    { roles: ["checkbox", "switch"], value: false, label: "Unchecked" },
-  ],
-  ["expanded", { roles: ["menuitem"], value: true, label: "Expanded" }],
-  ["collapsed", { roles: ["menuitem"], value: false, label: "Collapsed" }],
-]);
+    "Selected",
+    "Unselected",
+    "Checked",
+    "Unchecked",
+    "Expanded",
+    "Collapsed",
+  ].map((label) => [label.toLowerCase(), Object.freeze({ label })]),
+);
 
 // Only the compiler can supply one of these objects. A model-supplied label
 // or a JSON copy with matching fields is not a description of a predicate.
@@ -66,12 +63,12 @@ function compile(lines, allowStates) {
       throw Error("Expected a local command.");
     const command = line.trim();
     if (/^wait$/i.test(command)) return { action: "wait" };
-    const target = /^(click|wait for|expect) (.+)$/i.exec(command);
+    const target = /^(click|wait for|wait gone|expect) (.+)$/i.exec(command);
     const step = target
       ? { action: target[1].toLowerCase(), text: target[2].trim() }
       : local(command, "auto");
     if (!step) throw Error("Unknown workflow step.");
-    if (allowStates && target && step.action !== "click") {
+    if (allowStates && ["expect", "wait for"].includes(step.action)) {
       // Parse only the saved template. A runtime label never becomes syntax.
       const word = step.text.split(/\s/, 1)[0].toLowerCase();
       if (conditions.has(word) || word === "named") {
@@ -125,7 +122,7 @@ function bind({ steps, fields }, argument, single) {
   return steps.map(({ field, ...step }) => {
     if (field) step.text = inputs[field];
     if (
-      ["click", "wait for", "expect"].includes(step.action) &&
+      ["click", "wait for", "wait gone", "expect"].includes(step.action) &&
       step.text != null &&
       (!step.text.trim() || step.text.length > 96)
     )
@@ -139,9 +136,77 @@ function bind({ steps, fields }, argument, single) {
 async function pause(ms, signal, check) {
   const until = performance.now() + ms;
   for (let left = ms; left > 0; left = until - performance.now()) {
-    await delay(Math.min(left, 50), undefined, { signal });
+    await timers.setTimeout(Math.min(left, 50), undefined, { signal });
     await check();
   }
+}
+
+const goneTimeout = "Couldn’t confirm that the control disappeared.";
+
+// Race read-only I/O, never input. A helper that is slow or never replies cannot
+// extend the deadline, block Stop or hide takeover. Discard its eventual result.
+async function checkedRead(read, until, signal, check) {
+  const finished = new AbortController();
+  const watching = AbortSignal.any([signal, finished.signal]);
+  let inCheck;
+  const checkOnce = () =>
+    (inCheck ??= Promise.resolve()
+      .then(check)
+      .finally(() => {
+        inCheck = null;
+      }));
+  function fresh() {
+    signal.throwIfAborted();
+    if (performance.now() >= until) throw Error(goneTimeout);
+  }
+  fresh();
+  const takeover = async () => {
+    for (;;) {
+      await timers.setTimeout(50, undefined, { signal: watching });
+      await checkOnce();
+    }
+  };
+  try {
+    return await Promise.race([
+      takeover(),
+      timers
+        .setTimeout(until - performance.now(), undefined, { signal: watching })
+        .then(() => {
+          throw Error(goneTimeout);
+        }),
+      (async () => {
+        const result = await read(watching);
+        watching.throwIfAborted();
+        fresh();
+        if (inCheck) await inCheck;
+        watching.throwIfAborted();
+        await checkOnce();
+        fresh();
+        return result;
+      })(),
+    ]);
+  } finally {
+    finished.abort();
+  }
+}
+
+// A renamed control is not gone; a new one with the same label is not the
+// control we saw. Don't give a button priority over a list item as findLabel does.
+function goneObservation(items, step, original) {
+  const sameName = items.filter((item) => item.name === step.text);
+  const state = observeGone(!!original, sameName.length);
+  const item = sameName[0];
+  const byId =
+    original &&
+    items.find(
+      (other) => other.target.control.id === original.target.control.id,
+    );
+  if (
+    state === "ambiguous" ||
+    (original && (item !== byId || (item && item.role !== original.role)))
+  )
+    throw Error("The workflow target changed.");
+  return { state, item };
 }
 
 // The desktop executor owns the input lock and the cursor baseline. It calls
@@ -149,7 +214,34 @@ async function pause(ms, signal, check) {
 async function replay(steps, { guard, run }) {
   const { signal } = guard;
   let expectedWindow;
+  let expectedFrame;
   let pending = [];
+  const hasGone = (required) =>
+    required.some(({ step }) => step.action === "wait gone");
+  async function completeWindow(
+    window,
+    check,
+    until = performance.now() + 4000,
+    frame = expectedFrame,
+  ) {
+    const snapshot = await checkedRead(
+      () => guard.controlSnapshot({ named: true, strict: true }),
+      until,
+      signal,
+      check,
+    );
+    if (!snapshot)
+      throw Error("Couldn’t check all controls in the active window.");
+    if (
+      (window && window !== snapshot.window) ||
+      (frame &&
+        ["x", "y", "width", "height"].some(
+          (key) => frame[key] !== snapshot.frame[key],
+        ))
+    )
+      throw Error("The active window changed.");
+    return snapshot;
+  }
   function sameWindow(items) {
     if (
       expectedWindow &&
@@ -158,9 +250,11 @@ async function replay(steps, { guard, run }) {
       throw Error("The active window changed.");
   }
   function satisfied(item, condition) {
-    return (
-      condition.roles.includes(item.role) &&
-      item.target.control.state === condition.value
+    const state = item.target.control.state;
+    return matchesState(
+      item.role,
+      conditionLabel(condition),
+      typeof state === "boolean" ? state : undefined,
     );
   }
   async function confirm(item, check) {
@@ -171,11 +265,51 @@ async function replay(steps, { guard, run }) {
     await check();
     signal.throwIfAborted();
   }
+  async function waitGone(step, check) {
+    const until = performance.now() + 4000;
+    let seen;
+    for (;;) {
+      const { items, window, frame } = await completeWindow(
+        expectedWindow,
+        check,
+        until,
+      );
+      expectedWindow ??= window;
+      expectedFrame ??= frame;
+      requireConditions(items, pending);
+      const { state, item } = goneObservation(items, step, seen);
+      if (state === "gone") {
+        pending.push({ step, original: seen });
+        return;
+      }
+      if (state === "seen") {
+        const live = await checkedRead(
+          () => guard.access.run("matches", item.target),
+          until,
+          signal,
+          check,
+        );
+        if (live !== true) throw Error("The workflow target changed.");
+        seen ??= item;
+      }
+      await checkedRead(
+        (signal) => timers.setTimeout(150, undefined, { signal }),
+        until,
+        signal,
+        check,
+      );
+    }
+  }
   // Bind a condition to the original control, not just its label. A moving
   // tab can still be the right one. A new tab named the same is a new target.
   function requireConditions(items, required) {
     const states = [];
     for (const { step, original } of required) {
+      if (step.action === "wait gone") {
+        if (goneObservation(items, step, original).state !== "gone")
+          throw Error("The workflow target changed.");
+        continue;
+      }
       const item = findLabel(items, { label: step.text });
       if (
         !item ||
@@ -197,16 +331,23 @@ async function replay(steps, { guard, run }) {
       await pause(400, signal, check);
       return;
     }
+    if (step.action === "wait gone") return waitGone(step, check);
     const waiting = step.action === "wait for";
     const named = step.action === "click" && step.text;
     if (waiting || step.action === "expect") {
       const until = performance.now() + 4000;
       for (;;) {
-        const items = await guard.map({ named: true });
+        const strict = hasGone(pending);
+        const snapshot =
+          strict && (await completeWindow(expectedWindow, check, until));
+        const items = snapshot
+          ? snapshot.items
+          : await guard.map({ named: true });
         signal.throwIfAborted();
-        await check();
+        if (!strict) await check();
         signal.throwIfAborted();
-        if (step.condition) {
+        if (snapshot) expectedWindow ??= snapshot.window;
+        else if (step.condition) {
           // A window can be identifiable before its controls have loaded.
           const window = items[0]?.target.window || (await guard.looked);
           signal.throwIfAborted();
@@ -233,15 +374,23 @@ async function replay(steps, { guard, run }) {
     signal.throwIfAborted();
     if (!frame) throw Error("No current screen. Paused.");
     guard.saw?.(frame);
-    await guard.observe(frame, false, { named: !!named || pending.length > 0 });
+    const strict = hasGone(pending);
+    const snapshot = strict && (await completeWindow(expectedWindow, check));
+    await guard.observe(frame, false, {
+      named: !!named || pending.length > 0,
+      snapshot,
+    });
     signal.throwIfAborted();
     if (named || expectedWindow) {
       const items = await guard.observation.map;
       signal.throwIfAborted();
       sameWindow(items);
-      if (expectedWindow && !items.length)
+      if (expectedWindow && !snapshot && !items.length)
         throw Error("The active window changed.");
+      const window = expectedWindow;
+      const pinnedFrame = expectedFrame;
       expectedWindow = undefined;
+      expectedFrame = undefined;
       const required = pending;
       pending = [];
       requireConditions(items, required);
@@ -256,9 +405,15 @@ async function replay(steps, { guard, run }) {
       if (required.length) {
         // A person can spend time reading an approval. Keep a read-only
         // check for the Guard to repeat after that question, before input.
-        guard.observation.recheckConditions = async () => {
+        const observation = guard.observation;
+        const recheck = async () => {
           signal.throwIfAborted();
-          const current = await guard.map({ named: true });
+          if (guard.observation !== observation)
+            throw Error("The workflow target changed.");
+          const current = strict
+            ? (await completeWindow(window, check, undefined, pinnedFrame))
+                .items
+            : await guard.map({ named: true });
           signal.throwIfAborted();
           await check();
           signal.throwIfAborted();
@@ -266,7 +421,11 @@ async function replay(steps, { guard, run }) {
           // able to confirm the state on each of those live controls.
           for (const control of requireConditions(current, required))
             await confirm(control, check);
+          if (guard.observation !== observation)
+            throw Error("The workflow target changed.");
         };
+        observation.recheckConditions = recheck;
+        if (strict) observation.beforeInput = recheck;
       }
       if (item) return { action: "click", x: item.x, y: item.y };
     }

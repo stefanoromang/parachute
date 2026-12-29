@@ -168,6 +168,18 @@ const contains = (box, { x, y }) =>
   x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
 const within = (box) =>
   box.x >= 0 && box.y >= 0 && box.x + box.w <= 1000 && box.y + box.h <= 1000;
+const wholeFrame = (frame, bounds) =>
+  frame &&
+  [frame, bounds].every(
+    (box) =>
+      [box.x, box.y, box.width, box.height].every(Number.isFinite) &&
+      box.width > 0 &&
+      box.height > 0,
+  ) &&
+  frame.x >= bounds.x &&
+  frame.y >= bounds.y &&
+  frame.x + frame.width <= bounds.x + bounds.width &&
+  frame.y + frame.height <= bounds.y + bounds.height;
 // Whether keys clearly go to another window or control than before.
 const left = (from, to) =>
   !!from &&
@@ -360,48 +372,78 @@ class Guard {
   }
   // A local name search must be able to rule out a second match. Only the
   // kind of search, never the requested words, goes to the desktop helper.
-  map({ at = this.backgroundAnchor, named = false, previewOnly = false } = {}) {
+  async controlSnapshot({
+    at = this.backgroundAnchor,
+    named = false,
+    previewOnly = false,
+    strict = false,
+  } = {}) {
     const bounds = this.bounds();
     const { signal } = this;
-    const snapshot = (async () => {
-      if (!bounds) return null;
-      if (!at && this.multiple()) {
-        const away = await this.otherScreen();
-        if (signal.aborted || away == null) return null;
-        if (away)
-          at = {
-            x: Math.floor(bounds.x + bounds.width / 2),
-            y: Math.floor(bounds.y + bounds.height / 2),
-          };
-      }
-      if (this.scope?.active) {
-        if (at) return null;
-        await this.scope.verify();
-        signal.throwIfAborted();
-      }
-      const found = await this.access.run("snapshot", { at, named });
-      if (
-        signal.aborted ||
-        (this.scope?.active && !(await this.scope.snapshot(found)))
-      )
-        return null;
-      if (signal.aborted) return null;
-      if (at && found?.window && !previewOnly) {
-        this.backgroundWindow ??= found.window;
-        if (this.backgroundWindow !== found.window) return null;
-        this.backgroundAnchor = at;
-      }
-      return found;
-    })();
+    if (!bounds) return null;
+    if (!at && this.multiple()) {
+      const away = await this.otherScreen();
+      if (signal.aborted || away == null) return null;
+      if (away)
+        at = {
+          x: Math.floor(bounds.x + bounds.width / 2),
+          y: Math.floor(bounds.y + bounds.height / 2),
+        };
+    }
+    if (strict && (at || !named)) return null;
+    if (this.scope?.active) {
+      if (at) return null;
+      await this.scope.verify();
+      signal.throwIfAborted();
+    }
+    const found = await this.access.run("snapshot", {
+      at,
+      named,
+      ...(strict && { strict }),
+    });
+    if (
+      signal.aborted ||
+      (this.scope?.active && !(await this.scope.snapshot(found)))
+    )
+      return null;
+    if (signal.aborted) return null;
+    if (at && found?.window && !previewOnly) {
+      this.backgroundWindow ??= found.window;
+      if (this.backgroundWindow !== found.window) return null;
+      this.backgroundAnchor = at;
+    }
+    const items = controlMap(found, bounds, named);
+    if (
+      strict &&
+      (found?.complete !== true ||
+        (found.truncated !== undefined && found.truncated !== false) ||
+        typeof found.window !== "string" ||
+        !found.window.trim() ||
+        !wholeFrame(found.frame, bounds) ||
+        !Array.isArray(found.controls) ||
+        items.length !== found.controls.length ||
+        !items.every(
+          ({ target: { control } }) =>
+            control.id.trim() && wholeFrame(control, found.frame),
+        ) ||
+        new Set(items.map((item) => item.target.control.id)).size !==
+          items.length)
+    )
+      return null;
+    if (at) for (const item of items) item.target.at = at;
+    return {
+      window: found?.window,
+      items,
+      ...(strict && { frame: { ...found.frame } }),
+    };
+  }
+  map(options) {
+    const snapshot = this.controlSnapshot(options);
     this.looked = snapshot.then(
       (s) => s?.window || "",
       () => "",
     );
-    return snapshot.then((s) => {
-      const items = bounds ? controlMap(s, bounds, named) : [];
-      if (at) for (const item of items) item.target.at = at;
-      return items;
-    });
+    return snapshot.then((s) => s?.items ?? []);
   }
   // Whether the window with the keyboard is on another screen. True only if none
   // of it is on the shared one. Null if that isn't clear, and then nothing may
@@ -581,7 +623,7 @@ class Guard {
   async observe(
     frame,
     share = false,
-    { named = false, pointOnly = false } = {},
+    { named = false, pointOnly = false, snapshot } = {},
   ) {
     this.capture = null;
     if (!frame) {
@@ -601,9 +643,10 @@ class Guard {
       }
       this.notice(frame);
     }
+    if (snapshot) this.looked = Promise.resolve(snapshot.window);
     const current = (this.observation = {
       frame,
-      map: this.map({ named }),
+      map: snapshot ? Promise.resolve(snapshot.items) : this.map({ named }),
       focus: this.sights.get(frame) ?? null,
       hands: frame === this.newest ? this.newestHands : null,
       app: this.front()?.id,
@@ -1034,6 +1077,7 @@ class Guard {
       const press = (target) =>
         this.access.run("press", { ...target, check: verify });
       try {
+        if (observation?.beforeInput) await observation.beforeInput();
         ok = await press(item.target);
         if (ok === "changed" && !paused) {
           const again = await this.sameControl(before, step);
@@ -1250,7 +1294,9 @@ class Guard {
       frame = await this.read();
       signal.throwIfAborted();
       if (!(await stayed())) return null;
-      calm = this.patchMatches(last, frame, step, area);
+      calm = this.patchMatches(last, frame, step, area, null, {
+        settling: true,
+      });
     }
     // Once more, because they can do something at any time.
     if (!(await stayed())) return null;

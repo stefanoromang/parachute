@@ -9,6 +9,7 @@ const {
 const { question } = require("./question");
 const { clickPatch } = require("./map");
 const { everywhere, onTop } = require("../visibility");
+const { visionSettled } = require("../rust-core");
 
 // Compare the same patch of the proposed and current view. This catches a
 // moving target even when the app offers no usable accessibility metadata.
@@ -64,11 +65,16 @@ const few = 78;
 // About a button and what lights up around it.
 const beside = { width: 360, height: 108 };
 // With `except`, whether everything but what's around that click is the same.
-function patchMatches(old, current, step, area, except) {
+function patchMatches(old, current, step, area, except, { settling } = {}) {
   if (!old || !current) return false;
-  if (old === current) return !nativeImage.createFromDataURL(old).isEmpty();
-  const a = region(old, step, null, area),
-    b = region(current, step, null, area);
+  if (old === current) {
+    if (nativeImage.createFromDataURL(old).isEmpty()) return false;
+    if (!settling) return true;
+    const image = region(old, step, null, area);
+    return quietThumbnails(image, image);
+  }
+  const a = region(old, step, null, area);
+  const b = region(current, step, null, area);
   const size = a.getSize(),
     other = b.getSize();
   if (size.width !== other.width || size.height !== other.height) return false;
@@ -94,7 +100,25 @@ function patchMatches(old, current, step, area, except) {
       ++different > limit
     )
       return false;
-  return true;
+  // Only the optional fresh look asks about a fade; it can veto this match,
+  // never excuse a full-resolution mismatch or establish an action outcome.
+  return !settling || quietThumbnails(a, b);
+}
+
+function quietThumbnails(a, b) {
+  const sample = (image) => image.resize({ width: 96, height: 54 }).toBitmap();
+  let before, after;
+  try {
+    before = sample(a);
+    after = a === b ? before : sample(b);
+    return visionSettled(before, after) === true;
+  } catch {
+    // A missing thumbnail or a failed comparison isn't a quiet reading.
+    return false;
+  } finally {
+    before?.fill(0);
+    after?.fill(0);
+  }
 }
 const apart = (a, b, i) =>
   Math.abs(a[i] - b[i]) +

@@ -1270,6 +1270,78 @@ test("Guide refuses workflow writes and mixed replay; Dry run checks each write 
   );
 });
 
+test("the bar can run wait gone in Guide and Dry run; a changed condition at final keyboard dispatch sends no key", async (t) => {
+  const control = {
+    id: "loading",
+    role: "button",
+    name: "Cancel loading",
+    x: 30,
+    y: 40,
+    width: 90,
+    height: 30,
+  };
+  let reads = 0,
+    keyLooks = 0,
+    appearedAgain = false;
+  let changeAtSend = true;
+  const s = modeDesktop(t, "drive", {
+    driver: {
+      keyboardTarget: () => {
+        if (changeAtSend && ++keyLooks > 1) appearedAgain = true;
+        return "editor";
+      },
+    },
+    options: {
+      access: {
+        close() {},
+        focus: async () => ({
+          window: "editor",
+          field: { id: "field", x: 30, y: 40, width: 80, height: 30 },
+        }),
+        async run(method, target) {
+          if (method === "matches") return target.control.id === "loading";
+          assert.equal(method, "snapshot");
+          if (!target.strict) return { window: "editor", controls: [] };
+          const controls = ++reads === 1 || appearedAgain ? [control] : [];
+          return {
+            window: "editor",
+            frame: { x: 0, y: 0, width: 1000, height: 800 },
+            complete: true,
+            truncated: false,
+            controls,
+          };
+        },
+      },
+    },
+  });
+  await s.send('save workflow read ["wait gone Cancel loading"]');
+  await s.send('save workflow next ["wait gone Cancel loading","press tab"]');
+  await s.send("run workflow next");
+  assert(appearedAgain);
+  assert.deepEqual(s.calls, []);
+  assert.match(JSON.stringify(s.submit.last()), /target changed/);
+  changeAtSend = false;
+  await s.submit.setMode("guide");
+  reads = 0;
+  appearedAgain = false;
+  await s.send("run workflow next");
+  assert.match(JSON.stringify(s.submit.last()), /Switch to Drive/);
+  assert.equal(reads, 0);
+  await s.send("run workflow read");
+  assert.match(JSON.stringify(s.submit.last()), /Workflow complete/);
+  s.accept = true;
+  await s.submit.setMode("dry-run");
+  reads = 0;
+  s.accept = false;
+  await s.send("run workflow read");
+  assert.equal(s.reviews.at(-1).step.action, "preview");
+  assert.equal(reads, 0);
+  s.accept = true;
+  await s.send("run workflow read");
+  assert.match(JSON.stringify(s.submit.last()), /Workflow complete/);
+  assert.deepEqual(s.calls, []);
+});
+
 test("direct browser commands check mode before opening, closing or committing and retain the page review", async (t) => {
   const effects = [];
   const browser = {

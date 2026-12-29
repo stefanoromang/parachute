@@ -113,6 +113,11 @@ const korean = {
   "Look closer": "확대해서 보기",
   "Check for control": "항목 확인",
   "Wait for control": "항목 기다리기",
+  "Wait for control to disappear": "항목이 사라질 때까지 기다리기",
+  "Unexpected Rust core imports.":
+    "Rust 모듈이 허용되지 않은 외부 함수를 요청했습니다.",
+  "Incompatible Parachute Rust core.":
+    "이 Rust 모듈은 현재 Parachute 버전과 호환되지 않습니다.",
   "Learn workflow": "워크플로 학습",
   "Save workflow": "워크플로 저장",
   "Delete workflow": "워크플로 삭제",
@@ -1318,6 +1323,10 @@ const korean = {
   "No current screen. Paused.": "현재 화면을 볼 수 없어 일시 정지했습니다.",
   "The active window changed.": "사용 중인 창이 바뀌었습니다.",
   "The workflow target changed.": "워크플로에서 사용할 대상이 바뀌었습니다.",
+  "Couldn’t confirm that the control disappeared.":
+    "항목이 사라졌는지 확인할 수 없습니다.",
+  "Couldn’t check all controls in the active window.":
+    "현재 창의 항목을 모두 확인할 수 없습니다.",
   "Expected one matching control in the active window.":
     "현재 창에서 조건에 맞는 항목이 정확히 하나인지 확인하지 못했습니다.",
   "Check the workflow name and arguments.":
@@ -1513,6 +1522,10 @@ const simplifiedChinese = {
   "Look closer": "放大查看",
   "Check for control": "检查控件",
   "Wait for control": "等待控件",
+  "Wait for control to disappear": "等待控件消失",
+  "Unexpected Rust core imports.": "Rust 模块请求了不允许使用的外部函数。",
+  "Incompatible Parachute Rust core.":
+    "此 Rust 模块与当前版本的 Parachute 不兼容。",
   "Learn workflow": "学习工作流",
   "Save workflow": "保存工作流",
   "Delete workflow": "删除工作流",
@@ -2667,6 +2680,9 @@ const simplifiedChinese = {
   "No current screen. Paused.": "看不到当前屏幕，已暂停。",
   "The active window changed.": "当前窗口已改变。",
   "The workflow target changed.": "工作流的目标已改变。",
+  "Couldn’t confirm that the control disappeared.": "无法确认控件是否已消失。",
+  "Couldn’t check all controls in the active window.":
+    "无法检查当前窗口中的所有控件。",
   "Expected one matching control in the active window.":
     "无法确认当前窗口中恰好有一个符合条件的控件。",
   "Check the workflow name and arguments.": "请检查工作流的名称和输入内容。",
@@ -2858,6 +2874,10 @@ const traditionalChinese = {
   "Look closer": "放大檢視",
   "Check for control": "檢查控制項",
   "Wait for control": "等待控制項",
+  "Wait for control to disappear": "等待控制項消失",
+  "Unexpected Rust core imports.": "Rust 模組要求使用不允許的外部函式。",
+  "Incompatible Parachute Rust core.":
+    "此 Rust 模組與目前的 Parachute 版本不相容。",
   "Learn workflow": "學習工作流程",
   "Save workflow": "儲存工作流程",
   "Delete workflow": "刪除工作流程",
@@ -4013,6 +4033,10 @@ const traditionalChinese = {
   "No current screen. Paused.": "看不到目前的螢幕，已暫停。",
   "The active window changed.": "目前的視窗已變更。",
   "The workflow target changed.": "工作流程的目標已變更。",
+  "Couldn’t confirm that the control disappeared.":
+    "無法確認控制項是否已消失。",
+  "Couldn’t check all controls in the active window.":
+    "無法檢查目前視窗中的所有控制項。",
   "Expected one matching control in the active window.":
     "無法確認目前視窗中剛好有一個符合條件的控制項。",
   "Check the workflow name and arguments.": "請檢查工作流程的名稱和輸入內容。",

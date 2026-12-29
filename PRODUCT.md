@@ -891,6 +891,8 @@ run workflow find-text with ferry tickets
 
 Besides the built-in commands, a workflow can `wait`, `wait for` a button to appear, `expect` that it’s there, and `click` it by name. Control names can have up to 96 characters. Parachute checks fixed names when you save and values you fill in when you run the workflow.
 
+`wait gone Cancel loading` waits up to four seconds to see one control named **Cancel loading** and then see it disappear from the same foreground window. The name is literal and case-sensitive. An initial absence doesn’t count. A partial search, missing window, renamed control or duplicate name can’t release the next step. This is a local, read-only workflow check, not a new AI tool. [Example and limits](docs/commands.md#save-and-replay-a-workflow)
+
 Each run starts at the first step. If you’ve already advanced a page by hand, a check such as `expect Current page 1` can prevent a second click on **Next**. Choose a control unique to that page or check which tab is selected.
 
 To start from a task, type `learn workflow find-text`, then ask Parachute to do the steps. The bar counts up to eight. Type `review workflow` to see and edit the proposed command. Enter saves the draft. **Stop**, Escape or `cancel workflow` discards it. If a step fails, can’t be verified or can’t be included, Parachute discards the whole draft. Learning ends after five idle minutes before review.
@@ -910,6 +912,7 @@ When all the page tabs stay visible, save `["expect selected Page 1","click Next
 | **FLOW-7** | Dry run shows the control’s full name and the required state for each `expect` or `wait for` step. Before input, including after approval, confirm that each required state still belongs to one matching control in the same window. On Windows a separate read-only helper repeats the named search during replay. A partial list cannot pass it. Preserve older saved labels literally. |
 | **FLOW-8** | A sentence ending or “please” after a workflow name can be ignored. A saved name that ends with “please” comes first. To delete a workflow, “please” needs a comma in front, so `delete workflow say please` never deletes `say`. Preserve punctuation in typed values, and never turn a punctuation-only voice input after `with` into a different workflow name. |
 | **FLOW-9** | Learning starts only from the bar. It keeps supported actions in memory as templates. Typed values and click targets become fresh inputs. It never records personal keystrokes, screen content, requests or replies. Editing is local, even when the command is incomplete. Only a separate, valid save can write a file. |
+| **FLOW-10** | `wait gone` needs a verified sighting and a fresh, complete search in the same window with neither the name nor the original control present. Recheck before dependent input, including after approval. Guide permits the read-only check; Dry run names the control before Run. `wait for gone …` still searches for a literal name. |
 
 **Code and tests.** [Workflows](app/workflows.js) and [learning](app/workflow-learning.js) have [replay tests](test/workflows.test.js), [bar command tests](test/typed-command.test.js) and a [smoke test](scripts/smoke-workflows.js) in a real window. [How to write one](docs/commands.md#save-and-replay-a-workflow)
 

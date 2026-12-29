@@ -15,6 +15,16 @@ function nativeImage(bitmap, { width, height }) {
     isEmpty: () => !bitmap.length,
     getSize: () => ({ width, height }),
     toBitmap: () => bitmap,
+    resize({ width: w, height: h }) {
+      const out = Buffer.alloc(w * h * 4);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const row = Math.floor((y * height) / h) * width;
+          const i = (row + Math.floor((x * width) / w)) * 4;
+          bitmap.copy(out, (y * w + x) * 4, i, i + 4);
+        }
+      return nativeImage(out, { width: w, height: h });
+    },
     crop(r) {
       assert(r.x >= 0 && r.y >= 0 && r.width > 0 && r.height > 0);
       assert(r.x + r.width <= width && r.y + r.height <= height);
@@ -1269,6 +1279,64 @@ const skip = async (desk, step, ran) => {
   assert.match(error.message, changed);
   return desk.guard.lookAgain(error, ran);
 };
+
+test("after refusing a stale click, the fresh look waits out a faint local redraw, not a clock elsewhere", async () => {
+  // Exactly one 12 × 9 tile in the thumbnail of the ordinary click patch.
+  places.fade = box(720, 450, 60, 36);
+  async function replay(shades, clock, baseline) {
+    const desk = desktop();
+    if (baseline)
+      desk.guard.patchMatches = (a, b, step, area, except) =>
+        patchMatches(a, b, step, area, except);
+    await desk.look();
+    desk.draw("fade", 60);
+    const error = await desk.guard.before(click, fine).then(
+      () => assert.fail("The original click must remain refused"),
+      (e) => e,
+    );
+    assert.match(error.message, changed);
+    let ticks = 0;
+    desk.onWait = () => {
+      desk.draw("fade", shades[Math.min(ticks++, shades.length - 1)]);
+      if (clock) desk.draw("clock", ticks % 2 ? 0 : 180);
+    };
+    assert.match(await desk.guard.lookAgain(error), /was not sent.*Inspect/);
+    await assert.rejects(desk.guard.before(click, fine), /new screen/);
+    return [ticks, JSON.parse(desk.last()).fade];
+  }
+  // Same replay through the old full-resolution check alone, then with the
+  // local tile check. Twelve gray levels fall below the old per-pixel cutoff.
+  for (const [name, shades, clock, old, now] of [
+    ["unchanged", [60], false, [1, 60], [1, 60]],
+    ["motion elsewhere", [60], true, [1, 60], [1, 60]],
+    ["one-frame flash", [72, 60], false, [1, 72], [3, 60]],
+    ["local fade", [72, 84], true, [1, 72], [3, 84]],
+  ]) {
+    assert.deepEqual(await replay(shades, clock, true), old, name);
+    assert.deepEqual(await replay(shades, clock, false), now, name);
+  }
+});
+
+test("equal brightness cannot override a full-resolution color mismatch on a fresh look", (t) => {
+  // Rec.601 gives these two colors the same luma: 77 × 150 = 150 × 77.
+  for (const [name, bgra] of [
+    ["red patch", [0, 0, 150, 255]],
+    ["green patch", [0, 77, 0, 255]],
+  ]) {
+    pictures.set(
+      name,
+      Buffer.alloc(size.width * size.height * 4, Buffer.from(bgra)),
+    );
+    t.after(() => pictures.delete(name));
+  }
+  assert.equal(
+    patchMatches("red patch", "green patch", click, null, null, {
+      settling: true,
+    }),
+    false,
+  );
+});
+
 test("a click whose target changed while the AI was thinking is decided again", async () => {
   places.button = box(680, 430, 80, 40);
   for (const counted of [true, false]) {

@@ -88,6 +88,17 @@ For example, `expect unchecked Preview` needs a unique **Preview** control that 
 
 To look for a label that starts with a check word or “named”, use `expect named Selected photos` or `wait for named Selected photos`. Existing saved names, values supplied when you run a workflow, and names after `click` keep their literal meaning.
 
+To wait for a button to go away, save the first line below. Run the second line while your reader shows a **Cancel loading** button that disappears when loading finishes.
+
+```text
+save workflow finish-loading ["wait gone Cancel loading"]
+run workflow finish-loading
+```
+
+`wait gone` needs to see one control with that exact name, including capitalization, then see it disappear from the **same foreground window**, within four seconds. An empty first look is not success. A renamed or replaced control, two matching names, a filtered or unfinished search, or a different window stops the workflow. Before the next input, including after an approval, Parachute checks again. `wait for Gone fishing` still waits for a control *named* **Gone fishing** to appear.
+
+Save in Drive or Dry run. Guide can replay the check by itself; it refuses the whole workflow if it includes an input. Dry run shows the name and waits for **Run** before starting the check. On macOS or X11 (100% scale on X11), keep the whole window on the shared display without moving or resizing it. If the app’s accessibility data is incomplete, Parachute stops rather than guessing. Windows, Wayland and **One window only** do not currently support this check. It doesn’t read field values, send the label to an AI or ask for another permission.
+
 - `wait` pauses for 400 ms. `wait for` looks for a uniquely named accessible control for about four seconds. `expect` checks once.
 - `click Reports` looks up the control again before the click. Consecutive conditions and the next action must match the same active window. A search that times out or stops early can’t establish a unique match. If the search can’t finish, try narrowing the view in the app before running the workflow again.
 - Clicks, typing, most keyboard shortcuts, recording and copying screen regions require approval even if you’ve reduced prompts for model actions. Press Escape or Stop to interrupt. A failed check skips the remaining steps. Completed steps stay in effect.

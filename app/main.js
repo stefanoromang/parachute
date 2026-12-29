@@ -3334,6 +3334,8 @@ async function execute(
       if (windowOnly.active) scopedBatch([s]);
     }
     const a = s.action;
+    // A workflow wait can finish long before the next key or pointer dispatch.
+    const beforeInput = resolveStep && guard.observation?.beforeInput;
     if (token !== epoch) throw Error("Cancelled");
     const pointerInput = a.includes("click") || a === "scroll";
     physical = pointerInput || ["press", "type", "move", "open"].includes(a);
@@ -3481,6 +3483,7 @@ async function execute(
     const clicking = async (place) => {
       if (before.confirm) await before.confirm(place);
       if (previewTarget) await previewTarget(step, true);
+      if (beforeInput) await beforeInput();
       signal.throwIfAborted();
       checkCapture?.();
       const double = a === "double_click" ? 2 : 1;
@@ -3541,12 +3544,14 @@ async function execute(
           type: "image/png",
         },
       );
+      if (beforeInput) await beforeInput();
       await clipboard.write([new ClipboardItem({ "image/png": image })]);
       result = localOnly ? tr("Screenshot copied") : "Screenshot copied";
       continue;
     }
     if (a === "record") {
       if (previewTarget) await previewTarget();
+      if (beforeInput) await beforeInput();
       signal.throwIfAborted();
       ui("record", s.seconds);
       const data = await media("record", s.seconds);
@@ -3564,6 +3569,7 @@ async function execute(
     if (a === "open") {
       if (!localOnly) await check();
       if (previewTarget) await previewTarget();
+      if (beforeInput) await beforeInput();
       signal.throwIfAborted();
       if (localOnly) {
         await openLocal(s.text, signal);
@@ -3619,7 +3625,10 @@ async function execute(
         if (previewTarget) await previewTarget(step);
         checkCapture?.();
         checkDisplay();
-        if (a === "scroll") return driver.scroll(s.dy);
+        if (a === "scroll") {
+          if (beforeInput) await beforeInput();
+          return driver.scroll(s.dy);
+        }
         tapPointer();
         return clicking(place);
       };
@@ -3705,6 +3714,7 @@ async function execute(
       if (a === "scroll") {
         await check();
         if (previewTarget) await previewTarget(step, true);
+        if (beforeInput) await beforeInput();
         signal.throwIfAborted();
         await driver.scroll(s.dy);
       }
@@ -3714,6 +3724,7 @@ async function execute(
     }
     if (a === "press") {
       await checkKeys();
+      if (beforeInput) await beforeInput();
       // Otherwise our global stop shortcut intercepts Escape before it
       // reaches the active app (e.g. leaving a text box in Excalidraw).
       const sendEscape =
@@ -3730,6 +3741,13 @@ async function execute(
         if (sendEscape && token === epoch && (busy || voice)) watchEscape();
       }
     }
+    // Recheck immediately before the first text event, not once per character.
+    // Existing focus, field and Stop checks still guard the rest of the text.
+    let beforeText = beforeInput;
+    const checkText = async () => {
+      await beforeText();
+      beforeText = null;
+    };
     if (a === "type" && driver.gnome && !(await driver.typable(s.text)))
       // Terminals paste from the selection, other apps from the clipboard.
       await paste(s.text, {
@@ -3741,6 +3759,7 @@ async function execute(
           await checkKeys();
         },
         send: async () => {
+          if (beforeText) await checkText();
           await driver.paste();
           await delay(250);
         },
@@ -3753,6 +3772,7 @@ async function execute(
           await check();
           await stays?.();
           checkCapture?.();
+          if (beforeText) await checkText();
         },
         (ms) => {
           if (!localOnly && token === epoch) live?.typingPause?.(ms);
@@ -3770,6 +3790,7 @@ async function execute(
         for (const character of s.text) {
           const start = performance.now();
           await checkKeys();
+          if (beforeText) await checkText();
           signal.throwIfAborted();
           await driver.type(character, signal, target, check);
           if (!localOnly && token === epoch)
@@ -3789,6 +3810,7 @@ async function execute(
             ? s.text.match(/.{1,60}/gsu)
             : [s.text]) {
         await checkKeys();
+        if (beforeText) await checkText();
         await driver.type(chunk, signal);
         await delay(mac ? macRest(chunk) : 12);
       }

@@ -6,6 +6,7 @@ const os = require("node:os");
 const { isWorkflow, workflow } = require("../app/workflows");
 const { learningCommand, WorkflowLesson } = require("../app/workflow-learning");
 const { local, maxSteps } = require("../app/commands");
+const { enforceMode } = require("../app/control-mode");
 const ChatCompletions = require("../app/chat-completions");
 const LocalVision = require("../app/local-vision");
 const { Guard } = require("../app/controls/guard");
@@ -157,6 +158,76 @@ test("a model cannot supply a workflow predicate or make it part of a desktop pr
     (s) => s,
   );
   assert.equal(details, "1. Type text · actual text");
+});
+
+test("Guide permits a disappearance check alone; Dry run previews its literal name without running it on Cancel", async (t) => {
+  const { run, options, actions } = setup(t);
+  await run('save workflow watch ["wait gone {{name}}"]');
+  await run('save workflow mixed ["wait gone {{name}}","press tab"]');
+  let mode = "guide";
+  let allowed = 0;
+  const previews = [];
+  options.run = (steps) =>
+    enforceMode(steps, () => allowed++, {
+      mode: () => mode,
+      signal: options.guard.signal,
+      ask: (batch) => {
+        const proposal = { step: { action: "preview" }, batch };
+        assert.throws(() => question(proposal, (s) => s), /Unsupported/);
+        previews.push(
+          question({ ...proposal, workflow: true }, (s) => s).details,
+        );
+        return false;
+      },
+    });
+  await run("run workflow watch with Checked box");
+  await assert.rejects(
+    run("run workflow mixed with Checked box"),
+    /Switch to Drive/,
+  );
+  assert.equal(allowed, 1);
+  mode = "dry-run";
+  await assert.rejects(
+    run("run workflow watch with Checkedㅤbox"),
+    /Preview cancelled/,
+  );
+  assert.deepEqual(previews, [
+    "1. Wait for control to disappear · Checked[U+3164]box",
+  ]);
+  assert.equal(allowed, 1);
+  assert.deepEqual(actions, []);
+});
+
+test("wait gone validates templates and runtime fields before the first step; wait for gone stays a name", async (t) => {
+  const { run, actions, file, guard } = setup(t);
+  fs.writeFileSync(file, JSON.stringify({ old: ["wait for gone fishing"] }));
+  guard.map = async () => [named("Gone fishing", "button", undefined, 100)];
+  assert.equal(await run("run workflow old"), "Workflow complete");
+  await run('save workflow literal ["wait for gone fishing"]');
+  assert.equal(await run("run workflow literal"), "Workflow complete");
+  for (const line of [
+    "wait gone",
+    "wait gone {{bad name}}",
+    "wait gone " + "a".repeat(97),
+  ])
+    await assert.rejects(
+      run("save workflow bad " + JSON.stringify(["new tab", line])),
+    );
+  await run('save workflow bound ["new tab","wait gone {{item}}"]');
+  const before = fs.readFileSync(file, "utf8");
+  for (const input of [
+    {},
+    { item: 2 },
+    { item: "  " },
+    { item: "a".repeat(97) },
+    { item: "Yes", extra: "No" },
+  ])
+    await assert.rejects(
+      run("run workflow bound " + JSON.stringify(input)),
+      /inputs|control name/,
+    );
+  assert.deepEqual(actions, []);
+  assert.equal(fs.readFileSync(file, "utf8"), before);
 });
 
 test("learning, editing and discarding need the bar, even on a typo", async (t) => {
@@ -381,6 +452,327 @@ function named(name, role, state, x) {
   Object.assign(item.target.control, { role, state });
   return item;
 }
+
+const loading = {
+  id: "progress",
+  name: "Cancel loading",
+  role: "button",
+  x: 10,
+  y: 10,
+  width: 80,
+  height: 30,
+};
+const view = (...controls) => ({
+  window: "reader",
+  frame: { x: 0, y: 0, width: 900, height: 600 },
+  complete: true,
+  truncated: false,
+  controls,
+});
+
+// Exercise the real map, resolver and review. Only the desktop's replies and input are synthetic.
+async function watch(
+  t,
+  scans,
+  {
+    lines = ["wait gone Cancel loading", "press tab"],
+    matches = () => true,
+    approve = assert.fail,
+    check,
+    scope,
+  } = {},
+) {
+  const s = setup(t, check);
+  const lookups = [];
+  const guard = new Guard({
+    access: {
+      close() {},
+      async run(method, target) {
+        if (method === "matches") return matches(target);
+        assert.equal(method, "snapshot");
+        lookups.push(target);
+        return typeof scans === "function"
+          ? scans()
+          : scans.length > 1
+            ? scans.shift()
+            : scans[0];
+      },
+    },
+    bounds: () => ({ x: 0, y: 0, width: 1000, height: 1000 }),
+    read: async () => "same picture",
+    patchMatches: () => true,
+    delay: async () => {},
+    approve,
+    scope,
+  });
+  s.options.guard = guard;
+  const execute = s.options.run;
+  s.options.run = (batch, resolve) =>
+    execute(batch, async (step, check) => {
+      const action = await resolve(step, check);
+      if (action) await guard.before(action, check, { requireReview: true });
+      return action;
+    });
+  await s.run("save workflow watch " + JSON.stringify(lines));
+  return { ...s, guard, lookups, replay: () => s.run("run workflow watch") };
+}
+
+test("wait gone verifies the literal control, then a complete empty window; replay values stay local on the voice route", async (t) => {
+  const control = { ...loading, name: "Checked loading" };
+  const verified = [];
+  const s = await watch(t, [view(control), view()], {
+    lines: ["wait gone {{control}}", "press tab"],
+    matches: (target) => {
+      verified.push(target);
+      return true;
+    },
+  });
+  const saved = fs.readFileSync(s.file, "utf8");
+  assert.equal(
+    await s.run("Run workflow watch with Checked loading", true),
+    "Workflow complete",
+  );
+  assert.deepEqual(s.actions, [{ action: "press", text: "tab" }]);
+  assert.deepEqual(verified, [{ window: "reader", control }]);
+  assert(s.lookups.length >= 4); // seen, absent, before the next step, immediately before input
+  assert(s.lookups.every((r) => r.named && r.strict && !r.at));
+  assert.equal(fs.readFileSync(s.file, "utf8"), saved);
+  assert(!saved.includes("Checked loading"));
+});
+
+test("wait gone never treats unavailable, filtered, truncated or unidentifiable data as absence", async (t) => {
+  const bad = [
+    null,
+    {},
+    { ...view(), controls: null },
+    { ...view(), complete: undefined },
+    { ...view(), complete: false },
+    { ...view(), complete: "true" },
+    { ...view(), frame: null },
+    { ...view(), frame: { x: 1, y: 0, width: 900, height: 600 } },
+    { ...view(), frame: { x: 500, y: 0, width: 900, height: 600 } },
+    { ...view(), truncated: true },
+    { ...view(), window: "" },
+    { ...view(), window: "other" },
+    view({ ...loading, x: -1 }),
+    view({ ...loading, name: "secret" }),
+    view({ ...loading, id: "" }),
+    view(loading, { ...loading, name: "Other", x: 200 }),
+    view({ ...loading, role: "edit" }),
+    view(...Array(513).fill(loading)),
+  ];
+  for (const missing of bad) {
+    const s = await watch(t, [view(loading), missing]);
+    await assert.rejects(s.replay(), /control|window|target/);
+    assert.deepEqual(s.actions, []);
+  }
+});
+
+test("wait gone never substitutes a rename, replacement, duplicate or stale native target", async (t) => {
+  for (const scans of [
+    [
+      view(loading, { ...loading, id: "other", role: "listitem", x: 200 }),
+      view(),
+    ],
+    [view(loading), view({ ...loading, name: "Finished" }), view()],
+    [view(loading), view({ ...loading, id: "replacement" }), view()],
+    [view(loading), view({ ...loading, role: "link" }), view()],
+    [view(loading), view({ ...loading, name: "CANCEL LOADING" }), view()],
+  ]) {
+    const s = await watch(t, scans);
+    await assert.rejects(s.replay(), /target|matching control/);
+    assert.deepEqual(s.actions, []);
+  }
+  for (const result of [false, null, "late"]) {
+    const s = await watch(t, [view(loading), view()], {
+      matches: () => result,
+    });
+    await assert.rejects(s.replay(), /target changed/);
+    assert.deepEqual(s.actions, []);
+  }
+});
+
+test("wait gone does not use case folding, role aliases, prefixes or an empty first look as a sighting", async (t) => {
+  let now = 0,
+    verified = false;
+  t.mock.method(performance, "now", () => now);
+  for (const label of [
+    "cancel loading",
+    "Cancel loading button",
+    "Cancel",
+    "Cancel loading|Other",
+  ]) {
+    const scans = [view(loading), view()];
+    const s = await watch(
+      t,
+      () => {
+        if (!scans.length) now += 4000;
+        return scans.shift() ?? view();
+      },
+      { lines: ["wait gone " + label], matches: () => (verified = true) },
+    );
+    await assert.rejects(s.replay(), /disappear/);
+    assert.equal(verified, false);
+  }
+  const later = await watch(t, [view(), view(loading), view()]);
+  assert.equal(await later.replay(), "Workflow complete");
+  assert.deepEqual(later.actions, [{ action: "press", text: "tab" }]);
+});
+
+test("wait gone pins both name and identity before input and after a delayed approval", async (t) => {
+  for (const reappeared of [
+    view(loading),
+    view({ ...loading, id: "replacement" }),
+    view({ ...loading, name: "Renamed" }),
+    { ...view(), window: "replacement" },
+    { ...view(), frame: { x: 0, y: 0, width: 901, height: 600 } },
+    { ...view(), complete: false },
+  ]) {
+    const before = await watch(t, [view(loading), view(), reappeared]);
+    await assert.rejects(before.replay(), /control|window|target/);
+    assert.deepEqual(before.actions, []);
+    let first = true,
+      reviewed = false;
+    const after = await watch(
+      t,
+      () => {
+        if (first) {
+          first = false;
+          return view(loading);
+        }
+        return reviewed ? reappeared : view();
+      },
+      {
+        lines: ["wait gone Cancel loading", "type {{text}}"],
+        async approve() {
+          await new Promise(setImmediate);
+          reviewed = true;
+          return "click";
+        },
+      },
+    );
+    await assert.rejects(
+      after.run("run workflow watch with Sample"),
+      /control|window|target/,
+    );
+    assert(reviewed);
+    assert.deepEqual(after.actions, []);
+  }
+});
+
+test("wait gone never accepts a late snapshot or an initial absence as completion", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  for (const initial of [view(), view(loading)]) {
+    let first = true;
+    const s = await watch(
+      t,
+      () => {
+        if (first) {
+          first = false;
+          return initial;
+        }
+        now += 4100;
+        return view();
+      },
+      {
+        check: () => {
+          now += 40;
+        },
+      },
+    );
+    await assert.rejects(s.replay(), /disappear/);
+    assert.deepEqual(s.actions, []);
+  }
+});
+
+test("wait gone returns at the four-second deadline even if the reader never replies", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const started = Promise.withResolvers(),
+    pending = Promise.withResolvers();
+  const s = await watch(t, () => {
+    started.resolve();
+    return pending.promise;
+  });
+  const replay = s.replay();
+  await started.promise;
+  now = 4000;
+  t.mock.timers.tick(now);
+  await assert.rejects(replay, /disappear/);
+  pending.resolve(view());
+  assert.deepEqual(s.actions, []);
+});
+
+test("wait gone reads only inside the pinned frame and rejects a control outside it", async (t) => {
+  const s = await watch(t, [view({ ...loading, x: 910 }), view()]);
+  await assert.rejects(s.replay(), /all controls/);
+  assert.deepEqual(s.actions, []);
+});
+
+test("wait gone cannot infer absence outside the shared display or the authorized scope", async (t) => {
+  for (const change of ["display", "background", "scope"]) {
+    let checked = 0;
+    const s = await watch(t, [view(loading), view()], {
+      scope: change === "scope" && {
+        active: true,
+        verify: async () => {},
+        snapshot: () => !checked++,
+      },
+    });
+    if (change === "display") {
+      s.guard.multiple = () => true;
+      s.guard.otherScreen = async () => !!checked++;
+    }
+    if (change === "background") s.guard.backgroundAnchor = { x: 100, y: 100 };
+    await assert.rejects(s.replay(), /all controls/);
+    assert.deepEqual(s.actions, []);
+    assert(s.lookups.every((r) => !r.at));
+  }
+});
+
+test("wait gone checks takeover and Stop even while a native read has not returned", async (t) => {
+  for (const stop of [true, false]) {
+    const pending = Promise.withResolvers(),
+      started = Promise.withResolvers();
+    let taken = false;
+    const s = await watch(
+      t,
+      () => {
+        started.resolve();
+        return pending.promise;
+      },
+      {
+        check: () => {
+          if (taken) throw Error("Paused · You took control");
+        },
+      },
+    );
+    const replay = s.replay();
+    const begun = await Promise.race([
+      started.promise.then(() => true),
+      replay.then(() => false),
+    ]);
+    assert(begun, "check went to the read-only helper");
+    if (stop) s.guard.reset();
+    else taken = true;
+    let timer;
+    try {
+      const bound = new Promise((resolve) => {
+        timer = setTimeout(resolve, 500);
+      });
+      await assert.rejects(
+        Promise.race([replay, bound]),
+        stop ? { name: "AbortError" } : /took control/,
+      );
+    } finally {
+      clearTimeout(timer);
+      pending.resolve(view());
+    }
+    assert.deepEqual(s.actions, []);
+  }
+});
 
 test("a control name must fit at save time or when its value is supplied", async (t) => {
   const { run, actions, file, guard } = setup(t);

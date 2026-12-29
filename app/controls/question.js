@@ -102,6 +102,7 @@ function previewLine(step, tr, platform, workflow, control) {
       break;
     case "expect":
     case "wait for":
+    case "wait gone":
       if (!workflow) throw Error("Unsupported action");
       detail = [tr(conditionLabel(step.condition)), value(step.text)]
         .filter(Boolean)
@@ -161,6 +162,7 @@ function previewLine(step, tr, platform, workflow, control) {
     zoom: "Look closer",
     expect: "Check for control",
     "wait for": "Wait for control",
+    "wait gone": "Wait for control to disappear",
     "learn workflow": "Learn workflow",
     "save workflow": "Save workflow",
     "delete workflow": "Delete workflow",
