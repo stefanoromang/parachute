@@ -52,6 +52,38 @@ jobs:
           # --stop needs no window and no model: it only proves the installed
           # program starts and finds its own files.
           xvfb-run -a /opt/Parachute/parachute --stop
+      - name: Install the same .deb on Debian 13 and wait for its setup window
+        shell: bash
+        run: |
+          deb=(dist/Parachute-*-linux-*.deb)
+          test "${#deb[@]}" -eq 1
+          test -f "${deb[0]}"
+          work=$(mktemp -d "$RUNNER_TEMP/debian.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          image=localhost/parachute-deb-test
+          # Bind only the installer into the build; the offline launch has no host mounts.
+          podman build --http-proxy=false -v "$PWD/${deb[0]}:/tmp/parachute.deb:ro" -t "$image" -f - "$work" <<'EOF'
+          FROM docker.io/library/debian:trixie-slim@sha256:110eb7328fd5fe79e6ffe98b9049db1d444f645f6978f5b3575aefdf998d4dea
+          RUN apt-get update && apt-get install -y --no-install-recommends /tmp/parachute.deb \
+              && ldd /opt/Parachute/parachute > /tmp/linkage && cat /tmp/linkage && ! grep 'not found' /tmp/linkage \
+              && apt-get install -y --no-install-recommends xvfb xauth dbus-daemon \
+              && useradd --create-home --no-log-init tester
+          USER tester
+          ENV HOME=/home/tester
+          EOF
+          # Rootless Podman's default seccomp allows Chromium to create its own sandbox.
+          podman run --rm --rmi --network=none --http-proxy=false --security-opt=no-new-privileges \
+            --shm-size=256m "$image" xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
+            dbus-run-session -- bash -ec '
+              test "$(id -u)" -ne 0
+              profile=$(mktemp -d)
+              /usr/bin/parachute --user-data-dir="$profile" &
+              app=$!
+              trap "kill $app 2>/dev/null || :" EXIT
+              timeout 30s xdotool search --sync --onlyvisible --all --pid "$app" --name "^Parachute$"
+              test "$(readlink /proc/$app/exe)" = /opt/Parachute/parachute
+              echo "Debian: the installed Parachute process owns a visible first-run window."
+            '
       - name: Checksums
         shell: bash
         run: cd dist && sha256sum Parachute-*-linux-* > SHA256SUMS-linux && cat SHA256SUMS-linux

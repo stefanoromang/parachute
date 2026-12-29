@@ -9,12 +9,16 @@ on:
         description: Save screenshots of the synthetic Settings fixture on Linux
         type: boolean
         default: false
+      intel_mac_only:
+        description: Run only the Intel Mac desktop checks (not ARM64)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.intel_mac_only && '-intel-only' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -25,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.intel_mac_only && '["macos-26-intel"]' || '["ubuntu-22.04","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,6 +39,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Verify the native Mac architecture
+        if: runner.os == 'macOS'
+        env:
+          EXPECTED: ${{ matrix.os == 'macos-26-intel' && 'x64' || 'arm64' }}
+        run: |
+          echo "Mac runner $RUNNER_ARCH; Node $(node -p process.arch); expected $EXPECTED"
+          test "$(node -p process.arch)" = "$EXPECTED"
+          test "$RUNNER_ARCH" = "$(echo "$EXPECTED" | tr '[:lower:]' '[:upper:]')"
       - name: Check package sources and install hooks before installation
         run: node scripts/check-lockfile.js
       - run: npm ci --ignore-scripts
