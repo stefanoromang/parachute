@@ -49,6 +49,8 @@ The [three-platform Rust job at `19f5f23`](https://github.com/stefanoromang/para
 
 The [Intel run at `b51dab4`](https://github.com/stefanoromang/parachute/actions/runs/52624411357/job/162846777460) passed the speech-onset and Python tests but stopped in a different fixture: a nominally immediate clipboard ownership check used the test’s 50 ms stall timeout under load. `224532d` restores the production deadline for successful fake-clipboard cases and retains the short deadline and explicit late-read checks for stall cases. Only Intel’s test-file concurrency is capped at two; it runs the same formatting command, test glob and product deadlines.
 
+After the fixture changes, the normal `npm run check` and the Intel two-worker test command each passed locally: **2,292 passed, 13 skipped, 0 failed** out of 2,305. Both offline comparisons were also rerun with unchanged results. The two-worker local run does not substitute for a hosted Intel build.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
