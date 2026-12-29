@@ -45,6 +45,14 @@ The `parachute` binary in [`native/parachute-app`](../native/parachute-app/Cargo
 
 The native entry also has a [package-local launcher](../native/parachute-app/src/desktop.rs). `desktop` or `desktop --settings` requests the existing Electron executable beside a valid package, not a Rust window. A successful spawn does not prove the window appeared. Practice and CSV summaries do not launch it.
 
+Find the companion relative to the installed app, not on the system `PATH`:
+
+| Package | Companion |
+| --- | --- |
+| Mac | `Parachute.app/Contents/Resources/rust/parachute` |
+| Windows | `resources\rust\parachute.exe` inside the Parachute installation |
+| Debian or Ubuntu `.deb` | `/opt/Parachute/resources/rust/parachute` |
+
 The same five Activity fields can be saved from Settings as CSV, JSON, Markdown or PDF. JSON entries use UTC timestamps; Markdown shows a readable table. Neither format carries prompts, typed text, recordings or screen contents. The terminal summary accepts the CSV format only.
 
 ## Offline comparison: first permitted wake, not speed
