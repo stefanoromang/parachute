@@ -1107,23 +1107,24 @@ app
       check(
         `$("sheet").dataset.kind === "notice" && $("sheet").innerText.includes(${JSON.stringify(text)})`,
       );
+    const pressBarButton = async (button) => {
+      // Setup had the keyboard. Focusing a DOM button alone doesn't focus its window.
+      bar.show();
+      bar.focus();
+      bar.webContents.focus();
+      await check(`document.hasFocus() && ${button}?.checkVisibility()`);
+      await run(`${button}.focus()`);
+      await check(
+        `document.hasFocus() && document.activeElement === ${button}`,
+      );
+      // Space activates a button on keyUp; Enter would also need a char event.
+      for (const type of ["keyDown", "keyUp"])
+        bar.webContents.sendInputEvent({ type, keyCode: "Space" });
+    };
     // Opening the version page is local, even with the old daily switch on.
     {
       const firstOpen = shell.opened.length;
-      const press = async (button) => {
-        // Setup had the keyboard. Focusing a DOM button alone doesn't focus its window.
-        bar.show();
-        bar.focus();
-        bar.webContents.focus();
-        await check(`document.hasFocus() && ${button}?.checkVisibility()`);
-        await run(`${button}.focus()`);
-        await check(
-          `document.hasFocus() && document.activeElement === ${button}`,
-        );
-        // Space activates a button on keyUp; Enter would also need a char event.
-        for (const type of ["keyDown", "keyUp"])
-          bar.webContents.sendInputEvent({ type, keyCode: "Space" });
-      };
+      const press = pressBarButton;
       await open("updates");
       assert.equal(catalogRequests, 0);
       assert.equal((await prefs()).automaticUpdates, undefined);
@@ -1549,6 +1550,12 @@ app
         await notice("Voice couldn’t start");
         await check('$("sheet").innerText.includes("Cannot reach")');
         await run('$("sheet").querySelector(".pri").click()');
+        assert.equal(
+          requests.length,
+          1,
+          "A script cannot request microphone retry",
+        );
+        await pressBarButton('$("sheet").querySelector(".pri")');
         await check('$("sheet").innerText.includes("did not report ready")');
         await run('$("sheet").querySelector(".sec").click()');
         await check('$("sheet").hidden && mode === "idle"');
