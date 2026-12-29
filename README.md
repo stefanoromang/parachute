@@ -97,8 +97,8 @@ Parachute is early, and it can click and type on your real computer. Start with 
 | | |
 | --- | --- |
 | **Mac**, Apple silicon | An earlier signed build reached setup on one Mac. Check the [desktop CI results](../../actions/workflows/ci.yml) before relying on a newer build. |
-| **Linux**, x64 | GitHub built the `.deb`, AppImage and archive and started the installed program on Ubuntu. Debian 13 installed the same `.deb` in a clean test image and resolved its libraries. A visible Debian first-run window has not yet been verified. [Linux guide](docs/linux.md) |
-| **Windows**, x64 | A [hosted Windows installer check](https://github.com/stefanoromang/parachute/actions/runs/52448509228/job/162248573498) installed the unsigned x64 package, verified that the installed app opened its setup window and uninstalled it. A Windows 11 first-use session with Smart App Control hasn’t been verified. |
+| **Linux**, x64 | [Hosted installation checks](https://github.com/stefanoromang/parachute/actions/runs/52455247269/job/162271058253) built the `.deb`, AppImage and archive. Ubuntu installed and started the `.deb`; a clean, offline Debian 13 instance installed the same package and opened a visible first-run window as a nonroot user. [Linux guide](docs/linux.md) |
+| **Windows**, x64 | A [hosted Windows installer check](https://github.com/stefanoromang/parachute/actions/runs/52455247269/job/162271058010) installed the unsigned x64 package, verified that the installed app opened its setup window and uninstalled it. A Windows 11 first-use session with Smart App Control hasn’t been verified. |
 | **Live AI task** | CollectivIQ (GPT-6.1 Terra) and local Qwen4 each selected the requested button in an isolated practice page and read its new receipt correctly. Each used two real requests. The page was generated for the test; this did not exercise an installed app on a personal desktop. |
 
 Parachute publishes no speed figures of its own yet.
