@@ -14,11 +14,7 @@ on:
         type: boolean
         default: false
       intel_speech_only:
-        description: Run only the Intel Mac speech diagnostic (everyday takes precedence)
-        type: boolean
-        default: false
-      intel_cpu_first:
-        description: In the Intel speech diagnostic, run the optional CPU comparison before the ordinary test
+        description: Run only the Intel Mac packaged speech check (everyday takes precedence)
         type: boolean
         default: false
       arm_mac_only:
@@ -252,7 +248,7 @@ jobs:
           fi
 
   intel-speech:
-    name: Intel Mac · packaged speech diagnostic
+    name: Intel Mac · packaged speech
     if: github.event_name == 'workflow_dispatch' && github.repository == 'stefanoromang/parachute' && inputs.intel_speech_only && !inputs.everyday_only
     runs-on: macos-26-intel
     timeout-minutes: 30
@@ -276,14 +272,8 @@ jobs:
           node scripts/check-lockfile.js
           npm ci --ignore-scripts
       - name: Package and inspect the disposable app
-        id: pack
         run: npm run pack
-      - name: Cold CPU-only Whisper probe
-        if: inputs.intel_cpu_first
-        timeout-minutes: 5
-        run: node scripts/check-whisper.js dist/mac/Parachute.app/Contents/Resources/whisper --intel-cpu-probe
       - name: Ordinary packaged Whisper test
-        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: npm run test:whisper -- dist/mac/Parachute.app/Contents/Resources/whisper
 
   everyday:
