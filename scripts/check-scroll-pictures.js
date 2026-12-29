@@ -158,7 +158,7 @@ async function main() {
     const verify = `;if (${position} !== ${y}) throw Error("Expected ${position}=${y}")`;
     return run(intel ? code + verify : code);
   };
-  const picture = (closedPlainList = false) =>
+  const picture = (backdropRef) =>
     stage(`frame ${++frame}`, async () => {
       const image = intel
         ? await intel.screenshot(web, nativeImage)
@@ -167,7 +167,7 @@ async function main() {
         image.resize({ width: 1440 }).toJPEG(78),
       );
       const bitmap = { ...small.getSize(), bytes: small.toBitmap() };
-      if (intel) intel.checkPixels(bitmap, closedPlainList);
+      if (intel) intel.checkPixels(bitmap, backdropRef);
       return bitmap;
     });
   const scrolledPicture = async (before) => {
@@ -176,6 +176,31 @@ async function main() {
       throw Error(`${trial}: scroll pixels unchanged`);
     return after;
   };
+  // The page must independently vouch for the expected CSS, viewport and state.
+  // Two animation frames separate removal/layout from the CDP screenshot request.
+  const plainState = (open) =>
+    stage(open ? "open list" : "closed list paint", async () => {
+      const state =
+        await web.executeJavaScript(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+          const list = document.getElementById("list");
+          done([getComputedStyle(document.body).backgroundColor, innerWidth, innerHeight, devicePixelRatio,
+            document.documentElement.scrollWidth, document.documentElement.scrollHeight, document.body.childElementCount,
+            list && getComputedStyle(list).backgroundColor, list && list.scrollTop]);
+        })))`);
+      const expected = [
+        "rgb(34, 68, 102)",
+        1152,
+        648,
+        1.25,
+        1152,
+        648,
+        Number(open),
+        open ? "rgb(255, 255, 255)" : null,
+        open ? 600 : null,
+      ];
+      if (JSON.stringify(state) !== JSON.stringify(expected))
+        throw Error(`Wrong generated DOM ${JSON.stringify(state)}`);
+    });
   const result = {};
   const count = (name, said, expected) => {
     const row = (result[name] ??= { right: 0, of: 0 });
@@ -252,6 +277,7 @@ async function main() {
     }
   }
   for (const [name, html] of Object.entries(lists)) {
+    const plain = name === "a list on a plain desktop";
     trial = name;
     if (intel) console.log(`[scroll] ${name}: frame ${frame + 1}`);
     await load(html);
@@ -297,6 +323,7 @@ async function main() {
       "a filtered list": `[...list.children].forEach((item, i) => (item.hidden = i % 3 > 0)); list.scrollTop = 200`,
       "a closed list": "list.remove()",
     })) {
+      const closing = intel && plain && change === "a closed list";
       trial = `${name} / ${change}`;
       await load(html);
       await move(
@@ -304,11 +331,14 @@ async function main() {
         "list.scrollTop",
         600,
       );
+      if (closing) await plainState(true);
       const before = await picture();
+      const ref = closing && intel.backdrop(before, box);
+      if (ref)
+        console.log(`[scroll] Open list: rendered #246 BGRA=${[...ref]}`);
       await run(code);
-      const after = await picture(
-        name === "a list on a plain desktop" && change === "a closed list",
-      );
+      if (closing) await plainState(false);
+      const after = await picture(ref);
       for (const dy of [120, -120])
         check(before, after, { ...inside(0.4, 0.5), dy }, false, change);
     }
