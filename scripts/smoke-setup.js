@@ -210,8 +210,39 @@ module.exports = async function checkSetup({
   );
   assert(bar.isVisible(), "Practice uses the real bar");
   const ask = (code) => bar.webContents.executeJavaScript(code, true);
-  const tab = (element, back = false) =>
-    `${element}.focus(); ${element}.dispatchEvent(new KeyboardEvent("keydown", {key:"Tab", shiftKey:${back}, bubbles:true, cancelable:true}))`;
+  const key = (source, keyCode, modifiers = []) => {
+    assert(source.isFocused(), `Unfocused practice key source: ${keyCode}`);
+    for (const type of ["keyDown", "keyUp"])
+      source.webContents.sendInputEvent({ type, keyCode, modifiers });
+  };
+  const focusAt = async (target, element, stage) => {
+    let state;
+    try {
+      await until(async () => {
+        const [documentFocused, elementFocused] =
+          await target.webContents.executeJavaScript(
+            `[document.hasFocus(), document.activeElement === ${element}]`,
+          );
+        state = {
+          barNative: bar.isFocused(),
+          coachNative: coach.isFocused(),
+          documentFocused,
+          elementFocused,
+        };
+        return (
+          (target === bar ? state.barNative : state.coachNative) &&
+          documentFocused &&
+          elementFocused
+        );
+      }, stage);
+    } catch (error) {
+      console.error(
+        "Practice keyboard focus",
+        JSON.stringify({ stage, ...state }),
+      );
+      throw error;
+    }
+  };
   await until(
     () =>
       ask(
@@ -219,34 +250,59 @@ module.exports = async function checkSetup({
       ),
     "practice instructions to reach the command input",
   );
-  // Follow Tab across window boundaries. No desktop keystrokes are sent.
-  await ask(tab('$("gear")'));
-  await until(
-    () => guide('document.activeElement === $("title")'),
-    "the practice heading to receive focus",
+  // Establish the user's source window once. Every destination must acquire
+  // native, document and element focus through the app's own keyboard path.
+  bar.focus();
+  bar.webContents.focus();
+  await focusAt(bar, "input", "practice starts at the command field");
+  key(bar, "Tab");
+  await focusAt(bar, '$("gear")', "Tab to Settings");
+  key(bar, "Tab");
+  await focusAt(
+    coach,
+    '$("title")',
+    "Tab from Settings to the practice heading",
   );
-  await guide(tab('$("row").firstElementChild', true));
-  await until(
-    () => ask('document.hasFocus() && document.activeElement === $("gear")'),
-    "focus to return to Settings",
+  key(coach, "Tab");
+  await focusAt(
+    coach,
+    '$("row").firstElementChild',
+    "Tab to the practice Back button",
   );
-  await ask(tab("input", true));
-  await until(
-    () => guide('document.activeElement?.innerText === "Skip"'),
-    "Skip to receive focus",
+  key(coach, "Tab", ["shift"]);
+  await focusAt(bar, '$("gear")', "Shift+Tab back to Settings");
+  key(bar, "Tab", ["shift"]);
+  await focusAt(bar, "input", "Shift+Tab to the command field");
+  key(bar, "Tab", ["shift"]);
+  await focusAt(
+    coach,
+    '$("row").lastElementChild',
+    "Shift+Tab from the bar to Skip",
   );
-  await guide("document.activeElement.click()");
+  assert.equal(await guide("document.activeElement.innerText"), "Skip");
+  key(coach, "Space");
   await until(
     () => guide('document.body.innerText.includes("make text bigger")'),
     "Skip to advance without a request",
   );
-  await guide(tab('$("row").lastElementChild'));
-  await until(
-    () => ask("document.hasFocus() && document.activeElement === input"),
-    "focus to return to the bar",
+  await focusAt(coach, '$("title")', "second practice heading after Skip");
+  key(coach, "Tab");
+  await focusAt(
+    coach,
+    '$("row").firstElementChild',
+    "Tab to Back on the next card",
   );
-  // An unrelated local command can prompt a question, never answer it.
-  await ask('sky.send("command","label Ready")');
+  key(coach, "Tab");
+  await focusAt(
+    coach,
+    '$("row").lastElementChild',
+    "Tab to Skip on the next card",
+  );
+  key(coach, "Tab");
+  await focusAt(bar, "input", "Tab from Skip to the command field");
+  // Submit a harmless local command via the focused field, never the approval channel.
+  await bar.webContents.insertText("label Ready");
+  key(bar, "Enter");
   await until(
     () => guide('$("title").textContent === "Found the text size control?"'),
     "the coach to ask what was seen",

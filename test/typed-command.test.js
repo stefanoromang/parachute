@@ -183,6 +183,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     fs.readFileSync(main, "utf8") +
       `
       bar=fakeBar;
+      if (fakeBar.options.focusCoach) setup = {focusCoach:fakeBar.options.focusCoach};
       if (fakeBar.options.refreshAppearance) {
         refreshAppearance=fakeBar.options.refreshAppearance;
         setup={owns: (e) => e.sender === fakeBar.options.setup && e.senderFrame === e.sender.mainFrame, send() {}};
@@ -297,8 +298,11 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       "controlMode",
       value,
     );
-  submit.action = (act) =>
-    next({ sender: webContents, senderFrame: webContents.mainFrame }, act);
+  submit.action = (act, event = {}) =>
+    next(
+      { sender: webContents, senderFrame: webContents.mainFrame, ...event },
+      act,
+    );
   submit.lesson = () => webContents.lesson;
   submit.retry = () => next({ sender: webContents }, "retry");
   submit.listen = () => handles.get("voice")({ sender: webContents }, false);
@@ -317,6 +321,21 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   submit.hide = () => ipcMain.emit("hide", { sender: webContents });
   return submit;
 }
+
+test("practice Tab cannot hand off from a DOM-focused control in an inactive bar or from another frame", (t) => {
+  const moves = [];
+  const command = loadCommand(t, class {}, {}, () => ({ x: 0, y: 0 }), {
+    focusCoach: (last) => moves.push(last),
+  });
+  command.action("practice"); // Correct sender and DOM target, but no native focus.
+  command.bar.isFocused = () => true;
+  command.action("practice", { sender: {} });
+  command.action("practice:last", { senderFrame: {} });
+  assert.deepEqual(moves, []);
+  command.action("practice");
+  command.action("practice:last");
+  assert.deepEqual(moves, [false, true]);
+});
 
 test("a model in Guide receives pointing instructions before it proposes an action", async (t) => {
   let instructions, sessionMode;
