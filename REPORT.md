@@ -63,6 +63,8 @@ On that same revision, [Windows](https://github.com/stefanoromang/parachute/acti
 
 The [first Intel attempt at that fixture](https://github.com/stefanoromang/parachute/actions/runs/52629443891/job/162863785435) stopped earlier: an unrelated mocked Mac Accessibility retry test exceeded its host timeout and returned unknown. `5fe2cc5` uses the existing fixture delay injection and asserts the exact 40 ms retry schedule as well as native request and activation counts; no production timeout changed. In a fresh checkout **without the optional submodule**, after `npm ci --ignore-scripts`, `npm run check` again reported **2,295 passed, 13 skipped, 0 failed**; `npm run rust:check` passed and rebuilt the same import-free Wasm.
 
+**Intel packaged speech passed independently.** A [fresh Intel Mac job at `1b6d98a`](https://github.com/stefanoromang/parachute/actions/runs/52628258067/job/162859787983) built and inspected the ordinary development package, then verified the shipping CPU policy, health, warm-up, route isolation, the pinned recording’s transcript and the remaining speech/restart checks. No physical microphone or live model was used. The separate full desktop and scroll-image run has its own result.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
