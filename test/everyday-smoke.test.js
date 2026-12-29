@@ -147,7 +147,7 @@ test("Orca proof distinguishes startup, accessibility events and new spoken outp
   }
 });
 
-test("only a complete fresh UTF-8 Orca utterance counts, even across partial PTY writes", () => {
+test("only a complete fresh UTF-8 Orca utterance counts, even across partial writes", () => {
   const phrase = "请先切换到直接执行模式",
     stamp = "04:26:11.123456 - ";
   const old = Buffer.from(
@@ -179,5 +179,32 @@ test("only a complete fresh UTF-8 Orca utterance counts, even across partial PTY
   assert.doesNotMatch(
     JSON.stringify(diagnostics),
     /private fixture|请|SPEECH OUTPUT/,
+  );
+});
+
+test("readiness needs a fresh focused event and actual mode-control speech, neither proves refusal", () => {
+  const stamp = "04:26:11.123456 - ";
+  const focus =
+    stamp + "OBJECT EVENT: object:state-changed:focused (1, 0, 0)\n";
+  const speech = stamp + "SPEECH OUTPUT: '控制模式'\n";
+  const before = Buffer.from(focus + speech);
+  const after = (text) =>
+    screenReaderProof(
+      Buffer.concat([before, Buffer.from(text)]),
+      before.length,
+    );
+  const other = after(
+    focus.replace("(1,", "(0,") + stamp + "EVENT: SPEECH OUTPUT: '控制模式'\n",
+  );
+  assert.equal(other.speech.focusEvent, false);
+  assert.equal(other.speech.modeControl, false);
+  assert.equal(after(focus).speech.modeControl, false);
+  const ready = after(focus + speech);
+  assert.equal(ready.speech.focusEvent, true);
+  assert.equal(ready.speech.modeControl, true);
+  assert.equal(ready.refusal, false);
+  assert.doesNotMatch(
+    JSON.stringify(ready),
+    /控制模式|OBJECT EVENT|SPEECH OUTPUT/,
   );
 });

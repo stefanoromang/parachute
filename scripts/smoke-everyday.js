@@ -47,7 +47,7 @@ const escapedRefusal = [...guideRefusal]
   .map((c) => "\\u" + c.charCodeAt(0).toString(16))
   .join("");
 function screenReaderProof(bytes, offset = bytes.length) {
-  // A PTY read may end inside a UTF-8 character or a row. A row already
+  // A read may end inside a UTF-8 character or a row. A row already
   // underway at submission is not fresh, even if its text arrives later.
   let start = offset;
   if (offset && bytes[offset - 1] !== 10) {
@@ -67,6 +67,11 @@ function screenReaderProof(bytes, offset = bytes.length) {
     escapedUtterance: false,
     startWords: false,
     endWords: false,
+    focusEvent:
+      /^\d{2}:\d{2}:\d{2}\.\d{6} - OBJECT EVENT: object:state-changed:focused \(1,/m.test(
+        fresh,
+      ),
+    modeControl: false,
     localizedControl: false,
     liveQueued: fresh.includes("WEB: Event to be handled as live region"),
     inactiveTab: fresh.includes(
@@ -92,6 +97,7 @@ function screenReaderProof(bytes, offset = bytes.length) {
       )?.[1];
     if (utterance === undefined) continue;
     speech.rows++;
+    speech.modeControl ||= utterance.includes("控制模式");
     speech.localizedControl ||=
       utterance.includes("控制模式") || utterance.includes("活动记录");
     speech.startWords ||= utterance.includes("请先切换");
@@ -193,6 +199,40 @@ async function everyday() {
   const log = path.join(process.env.HOME, "orca.log");
   const transcript = () =>
     fs.existsSync(log) ? fs.readFileSync(log) : Buffer.alloc(0);
+  // pyatspi 2.38 wraps Atspi.Accessible. get_process_id() identifies the AT
+  // bus connection's owner, not an application/window title. Inspect only
+  // this fixture's tree and return two booleans: never log a name or error.
+  const probeModeFocus = () =>
+    new Promise((resolve, reject) => {
+      require("node:child_process").execFile(
+        "/usr/bin/python3",
+        [
+          "-I",
+          "-c",
+          `import os, pyatspi
+desktop = pyatspi.Registry.getDesktop(0)
+app = next((a for a in desktop if a and a.get_process_id() == os.getppid()), None)
+stack = [app] if app else []
+focused = False
+for _ in range(256):
+    if not stack:
+        break
+    node = stack.pop()
+    if (node.getRole() == pyatspi.ROLE_COMBO_BOX and
+        node.getState().contains(pyatspi.STATE_FOCUSED) and node.name == '控制模式'):
+        focused = True
+        break
+    stack.extend(n for n in (node.getChildAtIndex(i) for i in range(min(node.childCount, 64))) if n)
+print(int(app is not None), int(focused))`,
+        ],
+        { timeout: 3000, maxBuffer: 4096 },
+        (error, out) => {
+          if (error || !/^[01] [01]\n$/.test(out))
+            return reject(Error("AT-SPI probe failed"));
+          resolve({ registered: out[0] === "1", focused: out[2] === "1" });
+        },
+      );
+    });
   stage("Electron and application initialization");
   app.on("web-contents-created", (_, contents) => {
     contents.on("console-message", ({ level, lineNumber }) => {
@@ -301,6 +341,34 @@ async function everyday() {
   await check('mode === "idle"');
   await gear();
   await check('$("mode-setting")?.value === "drive"');
+
+  stage("AT-SPI registration, focused mode and Orca positive control");
+  const beforeFocus = transcript().length;
+  await run('$("mode-setting").focus()');
+  await check('document.activeElement === $("mode-setting")');
+  await until("AT-SPI focused mode in the Electron application", async () => {
+    state.atspi = await probeModeFocus();
+    return state.atspi.registered && state.atspi.focused;
+  });
+  await until(
+    "Orca observed focus and spoke the localized mode control",
+    () => {
+      const { backend, registry, speech } = screenReaderProof(
+        transcript(),
+        beforeFocus,
+      );
+      Object.assign(state, {
+        backend,
+        registry,
+        modeFocusEvent: speech.focusEvent,
+        modeSpoken: speech.modeControl,
+      });
+      return backend && registry && state.modeFocusEvent && state.modeSpoken;
+    },
+  );
+  console.log(
+    "[everyday] Private AT-SPI registration/focus and fresh Orca control speech verified.",
+  );
 
   stage("Activity empty and opt-in");
   const activity = 'document.querySelector("button[data-page=activity]")';
