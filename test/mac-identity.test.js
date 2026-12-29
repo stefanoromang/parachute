@@ -10,6 +10,10 @@ const path = require("node:path");
 // requirement that stays the same. An unsigned build's changes every time.
 const root = path.join(__dirname, "..");
 const mac = process.platform === "darwin";
+const hostedMac =
+  mac &&
+  process.env.GITHUB_ACTIONS === "true" &&
+  process.env.RUNNER_ENVIRONMENT === "github-hosted";
 const only = { skip: !mac && "macOS only" };
 const name = "Parachute Self-Signed";
 const real =
@@ -25,6 +29,29 @@ const run = (program, ...args) =>
   });
 const make = () =>
   run(script("make-mac-identity.sh"), keychain, path.join(dir, "print.txt"));
+
+function registerHostedFixture() {
+  if (!hostedMac) return;
+  // codesign(1), --keychain: chain lookup still uses the user's search list.
+  // Append only our fixture; security(1) delete-keychain removes its entry.
+  const list = (...args) =>
+    run("/usr/bin/security", "list-keychains", "-d", "user", ...args);
+  const current = list();
+  assert.equal(current.status, 0, current.stderr);
+  assert.equal(current.stderr, ""); // Never replace a partially read list.
+  const paths = current.stdout
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const entry = /^\s*"(\/.*)"$/.exec(line);
+      assert.ok(entry, "Unrecognized keychain path; search list unchanged.");
+      return entry[1];
+    });
+  if (paths.includes(keychain)) return;
+  const added = list("-s", ...paths, keychain);
+  assert.equal(added.status, 0, added.stderr);
+}
+
 const certificate = (from) => {
   const file = path.join(dir, path.basename(from) + ".pem");
   const found = run("security", "find-certificate", "-c", name, "-p", from);
@@ -58,8 +85,9 @@ function build(label, version, identity) {
 
 test.after(() => {
   if (!dir) return;
-  run("security", "delete-keychain", keychain);
+  const removed = run("/usr/bin/security", "delete-keychain", keychain);
   fs.rmSync(dir, { recursive: true, force: true });
+  if (hostedMac) assert.equal(removed.status, 0, removed.stderr);
 });
 
 test(
@@ -87,6 +115,7 @@ test(
     const written = fs.readFileSync(path.join(dir, "print.txt"), "utf8").trim();
     assert.match(written, /^[0-9a-f]{64}$/);
     assert.equal(written, fingerprint(pem));
+    registerHostedFixture();
   },
 );
 

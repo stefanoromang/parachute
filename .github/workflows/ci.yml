@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      renderer_images:
+        description: Save screenshots of the synthetic Settings fixture on Linux
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,7 +49,22 @@ jobs:
       - run: npm run bench:desktop
       - name: Exercise Electron on a virtual X11 desktop
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run smoke
+        env:
+          CAPTURE_FIXTURES: ${{ github.event_name == 'workflow_dispatch' && inputs.renderer_images }}
+        run: |
+          if [ "$CAPTURE_FIXTURES" = true ]; then
+            export SKY_TEST_IMAGES="$RUNNER_TEMP/parachute-settings"
+            mkdir -p "$SKY_TEST_IMAGES"
+          fi
+          xvfb-run -a npm run smoke
+      - name: Save synthetic Settings screenshots
+        if: ${{ runner.os == 'Linux' && github.event_name == 'workflow_dispatch' && inputs.renderer_images }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: first-use-settings
+          path: ${{ runner.temp }}/parachute-settings/*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Check Electron with Reduce Motion enabled
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run smoke -- --force-prefers-reduced-motion
