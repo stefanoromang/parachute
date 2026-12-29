@@ -4,12 +4,97 @@ const { execFileSync } = require("node:child_process");
 const {
   takeProviderEnvironment,
   availableKey,
+  desktopProvider,
+  listensOnOpen,
   modelSettings,
   readKey,
   credentials,
   saveConfig,
   forgetKey,
 } = require("../app/providers");
+
+test("a workspace key is offered in desktop Settings, not taken as a provider selection", () => {
+  const env = { ANTHROPIC_API_KEY: "sk-ant-api03-fixture" };
+  const profile = {
+    onboarded: true,
+    autoListen: true,
+    shareControls: true,
+    reviewMode: "never",
+    models: { anthropic: "claude-fixture" },
+  };
+  assert.equal(availableKey(profile, env), undefined);
+  assert.equal(
+    availableKey({ ...profile, anthropicSecret: "stored-fixture" }, {}),
+    undefined,
+  );
+  assert.deepEqual(credentials(profile, env).anthropic, {
+    saved: false,
+    env: "ANTHROPIC_API_KEY",
+  });
+  assert.equal(desktopProvider(profile, env), undefined);
+  assert.equal(
+    desktopProvider({ ...profile, provider: "anthropic" }, env),
+    "anthropic",
+  );
+  assert.equal(
+    desktopProvider(
+      { ...profile, provider: "removed" },
+      { ...env, GEMINI_API_KEY: "sample" },
+    ),
+    undefined,
+  );
+  for (const [id, variable] of [
+    ["gemini", "GEMINI_API_KEY"],
+    ["api", "OPENAI_API_KEY"],
+    ["openrouter", "OPENROUTER_API_KEY"],
+    ["vercel", "AI_GATEWAY_API_KEY"],
+    ["deepseek", "DEEPSEEK_API_KEY"],
+    ["trustedrouter", "TRUSTEDROUTER_API_KEY"],
+  ])
+    assert.equal(
+      desktopProvider(profile, { ...env, [variable]: "sample" }),
+      id,
+    );
+  const { selectProvider } = require("../app/headless/cli");
+  assert.equal(selectProvider({}, env).id, "anthropic");
+  assert.equal(
+    selectProvider({}, { ...env, OPENROUTER_API_KEY: "sk-or-fixture" }).id,
+    "openrouter",
+  );
+});
+
+test("changing to Anthropic cannot carry old permissions through a settings save", () => {
+  const prefs = {
+    provider: "anthropic",
+    model: "claude-fixture",
+    preferences: "",
+    shareControls: true,
+    autoListen: true,
+    reviewMode: "never",
+  };
+  const env = { ANTHROPIC_API_KEY: "sk-ant-api03-fixture" };
+  const save = (previous, mode) =>
+    saveConfig(
+      { ...prefs, provider: previous },
+      { ...prefs, reviewMode: mode },
+      null,
+      env,
+    );
+  for (const previous of [undefined, null, "", "retired-provider", "custom"]) {
+    const saved = save(previous, "never");
+    assert.equal(saved.reviewMode, "matters");
+    assert.equal(saved.shareControls, false);
+    assert.equal(
+      listensOnOpen(saved, { voiceHere: true, direct: false }),
+      false,
+    );
+    assert.equal(save(previous, "all").reviewMode, "all");
+  }
+  const same = save("anthropic", "never");
+  assert.equal(same.reviewMode, "never");
+  assert.equal(same.shareControls, true);
+  assert.equal(same.autoListen, true);
+});
 
 test("provider settings survive isolation without exposing values to the UI", () => {
   const env = {

@@ -92,7 +92,7 @@ const { OpenAI, Google } = require("./openai");
 const { TrustedRouter, trustedRouterModels } = require("./trustedrouter");
 const {
   takeProviderEnvironment,
-  availableKey,
+  desktopProvider,
   modelSettings,
   credentials,
   readKey,
@@ -228,8 +228,7 @@ let locale = "en";
 const tr = (text, values) => translate(locale, text, values);
 let visibility;
 let otherMediaPlaying = () => false;
-const provider = () =>
-  config.provider || availableKey(config, providerEnv) || "chatgpt";
+const provider = () => desktopProvider(config, providerEnv) || "chatgpt";
 // The choice may have been saved before this AI stopped getting names.
 const namesShared = () =>
   config.shareControls === true && sharesNames(provider());
@@ -1481,7 +1480,7 @@ handle("connect", async (choice) => {
   const { connection, model, key = "", address } = choice || {};
   if (typeof key !== "string" || typeof model !== "string")
     throw Error("Choose a model first.");
-  const same = connection === provider() && config.provider;
+  const same = connection === config.provider;
   const prepare = () =>
     saveConfig(
       config,
@@ -3961,7 +3960,7 @@ async function execute(
 // The model ChatGPT picked when nobody chose one.
 let chosen = "";
 function configured() {
-  return Boolean(config.provider || availableKey(config, providerEnv));
+  return Boolean(desktopProvider(config, providerEnv));
 }
 // Whether the private AI needs long for a picture on this computer. It stays
 // true when the connection closes and opens again.

@@ -103,7 +103,8 @@ const defaults = {
   chatgpt: "",
 };
 
-// Keep existing fallback priority so adding another key does not reroute requests.
+// Legacy desktop fallback only. An Anthropic credential is shown in Switch AI;
+// neither it nor a cached model ID grants permission to share the desktop.
 function availableKey(config, env = process.env) {
   return [
     "gemini",
@@ -112,8 +113,13 @@ function availableKey(config, env = process.env) {
     "vercel",
     "deepseek",
     "trustedrouter",
-    "anthropic",
   ].find((id) => env[variables[id]] || config[slots[id]]);
+}
+function desktopProvider(config, env = process.env) {
+  const id = config.provider;
+  if (id == null || id === "") return availableKey(config, env);
+  // A removed or malformed saved destination never authorizes a different AI.
+  return typeof id === "string" && Object.hasOwn(defaults, id) ? id : undefined;
 }
 function modelSettings(config, env = process.env) {
   return {
@@ -218,10 +224,12 @@ function saveConfig(config, prefs, storage, env = process.env) {
   // Settings resubmits the previous approval level on every save. A new
   // connection or custom API root must not inherit it silently.
   const customRoot = id === "custom" ? normalizeBaseUrl(prefs.baseUrl) : null;
+  const selectingAnthropic = id === "anthropic" && config.provider !== id;
   const connectionChanged =
-    !!config.provider &&
-    (id !== config.provider ||
-      (id === "custom" && customRoot !== config.customBaseUrl));
+    selectingAnthropic ||
+    (!!config.provider &&
+      (id !== config.provider ||
+        (id === "custom" && customRoot !== config.customBaseUrl)));
   let next = {
     ...config,
     provider: id,
@@ -251,6 +259,11 @@ function saveConfig(config, prefs, storage, env = process.env) {
   };
   if (connectionChanged && next.reviewMode === "never")
     next.reviewMode = "matters";
+  if (selectingAnthropic) {
+    next.shareControls = false;
+    // Unset means listen on open when Whisper is bundled; require a new opt-in.
+    next.autoListen = false;
+  }
   if (id === "custom") {
     next.customBaseUrl = customRoot;
     if (config.customBaseUrl !== next.customBaseUrl) {
@@ -367,6 +380,7 @@ module.exports = {
   checkProviderKey,
   takeProviderEnvironment,
   availableKey,
+  desktopProvider,
   modelSettings,
   credentials,
   readKey,

@@ -18,6 +18,7 @@ function session(initial = {}, env = {}, file) {
   const writes = [];
   const installs = [];
   const clients = [];
+  const opened = [];
   const barContents = { mainFrame: {}, send() {} };
   const codex = { works: true, outdated: false };
   const ipcMain = new EventEmitter();
@@ -97,16 +98,17 @@ function session(initial = {}, env = {}, file) {
     readFileSync(filename, "utf8") +
       `\nconfigPath = file;
       config = { provider: "chatgpt", ...initial };
-      setup = { owns: (event) => event.sender !== barContents, send() {}, ended() {}, stopTrial() {} };
+      setup = { owns: (event) => event.sender !== barContents, open: (step) => { opened.push(step); }, send() {}, ended() {}, stopTrial() {} };
       bar = { webContents: barContents, isDestroyed: () => false,
         isVisible: () => barContents.visible !== false, isFocused: () => barContents.focused !== false };
       settings = () => ({
         provider: provider(),
+        configured: configured(),
         model: config.models?.[provider()],
         ...chatHearing(),
       });
       return () => settings();`,
-    ["require", "process", "initial", "file", "barContents"],
+    ["require", "process", "initial", "file", "barContents", "opened"],
     { filename },
   );
   const settings = boot(
@@ -115,6 +117,7 @@ function session(initial = {}, env = {}, file) {
     initial,
     file,
     barContents,
+    opened,
   );
   const invoke = (name, ...args) =>
     handlers[name](
@@ -128,13 +131,20 @@ function session(initial = {}, env = {}, file) {
       key: "synthetic-" + model,
     });
   const warm = () => ipcMain.emit("warm", {});
+  const command = (text) =>
+    ipcMain.listeners("command")[0](
+      { sender: barContents, senderFrame: barContents.mainFrame },
+      text,
+    );
   return {
     barContents,
+    opened,
     fromSetup: (name, ...args) => handlers[name]({}, ...args),
     checks,
     writes,
     invoke,
     connect,
+    command,
     catalogs,
     codex,
     installs,
@@ -483,6 +493,52 @@ test("an Anthropic model switch needs a successful check and does not leak its s
   );
   assert(!JSON.stringify(settings()).includes(key));
 });
+
+for (const previous of [undefined, "retired-provider", "here"])
+  test(`Anthropic requires a checked desktop choice after ${previous ?? "Decide later"}`, async () => {
+    const env = { ANTHROPIC_API_KEY: "sk-ant-api03-fixture" };
+    const model = "claude-fixture";
+    const initial = {
+      provider: previous,
+      onboarded: true,
+      autoListen: true,
+      shareControls: true,
+      reviewMode: "never",
+      models: { anthropic: model },
+    };
+    const { invoke, command, settings, opened, checks, writes, clients } =
+      session(initial, env);
+    const activeBefore = previous === "here";
+    assert.equal(settings().configured, activeBefore);
+    if (!activeBefore) {
+      // A screen question must take the setup branch before capture or inference.
+      await command("What color is the sample page?");
+      // A stale auto-listen request from the bar still cannot open a mic or a model.
+      assert.equal(await invoke("voice", true), undefined);
+      assert.deepEqual(opened, ["ai", "ai"]);
+    }
+    assert.deepEqual([checks, writes, clients], [[], [], []]);
+    const choose = () => invoke("connect", { connection: "anthropic", model });
+    const refused = choose();
+    assert.deepEqual(checks[0].args, [
+      "anthropic",
+      model,
+      env.ANTHROPIC_API_KEY,
+    ]);
+    checks[0].reject(Error("Not available"));
+    await assert.rejects(refused, /Not available/);
+    assert.deepEqual(writes, []);
+    assert.equal(settings().configured, activeBefore);
+    const accepted = choose();
+    assert.deepEqual(writes, []);
+    checks[1].resolve();
+    assert.equal((await accepted).provider, "anthropic");
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].reviewMode, "matters");
+    assert.equal(writes[0].shareControls, false);
+    assert.equal(writes[0].autoListen, false);
+    assert.deepEqual(clients, []);
+  });
 
 test("an entered key is checked and used although Windows has one too", async () => {
   const env = { DEEPSEEK_API_KEY: "sk-from-windows" };
