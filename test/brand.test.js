@@ -533,6 +533,57 @@ test("the CollectivIQ card carries the AI Solution logo, exactly as supplied", a
   assert.equal(find(view, "img").length, 1);
 });
 
+test("Another key or server accepts a direct Claude key only after Continue, without replacing CollectivIQ on refusal", async () => {
+  const original = {
+    ...fresh,
+    configured: true,
+    onboarded: true,
+    provider: "custom",
+    customBaseUrl: gateway,
+  };
+  let accept = false;
+  const { view, find, go, text, calls } = await page(
+    original,
+    async (name, choice) => {
+      if (name === "connect" && !accept)
+        throw Error("Check your Anthropic model and workspace access.");
+      return { ...original, provider: choice?.connection };
+    },
+  );
+  go("ai");
+  await find(view, ".way")
+    .find((row) => text(row).includes("Another key or server"))
+    .click();
+  await find(view, ".way")
+    .find((row) => text(row).includes("Use an API key"))
+    .click();
+  const [field] = find(view, "input");
+  field.value = "sk-ant-api03-fixture";
+  field.oninput();
+  assert.equal(field.type, "password");
+  assert.match(text(view), /Only ever sent to Anthropic/);
+  await find(view, ".md")
+    .find((row) => text(row).includes("Claude Haiku"))
+    .click();
+  assert(
+    !calls.some(([op]) => ["connect", "inspectServer", "account"].includes(op)),
+  );
+  const next = find(view, "button.btn").at(-1);
+  await next.click();
+  assert.match(text(view), /Not accepted/);
+  accept = true;
+  await next.click();
+  assert.equal(field.value, "");
+  const saved = calls.filter(([op]) => op === "connect");
+  assert.equal(saved.length, 2);
+  for (const [, choice] of saved)
+    assert.deepEqual(JSON.parse(JSON.stringify(choice)), {
+      connection: "anthropic",
+      model: "claude-haiku-5-5",
+      key: "sk-ant-api03-fixture",
+    });
+});
+
 test("the logo is never shown larger than its file", () => {
   // 822 by 288 pixels. On a screen with two pixels per point, 411 wide at most.
   const css = read("app/setup.css");
