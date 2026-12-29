@@ -1,5 +1,5 @@
 // Both the reading window and the prototype use the same story and credit.
-const helpProjects = ["Skydive", "Opensky", "Freefall"];
+const helpProjects = ["Skydive", "Opensky", "Freefall", "BUADive"];
 
 function helpBackground(story, credit, locale, translate) {
   const line = (tag, text, values) => {

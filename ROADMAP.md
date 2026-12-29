@@ -1,6 +1,6 @@
 # Parachute roadmap
 
-Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, with CollectivIQ as the recommended AI. It was inspired by Skydive, Opensky and Freefall. This page says what is done and what comes next. The [README](README.md) says where the app stands today.
+Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, with CollectivIQ as the recommended AI. It was inspired by Skydive, Opensky, Freefall and BUADive. This page says what is done and what comes next. The [README](README.md) says where the app stands today.
 
 ## Done
 

@@ -23,7 +23,7 @@
 
 Parachute is a desktop agent for **Mac, Windows and Linux**. Ask it to open an app, find a button, fill in a form or tidy a folder, and it clicks, scrolls and types for you while you watch. It works with **CollectivIQ**, or with a model that runs on your own computer.
 
-Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky) and [Freefall](https://github.com/walidboulanouar/freefall). [More about that](#inspired-by).
+Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky), [Freefall](https://github.com/walidboulanouar/freefall) and [BUADive](https://github.com/AliSharjeell/BUADive).
 
 <p align="center">
   <img src="app/brand/ai-solution-logo-dark.png" width="300" alt="AI Solution, Powered by CollectivIQ" />
@@ -146,21 +146,18 @@ On a Mac, the installers are signed with an identity called “Parachute Self-Si
 
 ## Inspired by
 
-Three projects showed what this could be:
-
-- **[Skydive](https://openai.com/index/meet-skydive/)**, from OpenAI, made the idea real: talk to your computer and watch it work.
-- **[Opensky](https://github.com/saadkamal/opensky)**, by Saad Kamal, showed that it can be open, careful about what leaves your computer, and safe about what it does without asking. Parachute's code began from Opensky's, which is free under the MIT license, and it keeps Opensky's copyright notice in [LICENSE](LICENSE).
-- **[Freefall](https://github.com/walidboulanouar/freefall)** showed ways of working that Parachute wants too: a mode that only points, and a way for other tools to use it.
-
-What is Parachute's own: CollectivIQ as the first choice, finding the models you already run, its look, and what comes next on the [roadmap](ROADMAP.md).
+- [Skydive](https://openai.com/index/meet-skydive/)
+- [Opensky](https://github.com/saadkamal/opensky)
+- [Freefall](https://github.com/walidboulanouar/freefall)
+- [BUADive](https://github.com/AliSharjeell/BUADive)
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Parachute's code began from Opensky's. Both use the MIT license. See [LICENSE](LICENSE) for the terms and Opensky's copyright notice.
 
 Copyright 2026 Saad Kamal and Opensky contributors.
 Copyright 2026 Stefano Roman and Parachute contributors.
 
 The AI Solution logo and the CollectivIQ name are not covered by the MIT license. See [TRADEMARKS.md](TRADEMARKS.md). The typefaces in `app/fonts` are under the SIL Open Font License, and each has its license file beside it.
 
-Parachute is an independent project. It is not made or endorsed by OpenAI, and it is not Skydive, Opensky or Freefall.
+Parachute is an independent project. It is not made or endorsed by OpenAI, and it is not Skydive, Opensky, Freefall or BUADive.

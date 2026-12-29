@@ -124,14 +124,28 @@ test("every copyright notice Opensky wrote is still word for word", () => {
 
 test("the README says what inspired Parachute, and credits where its code began", () => {
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-  assert.match(
-    readme,
-    /Parachute was inspired by \[Skydive\]\([^)]+\), \[Opensky\]\([^)]+\) and \[Freefall\]\([^)]+\)\./,
+  const sections = readme.split(/^## /m);
+  const links = [
+    "[Skydive](https://openai.com/index/meet-skydive/)",
+    "[Opensky](https://github.com/saadkamal/opensky)",
+    "[Freefall](https://github.com/walidboulanouar/freefall)",
+    "[BUADive](https://github.com/AliSharjeell/BUADive)",
+  ];
+  assert.ok(
+    sections[0].includes(
+      `Parachute was inspired by ${links.slice(0, -1).join(", ")} and ${links.at(-1)}.`,
+    ),
+    "The intro credits all four projects",
   );
-  // "Inspired by" is how it's told. That the code began from Opensky's stays
-  // said in plain words, because Opensky's license asks for the credit.
-  assert.match(readme, /Parachute's code began from Opensky's/);
-  assert.match(readme, /Opensky's copyright notice/);
+  assert.equal(
+    sections.find((s) => s.startsWith("Inspired by\n"))?.trim(),
+    ["Inspired by", "", ...links.map((link) => `- ${link}`)].join("\n"),
+  );
+  const license = sections.find((s) => s.startsWith("License\n"));
+  assert.match(license, /Parachute's code began from Opensky's/);
+  assert.match(license, /Opensky's copyright notice/);
+  assert.match(license, /Copyright 2026 Saad Kamal and Opensky contributors\./);
+  assert.match(license, /\[LICENSE\]\(LICENSE\)/);
   assert.doesNotMatch(readme, /\bfork/i);
   assert.match(readme, /<h1 align="center">Parachute<\/h1>/);
 });
@@ -195,11 +209,11 @@ test("Help and its prototype share a localized three-step story and the approved
   });
   const words = (s) =>
     s.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)?.length || 0;
-  for (const [lang, meaning] of [
-    ["en", /Inspired by/],
-    ["ko", /영감/],
-    ["zh-Hans", /灵感/],
-    ["zh-Hant", /靈感/],
+  for (const [lang, expectedCredit] of [
+    ["en", "Inspired by Skydive, Opensky, Freefall and BUADive"],
+    ["ko", "Skydive, Opensky, Freefall 및 BUADive에서 영감을 받았습니다"],
+    ["zh-Hans", "灵感来自Skydive、Opensky、Freefall和BUADive"],
+    ["zh-Hant", "靈感來自Skydive、Opensky、Freefall和BUADive"],
   ]) {
     const body = target(),
       credits = target();
@@ -207,14 +221,11 @@ test("Help and its prototype share a localized three-step story and the approved
     const [inspiration, provenance] = credits.children.map(
       (n) => n.textContent,
     );
-    for (const name of ["Skydive", "Opensky", "Freefall"])
-      assert.ok(inspiration.includes(name));
-    assert.match(inspiration, meaning);
+    assert.equal(inspiration, expectedCredit, lang);
     assert.match(provenance, /Opensky/);
     assert.doesNotMatch(inspiration + provenance, /\{\w+\}/);
     const story = body.children.map((n) => n.textContent).join(" ");
     if (lang === "en") {
-      assert.equal(inspiration, "Inspired by Skydive, Opensky and Freefall");
       assert.equal(provenance, "Parachute’s code began from Opensky’s.");
       const steps = body.children
         .filter((n) => n.tag === "h3")
