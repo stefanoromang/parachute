@@ -1,5 +1,5 @@
 const { execFile } = require("node:child_process");
-const { focusData } = require("./map");
+const { controlMap, focusData } = require("./map");
 
 // Optional system bindings (python3-dbus and python3-xlib). Use the AT-SPI
 // wire protocol directly so an object is identified by its unique bus owner
@@ -32,6 +32,9 @@ SENSITIVE = 1 << 24
 ENABLED = (1 << 8) | SENSITIVE
 DEAD = (1 << 6) | (1 << 15) | (1 << 27)  # defunct, iconified, stale
 EXCLUDED = DEAD | EDITABLE
+# A busy/collapsed/transient view or one that manages its own descendants
+# cannot vouch for a full tree. Do not materialize it, or read private fields.
+PARTIAL = (1 << 3) | (1 << 5) | (1 << 28) | (1 << 31)
 PRESSES = ('click', 'press', 'activate')
 PRIVATE = re.compile(r'@|://|www\.|(?:\d[ -]?){6}|[\w+=/-]{24}|\b(?:sk-|gh[pousr]_|xox[baprs]-)|'
                      r'\b(?:bearer|otp|password|passcode|secret|token|api[ _-]?key|verification code)\b', re.I)
@@ -95,7 +98,7 @@ def children(obj):
         raise ValueError()
     return items
 
-def active_window(pid):
+def active_window(pid, strict=False):
     windows = []
     for app in children(REGISTRY):
         if not app[0].startswith(':'):
@@ -107,7 +110,10 @@ def active_window(pid):
             continue
         if 'parachute' in prop(app, 'Name').casefold():
             return None
-        for win in children(app):
+        app_windows = children(app)
+        if strict and len(app_windows) != prop(app, 'ChildCount'):
+            return None
+        for win in app_windows:
             if win[0] == app[0] and state(win) & ACTIVE and call(win, 'GetRole') in WINDOWS:
                 windows.append(win)
     return windows[0] if len(windows) == 1 else None
@@ -203,27 +209,38 @@ def describe(obj, role, bits, frame, wid):
             control['state'] = bool(bits & EXPANDED)
     return control
 
-def snapshot(win, frame, wid, named):
+def snapshot(win, frame, wid, named, strict):
     controls = []
     pending = deque([(win, 0)])
     seen = set()
     while pending and (named or len(controls) < 64):
         obj, depth = pending.popleft()
         if obj in seen:
+            if strict: return [], True
             continue
         seen.add(obj)
         bits = state(obj)
         if not bits:
+            if strict: return [], True
             continue
         role = call(obj, 'GetRole')
+        # A changed role, even a panel, could hide the original native ID.
+        if strict and (bits & PARTIAL or (obj != win and role not in ROLES)
+                       or (obj == win and (role not in WINDOWS or not bits & ACTIVE))):
+            return [], True
         if role in INPUTS or (role in WINDOWS and obj != win):
             continue
         control = describe(obj, role, bits, frame, wid)
         if control and hit(win, control) == obj:
             controls.append(control)
+        elif strict and role in ROLES:
+            return [], True
         room = 256 - len(seen) - len(pending) if depth < 32 else 0
         if room > 0 or named:
-            branch = [child for child in children(obj) if child[0] == win[0]]
+            all_children = children(obj)
+            branch = [child for child in all_children if child[0] == win[0]]
+            if strict and (len(branch) != len(all_children) or len(branch) != prop(obj, 'ChildCount')):
+                return [], True
             if named and len(branch) > room:
                 return [], True
             for child in branch[:room]:
@@ -288,14 +305,24 @@ def main(request):
     address = dbus.SessionBus().call_blocking('org.a11y.Bus', '/org/a11y/bus',
               'org.a11y.Bus', 'GetAddress', '', (), timeout=0.15)
     bus = dbus.bus.BusConnection(address)
-    win = active_window(owner[1])
+    strict = request['op'] == 'snapshot' and request.get('named') is True and request.get('strict') is True
+    win = active_window(owner[1], strict)
     if not win:
         return None
     token, frame = identity(owner, win), locate(win, owner[0])
     if request['op'] == 'snapshot':
-        controls, truncated = snapshot(win, frame, owner[0], request.get('named', False))
+        if strict and (frame != xframe(owner[0]) or min(frame[:2]) < 0 or min(frame[2:]) <= 0 or
+                       frame[0] + frame[2] > screen.width_in_pixels or frame[1] + frame[3] > screen.height_in_pixels):
+            return None
+        controls, truncated = snapshot(win, frame, owner[0], request.get('named', False), strict)
+        if strict and (truncated or active_window(owner[1], True) != win or
+                       locate(win, owner[0]) != frame or xframe(owner[0]) != frame):
+            return None
         if state(win) & ACTIVE and focused() == owner:
-            return dict(window=token, controls=controls, truncated=truncated)
+            view = dict(window=token, controls=controls, truncated=truncated)
+            if strict:
+                view.update(complete=True, frame=dict(zip(('x', 'y', 'width', 'height'), frame)))
+            return view
         return None
     if request['op'] == 'focus':
         try:
@@ -316,6 +343,17 @@ print(json.dumps(main(json.load(sys.stdin))))
 
 const token = (value) =>
   typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+const controlFields = new Set([
+  "id",
+  "role",
+  "name",
+  "x",
+  "y",
+  "width",
+  "height",
+  "pointer",
+  "state",
+]);
 
 function createAdapter({
   platform = process.platform,
@@ -364,11 +402,42 @@ function createAdapter({
       });
       if (signal?.aborted) return null;
       const reply = JSON.parse(output);
-      if (
-        request.op === "snapshot" &&
-        (!token(reply?.window) || !Array.isArray(reply.controls))
-      )
-        return null;
+      if (request.op === "snapshot") {
+        if (!token(reply?.window) || !Array.isArray(reply.controls))
+          return null;
+        if (!request.strict) {
+          delete reply.complete;
+          return reply;
+        }
+        // The JS privacy and geometry filters are stricter than AT-SPI's.
+        // Never turn a row they discard into evidence of absence.
+        const frame = focusData(reply, token)?.frame;
+        if (
+          reply.complete !== true ||
+          reply.truncated !== false ||
+          !frame ||
+          reply.controls.length > 256 ||
+          controlMap(reply, frame, true).length !== reply.controls.length ||
+          !reply.controls.every(
+            (row) =>
+              token(row.id) &&
+              Object.keys(row).every((key) => controlFields.has(key)) &&
+              (row.state === undefined || typeof row.state === "boolean") &&
+              (row.pointer === undefined ||
+                (row.pointer === true && row.role === "button")),
+          ) ||
+          new Set(reply.controls.map((row) => row.id)).size !==
+            reply.controls.length
+        )
+          return null;
+        return {
+          window: reply.window,
+          controls: reply.controls,
+          truncated: false,
+          complete: true,
+          frame,
+        };
+      }
       return reply;
     } catch {
       // Missing bindings, a stale object, a timeout, or a cancelled command.
@@ -413,8 +482,13 @@ function createAdapter({
 
   return {
     focus,
-    snapshot: ({ signal, named } = {}) =>
-      run({ op: "snapshot", named }, signal),
+    snapshot: ({ signal, named, strict, at } = {}) =>
+      strict === true && (named !== true || at)
+        ? Promise.resolve(null)
+        : run(
+            { op: "snapshot", named, ...(strict === true && { strict }) },
+            signal,
+          ),
     matches: (target) => check("matches", target),
     press: (target) => check("press", target),
   };

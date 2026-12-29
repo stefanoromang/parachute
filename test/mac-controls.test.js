@@ -123,6 +123,11 @@ function fixture(t, { numbers = true } = {}) {
     AXUIElementCopyAttributeValues(el, key, start, limit, out) {
       return put(out, el[key]?.slice(start, start + limit));
     },
+    AXUIElementGetAttributeValueCount(el, key, out) {
+      if (!Array.isArray(el[key])) return -25205;
+      out[0] = el.childCount ?? el[key].length;
+      return 0;
+    },
     AXUIElementCopyElementAtPosition(from, x, y, out) {
       // Asked for the whole desktop, macOS can land on Parachute's own windows and
       // run AppKit on this worker, which can end Parachute.
@@ -724,14 +729,18 @@ test("an app that macOS doesn't name is asked itself, if it's the one in front",
 });
 
 // The real lifecycle of the worker, without starting one.
-function loadAccess(Worker, ownersAt, { delay, front = () => null } = {}) {
+function loadAccess(
+  Worker,
+  ownersAt,
+  { delay, front = () => null, windowID = () => null } = {},
+) {
   const load = (name) => {
     if (name === "node:worker_threads") return { Worker };
     if (name === "node:timers/promises")
       return { setTimeout: delay ?? require(name).setTimeout };
     if (name === "./front") return { frontApp: front };
     assert.equal(name, "./window-mac");
-    return { ownersAt };
+    return Object.assign(windowID, { ownersAt });
   };
   load.resolve = () => "synthetic";
   const filename = require.resolve("../app/controls/platform");
@@ -772,12 +781,114 @@ function screenOf(t, options) {
           )?.pid ?? null,
       );
     },
-    options,
+    {
+      front: () => ({ pid: ax.app.pid }),
+      windowID: (owner, frame) =>
+        windows.filter(
+          (w) =>
+            w.pid === owner &&
+            Object.keys(frame).every((k) => w[k] === frame[k]),
+        ).length === 1
+          ? "17"
+          : null,
+      ...options,
+    },
   );
   t.after(() => access.close());
   return { ax, access, jobs, windows };
 }
 const names = (snapshot) => snapshot.controls.map((c) => c.name);
+
+test("a strict Mac read accounts for every AX child, not just the visible list", async (t) => {
+  const { ax, access } = screenOf(t);
+  const strict = () => access.run("snapshot", { named: true, strict: true });
+  const ordinary = await access.run("snapshot", { named: true });
+  ax.win.AXMinimized = false;
+  ax.win.AXVisibleChildren = [];
+  ax.button.AXChildren = [];
+  const first = await strict();
+  assert.equal(first?.complete, true);
+  assert.deepEqual(first.controls, ordinary.controls);
+  assert.equal(first.window, ordinary.window);
+  assert.deepEqual(first.frame, { x: -800, y: 0, width: 800, height: 600 });
+  assert.equal(
+    await access.run("matches", {
+      window: first.window,
+      control: first.controls[0],
+    }),
+    true,
+  );
+  const named = await access.run("snapshot", { named: true });
+  assert.deepEqual(named.controls, []);
+  assert.equal(named.complete, undefined);
+  ax.win.AXChildren = [];
+  const empty = await strict();
+  assert.equal(empty?.complete, true);
+  assert.equal(empty.window, first.window);
+  assert.deepEqual(empty.controls, []);
+  assert.deepEqual(ax.performed, []);
+});
+
+test("a filtered, stale or partial Mac scan cannot certify absence", async (t) => {
+  const { ax, access, windows } = screenOf(t);
+  const strict = () => access.run("snapshot", { named: true, strict: true });
+  ax.win.AXMinimized = false;
+  ax.button.AXChildren = [];
+  for (const change of [
+    { AXHidden: true },
+    { AXEnabled: false },
+    { AXRole: undefined },
+    { AXRole: "AXTextField" },
+    { AXRole: "AXUnknown" },
+    { AXRole: "AXGroup" },
+    { AXTitle: "Password" },
+    { AXTitle: undefined },
+    { AXSize: undefined },
+    { AXWindow: undefined },
+    { AXChildren: undefined },
+    { childCount: 1 },
+    { AXSize: { kind: 2, pair: [2, 24] } },
+    { AXHidden: { kind: 5, pair: [-25204] } },
+    { pid: ax.app.pid + 2 },
+    { readError: -25204 },
+  ]) {
+    ax.win.AXChildren = [{ ...ax.button, ...change }];
+    assert.notEqual((await strict())?.complete, true);
+  }
+  ax.win.AXChildren = undefined;
+  ax.win.AXVisibleChildren = [];
+  assert.notEqual((await strict())?.complete, true);
+  ax.win.AXChildren = Array(257).fill(ax.button);
+  assert.notEqual((await strict())?.complete, true);
+  ax.win.AXChildren = [ax.button];
+  ax.overlay = { ...ax.button };
+  assert.notEqual((await strict())?.complete, true);
+  ax.overlay = null;
+  ax.after = () =>
+    windows.unshift({
+      pid: process.pid,
+      x: -760,
+      y: 60,
+      width: 60,
+      height: 60,
+    });
+  assert.notEqual((await strict())?.complete, true);
+  ax.after = null;
+  windows.shift();
+  assert.equal((await strict())?.complete, true);
+  ax.win.AXChildren = [];
+  windows.push({ ...windows[0] });
+  assert.notEqual((await strict())?.complete, true);
+  windows.pop();
+  ax.app.AXFrontmost = false;
+  ax.middle = { pid: ax.app.pid, AXWindow: ax.win };
+  const at = { x: -400, y: 300 };
+  assert.notEqual(
+    (await access.run("snapshot", { named: true, strict: true, at }))?.complete,
+    true,
+  );
+  assert.deepEqual(ax.performed, []);
+});
 
 test("Parachute tells its Mac worker which app is in front", async (t) => {
   let app;

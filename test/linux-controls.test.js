@@ -88,14 +88,16 @@ pid = os.getppid() + (2 if scene == 'replaced' else 1)
 window = NS(id=17, get_wm_class=lambda: ('demo', 'Demo'))
 window.get_property = lambda name, *args: (NS(value=[28, 28, 24, 34]) if scene == 'gtk4' else
     None) if name == '_GTK_FRAME_EXTENTS' else NS(value=[pid])
-window.get_geometry = lambda: NS(width=896, height=658) if scene == 'gtk4' else NS(width=420, height=300)
+window.get_geometry = lambda: (NS(width=780, height=580) if scene.startswith('strict-') else
+    NS(width=896, height=658) if scene == 'gtk4' else NS(width=420, height=300))
 backdrop = NS(get_property=lambda *args: NS(value=[17]))
-backdrop.translate_coords = lambda *args: NS(child=None if scene == 'covered' else window, x=-20, y=40)
+backdrop.translate_coords = lambda *args: NS(child=None if scene == 'covered' else window,
+    x=10 if scene.startswith('strict-') else -20, y=10 if scene.startswith('strict-') else 40)
 focus_checks = 0
 def focus():
     global focus_checks
     focus_checks += 1
-    return NS(focus=None if scene == 'blur' and focus_checks > 1 else window)
+    return NS(focus=None if scene in ('blur', 'strict-blur') and focus_checks > 1 else window)
 mock = NS(get_input_focus=focus, create_resource_object=lambda *args: window,
           intern_atom=lambda name, **kwargs: name,
           screen=lambda: NS(root=backdrop, width_in_pixels=800, height_in_pixels=600))
@@ -112,6 +114,14 @@ def invoke(owner, path, interface, method, signature, args, timeout):
     if method == 'GetChildren':
         if owner == 'org.a11y.atspi.Registry': return [(':1.2', '/other'), ref('/app')]
         assert path not in ('/password', '/inactive', '/hidden', '/editable')
+        if scene.startswith('strict-') and path == '/win':
+            if scene == 'strict-empty': return []
+            if scene == 'strict-foreign': return [(':1.2', '/other')]
+            if scene == 'strict-field': return [ref('/password')]
+            if scene == 'strict-hidden': return [ref('/hidden')]
+            if scene == 'strict-group': return [ref('/panel')]
+            if scene == 'strict-cap': return [ref('/cell' + str(i)) for i in range(257)]
+            return [ref('/button'), ref('/link')]
         if scene.startswith('focus-'):
             if path == '/win': return [ref('/panel')]
             if path == '/panel':
@@ -140,7 +150,8 @@ def invoke(owner, path, interface, method, signature, args, timeout):
             if path == '/old':
                 flags |= {'focus-defunct': 1 << 6, 'focus-iconified': 1 << 15,
                           'focus-stale': 1 << 27}.get(scene, 0)
-        if path == '/button' and scene == 'disabled': flags &= ~enabled
+        if path == '/button' and scene in ('disabled', 'strict-disabled'): flags &= ~enabled
+        if path == '/button' and scene == 'strict-virtual': flags |= 1 << 31
         if scene.startswith('gtk4'): flags &= ~(1 << 8) # it only says sensitive
         if scene == 'gtk4-off' and path == '/link': flags &= ~(1 << 24)
         if path == '/button' and scene == 'checked': flags |= 1 << 4
@@ -148,6 +159,7 @@ def invoke(owner, path, interface, method, signature, args, timeout):
         if path == scene: flags |= 1 << 12
         return [flags, 0]
     if method == 'GetRole':
+        if path == '/button' and scene == 'strict-role': return 0
         if path == '/button' and scene in ('unchecked', 'checked', 'mixed'): return 7
         return {'/win':23, '/inactive':16, '/password':40, '/link':88, '/panel':39}.get(path, 43)
     if method == 'GetExtents' and scene.startswith('gtk4'):
@@ -157,12 +169,16 @@ def invoke(owner, path, interface, method, signature, args, timeout):
             {'/link':180, '/outside':390, '/sensitive':300}.get(path, 40), 50, 80, 24)
     if method == 'GetExtents':
         assert args == (0,)
-        if path == '/win': return (10, 10, 780, 580)
+        if path == '/win': return (11 if scene == 'strict-frame' else 10, 10, 780, 580)
+        if path == '/button' and scene == 'strict-outside': return (765, 50, 80, 24)
         if path.startswith('/cell'):
             n = int(path[5:])
             return (20 + n % 20 * 30, 20 + n // 20 * 30, 20, 20)
         return ({'/link':180, '/outside':790, '/sensitive':300}.get(path, 31 if scene == 'moved' else 30), 50, 80, 24)
     if method == 'Get':
+        if args[1] == 'ChildCount':
+            if path == '/win' and scene == 'strict-short': return 3
+            return len(invoke(owner, path, interface, 'GetChildren', '', (), timeout))
         if args[1] == 'NActions':
             if scene == 'inert': raise DBusException('org.freedesktop.DBus.Error.UnknownInterface')
             if scene == 'silent': raise DBusException('org.freedesktop.DBus.Error.NoReply')
@@ -175,6 +191,7 @@ def invoke(owner, path, interface, method, signature, args, timeout):
             assert scene.startswith('gtk4')
             return ref({'/text':'/button', '/link':'/panel', '/overlay':'/panel', '/panel':'/win'}[path])
         assert args[1] == 'Name'
+        if path == '/button' and scene == 'strict-private': return 'Password'
         if path.startswith('/cell'): return 'Save' if path in ('/cell0', '/cell64') else 'Other'
         return {'/app':'Parachute' if scene == 'self' else 'Demo', '/link':'Help',
                 '/sensitive':'sk-private', '/button':'Send' if scene == 'renamed' else 'Save'}[path]
@@ -184,10 +201,12 @@ def invoke(owner, path, interface, method, signature, args, timeout):
         if path != '/win': return ('', '/org/a11y/atspi/null')
         return ref('/overlay' if scene == 'gtk4-covered' else {80:'/text', 220:'/link'}[args[0]])
     if method == 'GetAccessibleAtPoint':
+        if path == '/win' and scene.startswith('strict-'):
+            return ref('/overlay' if scene == 'strict-overlay' else '/link' if args[0] == 220 else '/button')
         if path == '/win': return ref('/panel')
         if path != '/panel': return ('', '/org/a11y/atspi/null')
         if scene in ('many', 'cut'): return ref('/cell' + str((args[1] // 30 - 1) * 20 + args[0] // 30 - 1))
-        if scene == 'overlay': return ref('/overlay')
+        if scene in ('overlay', 'strict-overlay'): return ref('/overlay')
         return ref('/link' if args[0] == 220 else '/button')
     if method == 'GetName':
         if scene in ('qt', 'toggle'):
@@ -215,6 +234,135 @@ const probe = spawnSync(
   { encoding: "utf8" },
 );
 const python = probe.status === 0 ? JSON.parse(probe.stdout) : null;
+
+test(
+  "X11 certifies only an unfiltered, complete tree in the same foreground window",
+  { skip: !python },
+  async () => {
+    let scene = "strict-plain";
+    const driver = createAdapter({
+      platform,
+      env,
+      exec(_file, args, options, done) {
+        return execFile(
+          python,
+          [...args.slice(0, -1), desktop + args.at(-1)],
+          {
+            ...options,
+            timeout: 15_000,
+            env: {
+              PATH: process.env.PATH,
+              SystemRoot: process.env.SystemRoot,
+              SCENE: scene,
+            },
+          },
+          done,
+        );
+      },
+    });
+    const strict = { named: true, strict: true };
+    const named = await driver.snapshot({ named: true });
+    const full = await driver.snapshot(strict);
+    assert.equal(full?.complete, true);
+    assert.deepEqual(full.controls, named.controls);
+    assert.equal(full.window, named.window);
+    assert.equal(
+      await driver.matches({ window: full.window, control: full.controls[0] }),
+      true,
+    );
+    assert.deepEqual(full.frame, { x: 10, y: 10, width: 780, height: 580 });
+    assert.equal(named.complete, undefined);
+    scene = "strict-empty";
+    const empty = await driver.snapshot(strict);
+    assert.equal(empty.complete, true);
+    assert.equal(empty.window, full.window);
+    assert.deepEqual(empty.controls, []);
+    assert.notEqual(
+      (await driver.snapshot({ ...strict, at: { x: 30, y: 50 } }))?.complete,
+      true,
+    );
+    for (scene of [
+      "normal",
+      "strict-short",
+      "strict-frame",
+      "strict-blur",
+      "strict-virtual",
+      "strict-foreign",
+      "strict-field",
+      "strict-hidden",
+      "strict-disabled",
+      "strict-group",
+      "strict-role",
+      "strict-private",
+      "strict-outside",
+      "strict-overlay",
+      "strict-cap",
+      "blur",
+    ]) {
+      assert.notEqual((await driver.snapshot(strict))?.complete, true, scene);
+    }
+  },
+);
+
+test("the X11 parser does not certify malformed, truncated or legacy helper replies", async () => {
+  const window = "a".repeat(32);
+  const frame = { x: 0, y: 0, width: 400, height: 300 };
+  const row = {
+    id: "b".repeat(32),
+    role: "button",
+    name: "Done",
+    x: 10,
+    y: 10,
+    width: 30,
+    height: 16,
+  };
+  const valid = {
+    window,
+    frame,
+    controls: [row],
+    truncated: false,
+    complete: true,
+  };
+  let response = valid;
+  let request;
+  const driver = createAdapter({
+    platform,
+    env,
+    exec(_file, _args, _options, done) {
+      return {
+        stdin: {
+          on() {},
+          end(input) {
+            request = JSON.parse(input);
+            done(null, JSON.stringify(response));
+          },
+        },
+      };
+    },
+  });
+  const strict = { named: true, strict: true, label: "not sent" };
+  assert.equal((await driver.snapshot(strict)).complete, true);
+  assert.deepEqual(request, { op: "snapshot", named: true, strict: true });
+  for (const change of [
+    { complete: undefined },
+    { complete: "true" },
+    { truncated: undefined },
+    { truncated: true },
+    { frame: null },
+    { window: "" },
+    { controls: [row, row] },
+    { controls: [{ ...row, role: "unknown" }] },
+    { controls: [{ ...row, name: "password" }] },
+    { controls: [{ ...row, width: 1 }] },
+    { controls: [{ ...row, state: 1 }] },
+    { controls: [{ ...row, value: "should not cross the adapter" }] },
+  ]) {
+    response = { ...valid, ...change };
+    assert.notEqual((await driver.snapshot(strict))?.complete, true);
+  }
+  response = valid;
+  assert.notEqual((await driver.snapshot({ named: true }))?.complete, true);
+});
 
 test(
   "Linux filters the focused tree, rechecks the live hit and invokes a button once",

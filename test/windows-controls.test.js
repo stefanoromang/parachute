@@ -139,6 +139,28 @@ test("Windows can search past 96 controls and reports when the walk stopped earl
   }
 });
 
+test("a strict Windows snapshot cannot use the helper's filtered UIA control view", async () => {
+  const { adapter: names, children } = keys();
+  const child = bridge({ names });
+  const strict = { named: true, strict: true };
+  try {
+    for (const options of [strict, { ...strict, at: { x: 20, y: 40 } }]) {
+      const read = child.adapter.snapshot(options);
+      assert.equal(children.length, 0);
+      assert.deepEqual(child.lines, []);
+      assert.equal(await read, null);
+    }
+  } finally {
+    names.dispose();
+  }
+  // An ordinary, valid wire reply remains useful but cannot promote itself.
+  const plain = bridge();
+  const read = plain.adapter.snapshot({ named: true });
+  plain.send({ ...snapshot, complete: true, truncated: false });
+  plain.close();
+  assert.deepEqual(await read, snapshot);
+});
+
 test("a background Windows button is looked up on the same display for each operation", async () => {
   const at = { x: -800, y: 400 };
   for (const method of ["snapshot", "matches", "press"]) {

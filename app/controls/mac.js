@@ -62,6 +62,9 @@ function createAdapter(lib) {
   const children = bind(
     "int AXUIElementCopyAttributeValues(void *, void *, long, long, _Out_ void **)",
   );
+  const childCount = bind(
+    "int AXUIElementGetAttributeValueCount(void *, void *, _Out_ long *)",
+  );
   const hit = bind(
     "int AXUIElementCopyElementAtPosition(void *, float, float, _Out_ void **)",
   );
@@ -180,7 +183,14 @@ function createAdapter(lib) {
   function run(
     target,
     press,
-    { signal, at: anchor, owner: above, front, named = false } = {},
+    {
+      signal,
+      at: anchor,
+      owner: above,
+      front,
+      named = false,
+      strict = false,
+    } = {},
   ) {
     const asking = target === "focus";
     const reading = target === null;
@@ -229,11 +239,26 @@ function createAdapter(lib) {
         count(values) !== names.length
       )
         return [];
-      return names.map((_, i) => at(values, i));
+      return names.map((_, i) => {
+        const value = at(values, i);
+        // CopyMultiple can succeed with an error in an individual slot. Only
+        // unsupported/absent optional attributes are normal on a strict walk.
+        if (strict && value && type(value) === valueType) {
+          const error = new Int32Array(1);
+          if (
+            unbox(value, 5, error) &&
+            error[0] !== -25205 &&
+            error[0] !== -25212
+          )
+            throw Error("Incomplete AX search");
+        }
+        return value;
+      });
     }
 
     try {
       check();
+      if (strict && (!reading || named !== true || anchor)) return fail;
       if (!trusted()) return fail;
       const desktop = own(system());
       // macOS can't name Google Chrome or an app made with Electron, such as Slack
@@ -292,6 +317,11 @@ function createAdapter(lib) {
         const rect = bounds(pos, size);
         // While a window asks something in a sheet, the sheet has the keyboard.
         if (!rect || !windows.has(string(role)) || flag(minimized)) return null;
+        if (
+          strict &&
+          (string(role) !== "AXWindow" || flag(minimized) !== false)
+        )
+          return null;
         return { app, win, owner, rect, sheet: string(role) === "AXSheet" };
       }
       const active = focus();
@@ -368,7 +398,7 @@ function createAdapter(lib) {
         )
           return null;
         if (containers.has(role)) {
-          enqueue?.(el);
+          if (!strict) enqueue?.(el);
           return null;
         }
         if (!roles.has(role) || flag(enabled) !== true) return null;
@@ -386,7 +416,7 @@ function createAdapter(lib) {
         if (![parent, top].some((ref) => pid(ref) === owner && equal(win, ref)))
           return null;
         const box = bounds(pos, size);
-        if (!box) return null;
+        if (!box || (strict && (box.width < 3 || box.height < 3))) return null;
         if (
           box.x < rect.x ||
           box.x + box.width > rect.x + rect.width ||
@@ -394,8 +424,10 @@ function createAdapter(lib) {
           box.y + box.height > rect.y + rect.height
         )
           return null;
+        const label = string(title);
+        if (strict && !label) return null;
         const name = cleanName(
-          string(title) || string(description) || windowButtons.get(subrole),
+          label || string(description) || windowButtons.get(subrole),
         );
         if (!name) return null;
         // Something else of this app can be in front of it.
@@ -478,12 +510,22 @@ function createAdapter(lib) {
         // Ask for one extra reference to tell a full list from a cut one.
         // Only the first 256 nodes can ever be inspected.
         const list =
-          copy(children, el, key("AXVisibleChildren"), 0, room + 1) ||
+          (!strict &&
+            copy(children, el, key("AXVisibleChildren"), 0, room + 1)) ||
           copy(children, el, key("AXChildren"), 0, room + 1);
-        if (!list || type(list) !== arrayType) return;
-        if (count(list) > room) truncated = true;
-        for (let i = 0; i < Math.min(room, count(list)); i++)
-          queue.push(at(list, i));
+        if (!list || type(list) !== arrayType) {
+          if (strict) throw Error("Incomplete AX search");
+          return;
+        }
+        const n = count(list);
+        if (strict) {
+          check();
+          const total = [-1];
+          if (childCount(el, key("AXChildren"), total) || total[0] !== n)
+            throw Error("Incomplete AX search");
+        }
+        if (n > room) truncated = true;
+        for (let i = 0; i < Math.min(room, n); i++) queue.push(at(list, i));
       }
       enqueue(win);
       for (const el of queue) {
@@ -496,7 +538,15 @@ function createAdapter(lib) {
           break;
         }
         const data = inspect(el, enqueue);
-        if (!data || items.some((item) => equal(item.el, el))) continue;
+        // Even an unlisted container could be the original control with a
+        // different role. Every non-root identity must be in the strict map.
+        if (!data || items.some((item) => equal(item.el, el))) {
+          if (strict) return null;
+          continue;
+        }
+        // An AX button is not necessarily a leaf. Do not infer an empty child
+        // list from a missing attribute, even on an otherwise readable control.
+        if (strict) enqueue(el);
         const previous =
           current && saved.items.find((item) => equal(item.el, el));
         items.push({
@@ -515,6 +565,7 @@ function createAdapter(lib) {
         owner,
         frame: { ...rect },
         truncated,
+        ...(strict && !truncated && { complete: true }),
         controls: items.map(({ control }) => ({ ...control })),
       };
     } catch {

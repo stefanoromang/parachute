@@ -263,7 +263,12 @@ function createAdapter(
   }
   return {
     close: () => names?.dispose(),
-    snapshot: (options) => run("snapshot", options),
+    // The UIA helper walks Control View, excludes branches, and the wire
+    // parser drops unreadable rows. A missing name is not proof it is gone.
+    snapshot: (options) =>
+      options?.strict === true
+        ? Promise.resolve(null)
+        : run("snapshot", options),
     matches: (options) => run("matches", options),
     press: (options) => run("press", options),
   };

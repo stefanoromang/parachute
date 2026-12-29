@@ -79,6 +79,8 @@ function macAdapter() {
   // Parachute covers a control is checked here, on the thread AppKit wants.
   const onTop = (points) => require("./window-mac").ownersAt(points);
   async function snapshot({ at, ...options }) {
+    const strict = options.strict === true;
+    if (strict && (!options.named || at)) return null;
     const [above] = at ? onTop([at]) : [];
     if (at && (!above || above === process.pid)) return null;
     const found = await invoke("snapshot", { ...options, at, owner: above });
@@ -88,6 +90,17 @@ function macAdapter() {
     const tops = onTop(at ? [...points, at] : points);
     if (at && tops.pop() !== owner) return null;
     const controls = found.controls.filter((_, i) => tops[i] === owner);
+    // Dropping even one covered control loses the evidence for a negative
+    // predicate. An empty accessible tree must still belong to a known window.
+    if (
+      strict &&
+      (found.complete !== true ||
+        found.truncated !== false ||
+        controls.length !== points.length ||
+        require("./front").frontApp()?.pid !== owner ||
+        !require("./window-mac")(owner, found.frame))
+    )
+      return null;
     return { ...found, controls };
   }
   async function check(method, options) {
