@@ -2351,12 +2351,17 @@ function stop(message = "") {
 }
 // Snapshot the result *before* teardown forgets the observation. No frame,
 // target or grant survives. A failed inspection is not another retry offer.
-function interruptedOutcome() {
-  if (!(
+function interruptedOutcome(message) {
+  // No words exist to replay; this particular handoff only re-shows the
+  // still-open mic. Do not turn an unverified result into a success.
+  const uncertain =
     guard.blocked ||
     guard.unverified ||
     guard.unverifiedClick ||
-    guard.unverifiedLaunch ||
+    guard.unverifiedLaunch;
+  if (!message && request === undefined && voice && !uncertain) return;
+  if (!(
+    uncertain ||
     request?.possiblySent ||
     sentWithoutWords ||
     request?.readOnly
@@ -2374,10 +2379,17 @@ function interruptedOutcome() {
     request.inspect = true;
     request.parkable = false;
   } else request = null;
-  return unsure(tr, guard.reason, inspect);
+  const notice = unsure(tr, guard.reason, inspect);
+  if (
+    !inspect &&
+    (originals.get(message) || message) ===
+      "Paused · The target changed. Ask again."
+  )
+    notice.text = tr("Paused · The target changed. Ask again.");
+  return notice;
 }
 function endSession(message = "") {
-  const outcome = message && interruptedOutcome();
+  const outcome = message && interruptedOutcome(message);
   sentWithoutWords = false;
   // Null discards Carry and Retry; undefined would let a retry open the mic.
   if (!message) request = null;

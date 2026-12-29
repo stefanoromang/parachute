@@ -3580,12 +3580,13 @@ test("AUTO voice uses current main preferences and never connects when cancelled
     autoListen: false,
   };
   const s = loadCommand(t, Client, {}, undefined, {
-    platform: "linux",
+    platform: "darwin",
     config,
     offline: true,
   });
   t.after(s.stop);
   s.bar.isFocused = () => true;
+  s.bar.blur = () => {};
   s.bar.hide = () => {};
   s.bar.showInactive = () => {};
   assert.equal(await s.autoListen(), undefined);
@@ -3597,6 +3598,10 @@ test("AUTO voice uses current main preferences and never connects when cancelled
   config.provider = "chatgpt";
   assert.equal(await s.autoListen({ senderFrame: {} }), undefined);
   assert.equal(clients, 0);
+  const cancelled = s.autoListen();
+  s.stop();
+  assert.equal(await cancelled, undefined);
+  assert.equal(clients, 0, "Stop before AUTO obtains a client starts nothing");
   const starting = s.autoListen();
   await entered.promise;
   config.autoListen = false;
