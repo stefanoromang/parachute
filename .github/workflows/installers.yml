@@ -71,19 +71,31 @@ jobs:
           USER tester
           ENV HOME=/home/tester
           EOF
-          # Rootless Podman's default seccomp allows Chromium to create its own sandbox.
-          podman run --rm --rmi --network=none --http-proxy=false --security-opt=no-new-privileges \
-            --shm-size=256m "$image" xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
-            dbus-run-session -- bash -ec '
+          # Xvfb sends its readiness signal only to a parent with PID > 1. Keep the shell at PID 1.
+          echo "Debian: starting the offline container."
+          timeout --verbose --kill-after=5s 90s podman run --rm --rmi --timeout=75 \
+            --network=none --http-proxy=false --security-opt=no-new-privileges --shm-size=256m "$image" \
+            bash -ec '
+              echo "Debian: entered container as $(id -un) (PID $$); starting Xvfb."
               test "$(id -u)" -ne 0
+              rc=0
+              "$@" || rc=$?
+              echo "Debian: Xvfb wrapper exited (status=$rc); returning to Podman for disposal."
+              exit "$rc"
+            ' debian-launch xvfb-run -a -e /dev/stderr -s '-screen 0 1280x800x24 -nolisten tcp' \
+            bash -ec 'echo "Debian: Xvfb ready on $DISPLAY; starting D-Bus."; exec "$@"' debian-display \
+            dbus-run-session -- bash -ec '
+              echo "Debian: D-Bus session ready; starting the installed app."
               profile=$(mktemp -d)
               /usr/bin/parachute --user-data-dir="$profile" &
               app=$!
               trap "kill $app 2>/dev/null || :" EXIT
+              echo "Debian: waiting for a visible Parachute window owned by PID $app."
               timeout 30s xdotool search --sync --onlyvisible --all --pid "$app" --name "^Parachute$"
               test "$(readlink /proc/$app/exe)" = /opt/Parachute/parachute
               echo "Debian: the installed Parachute process owns a visible first-run window."
             '
+          echo "Debian: podman run returned after automatic disposal."
       - name: Checksums
         shell: bash
         run: cd dist && sha256sum Parachute-*-linux-* > SHA256SUMS-linux && cat SHA256SUMS-linux
