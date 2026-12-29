@@ -87,6 +87,34 @@ test("the packaged server is private to Parachute and starts once", async () => 
   );
 });
 
+test("only packaged Whisper on Intel macOS starts on the CPU, including after a restart", async () => {
+  for (const [platform, arch, cpuFlags] of [
+    ["darwin", "x64", ["--no-gpu"]],
+    ["darwin", "arm64", []],
+    ["win32", "x64", []],
+    ["win32", "arm64", []],
+    ["linux", "x64", []],
+  ]) {
+    const { server, launched } = fixture({ platform, arch });
+    await server.start();
+    launched[0].emit("exit", 1);
+    await server.start();
+    assert.equal(launched.length, 2);
+    for (const child of launched)
+      assert.deepEqual(
+        child.args.filter((arg) => arg === "--no-gpu"),
+        cpuFlags,
+        `${platform}/${arch}`,
+      );
+    server.close();
+  }
+  const model = new ModelServer("/fixture", "/weights", {
+    platform: "darwin",
+    arch: "x64",
+  });
+  assert.equal(model.args(1234, "/fixture").includes("--no-gpu"), false);
+});
+
 // A program that keeps one processor busy makes the others wait for it.
 test("the packaged Whisper leaves one processor to everything else", async (t) => {
   for (const [processors, threads] of [

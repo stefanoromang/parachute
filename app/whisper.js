@@ -225,12 +225,13 @@ class PackagedServer {
 }
 
 class WhisperServer extends PackagedServer {
+  get intelMac() {
+    return this.platform === "darwin" && this.arch === "x64";
+  }
   // A cold Intel Mac can spend nearly its whole startup budget reaching health.
   // Leave one short-clip inference budget for the mandatory silence probe.
   get minimumWarmTime() {
-    return this.platform === "darwin" && this.arch === "x64"
-      ? Math.min(30_000, this.timeout)
-      : 0;
+    return this.intelMac ? Math.min(30_000, this.timeout) : 0;
   }
   get smallModel() {
     return usesSmall(this.platform, this.arch);
@@ -246,6 +247,8 @@ class WhisperServer extends PackagedServer {
     return [
       ["--host", "127.0.0.1", "--port", String(port)],
       ["--threads", String(threads())],
+      // Use the CPU launch verified on Intel Macs after intermittent startup timeouts.
+      this.intelMac ? ["--no-gpu"] : [],
       [
         "--request-path",
         path,
@@ -265,7 +268,7 @@ class WhisperServer extends PackagedServer {
     }
   }
   async warm(url, options) {
-    // Transcribe silence once. This loads the graphics code on a Mac and finds
+    // Transcribe silence once. This loads the graphics code on Apple silicon and finds
     // an unsupported processor on Windows before anyone speaks.
     const form = new FormData();
     const silence = wave(Buffer.alloc(32000), 16000).split(",")[1];
