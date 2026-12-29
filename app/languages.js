@@ -1,4 +1,5 @@
 const phrases = require("./phrases.json");
+const { extraShortcut } = require("./rust-core");
 
 // The picker and the prompt use the same closed list. Never interpolate a raw
 // setting as an instruction, or send an arbitrary locale to whisper-server.
@@ -116,8 +117,9 @@ const spokenStop = (text) => stops.has(once(stopText(spoken(text))));
 // Never fuzzy-match a transcript or treat a fragment of a request as an action.
 // Keep the phrasebook limited to scroll and opening two known applications.
 const shortcuts = new Map();
+const shortcutNames = ["up", "down", "calculator", "browser"]; // Rust IDs 1–4.
 for (const [code, row] of Object.entries(phrases)) {
-  for (const command of ["up", "down", "calculator", "browser"]) {
+  for (const command of shortcutNames) {
     for (const text of [row[command]].flat()) {
       const key = normalize(text);
       const prior = shortcuts.get(key);
@@ -128,19 +130,27 @@ for (const [code, row] of Object.entries(phrases)) {
     }
   }
 }
-function quickCommand(text, language) {
-  const hit = shortcuts.get(normalize(text));
-  if (!hit) return;
+function quickCommand(text, language = "auto") {
+  const key = normalize(text);
+  const hit = shortcuts.get(key);
   const id = languageCode(language);
   if (
+    hit &&
     id !== "auto" &&
     !hit.languages.has(shortcutLanguage(id)) &&
     !hit.languages.has("en")
   )
     return;
-  if (hit.command === "up" || hit.command === "down")
-    return { action: "scroll", dy: hit.command === "up" ? -600 : 600 };
-  return { action: "open", text: hit.command };
+  let command = hit?.command;
+  if (!hit) {
+    // Don't turn the lines or columns of a paste into a new shortcut.
+    if (text.length > 1024 || /[\t-\r\u2028\u2029]/u.test(text)) return;
+    command = shortcutNames[extraShortcut(key, language) - 1];
+    if (!command) return;
+  }
+  if (command === "up" || command === "down")
+    return { action: "scroll", dy: command === "up" ? -600 : 600 };
+  return { action: "open", text: command };
 }
 let catalog;
 function languageCatalog() {

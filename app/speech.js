@@ -1,4 +1,5 @@
 const { canPreviewSpeech } = require("./local-services");
+const { pcmPower: power } = require("./rust-core");
 
 // The renderer sends 20 ms mono PCM16 blocks at the provider’s native rate.
 function wave(data, rate = 24000) {
@@ -18,12 +19,6 @@ function wave(data, rate = 24000) {
   return "data:audio/wav;base64," + Buffer.concat([h, data]).toString("base64");
 }
 const audible = 380 ** 2;
-function power(data, ceiling = Infinity) {
-  let sum = 0;
-  for (let i = 0; i < data.length; i += 2)
-    sum += Math.min(data.readInt16LE(i) ** 2, ceiling);
-  return sum / (data.length / 2);
-}
 function isLoud(data) {
   return power(data) > audible;
 }

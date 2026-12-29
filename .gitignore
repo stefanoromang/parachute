@@ -13,6 +13,7 @@ vendor/
 *.provisionprofile
 *.key
 coverage/
+/target/
 preferences.json
 *.keychain
 *.keychain-db

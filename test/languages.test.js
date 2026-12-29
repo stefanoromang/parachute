@@ -11,6 +11,7 @@ const {
 const phrases = require("../app/phrases.json");
 const { defaults, saveConfig } = require("../app/providers");
 const { transcribe } = require("../app/local-services");
+const { spokenAnswer } = require("../app/controls/answer");
 
 test("only supported language IDs reach prompts and saved preferences", () => {
   const list = languageCatalog();
@@ -107,6 +108,100 @@ test("a spoken stop works in every language of the phrasebook, and only alone", 
     }
     for (const other of [row.up, row.down, row.calculator, row.browser].flat())
       assert.equal(spokenStop(other), false, other);
+  }
+});
+
+test("BUADive phrases select only the existing action in Automatic or their own language", () => {
+  const examples = [
+    [
+      "fr",
+      "Remonte la page",
+      "Descends la page",
+      "Ouvre la calculatrice, s’il te plaît",
+      "Ouvre le navigateur web",
+    ],
+    [
+      "ro",
+      "Derulează pagina în sus",
+      "Dă scroll în jos",
+      "Deschide aplicația Calculator",
+      "Lansează browserul",
+    ],
+    [
+      "ru",
+      "Пролистай вверх",
+      "Прокрути ещё вниз",
+      "Запусти калькулятор",
+      "Откройте браузер",
+    ],
+    [
+      "ar",
+      "مرر الصفحة لأعلى",
+      "مرر الصفحة لأسفل",
+      "افتح الحاسبة لو سمحت",
+      "افتح لي المتصفح",
+    ],
+  ];
+  const actions = [
+    { action: "scroll", dy: -600 },
+    { action: "scroll", dy: 600 },
+    { action: "open", text: "calculator" },
+    { action: "open", text: "browser" },
+  ];
+  for (const [language, ...words] of examples) {
+    for (const [i, phrase] of words.entries()) {
+      const input = phrase.normalize("NFD") + "！";
+      for (const automatic of ["auto", undefined])
+        assert.deepEqual(local(input, automatic), actions[i], phrase);
+      assert.equal(local(input, language + "-unknown"), undefined, phrase);
+      assert.equal(
+        spokenAnswer(input, { yes: "Allow", no: "Cancel" }),
+        null,
+        phrase,
+      );
+      for (const { id } of languageCatalog())
+        assert.deepEqual(
+          local(input, id),
+          id === language ? actions[i] : undefined,
+          `${id}: ${phrase}`,
+        );
+    }
+  }
+});
+
+test("extra shortcuts never interpret literal text, fragments, or task cancellation", () => {
+  const literal = "Ouvre la calculette！\nНе открывай браузер.";
+  assert.deepEqual(local("type " + literal, "fr"), {
+    action: "type",
+    text: literal,
+  });
+  for (const phrase of [
+    "calculette",
+    "mai sus",
+    "вверх",
+    "اطلع",
+    "«Ouvre la calculette»",
+    "Ouvre la\ncalculette",
+    "Ouvre\tla calculette",
+    "N’ouvre pas la calculette",
+    "Nu lansa browserul",
+    "Пролистай вверх и открой браузер",
+    "لا تفتح المتصفح",
+    "افتح لي المتصفح example.org",
+    "Ouvre la calculette" + " ".repeat(1024) + "puis ferme-la",
+    "Ouvre la calculette" + "！".repeat(1024),
+    "Ouvre le terminal",
+    "Deschide setările browserului",
+    "Запусти терминал",
+    "افتح إعدادات المتصفح",
+    "Annule la tâche précédente",
+    "Anulează ultima acțiune",
+    "Отмени последнее действие",
+    "إلغاء المهمة السابقة",
+    "Batalkan tugas sebelumnya",
+  ]) {
+    assert.equal(local(phrase, "auto"), undefined, phrase);
+    assert.equal(spokenStop(phrase), false, phrase);
   }
 });
 
