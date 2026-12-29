@@ -129,8 +129,15 @@ async function main() {
   let frame = 0;
   const stage = (name, read) =>
     intel ? intel.bounded(`${trial} / ${name}`, read) : read();
+  const load = (html) =>
+    stage("navigation", () =>
+      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)),
+    );
   if (intel) {
-    web.debugger.attach();
+    // A fresh WebContents has no committed renderer yet. The first page must
+    // finish loading before its renderer can acknowledge the viewport change.
+    await load("<!doctype html><title>Scroll fixture</title>");
+    web.debugger.attach("1.3");
     await stage("viewport", () =>
       web.debugger.sendCommand(
         "Emulation.setDeviceMetricsOverride",
@@ -139,10 +146,6 @@ async function main() {
     );
     console.log("[scroll] Hosted Intel: page viewport 1152x648 @1.25");
   }
-  const load = (html) =>
-    stage("navigation", () =>
-      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)),
-    );
   // CDP requests a redraw of the target page; other platforms keep their original path.
   const settle = intel
     ? "void 0"
