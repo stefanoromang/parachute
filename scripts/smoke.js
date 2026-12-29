@@ -157,7 +157,8 @@ const thinking = { turn: null };
         this.done("Waited");
       } catch (error) {
         turn.acted.resolve(error.message);
-        this.done(error.message);
+        // Mirror the real gateway: a local action rejection is not model prose.
+        this.fail(error.message);
       }
     }
   };
