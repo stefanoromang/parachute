@@ -168,6 +168,43 @@ test("review shows hidden characters in browser labels, groups and option names"
   assert.ok(result.details.includes("E[U+3164]F"));
 });
 
+test("Dry run includes the full validated browser address, replacement and chosen option, even after escaping", () => {
+  const tr = (s, v) => translate("en", s, v);
+  const origin = "https://sample.invalid";
+  const url = origin + "/" + "p".repeat(4000) + "?choice=last";
+  const text = "x".repeat(4800) + "\t<b>field ending</b>  ";
+  const fillers = "ㅤ".repeat(30);
+  const visibleFillers = "[U+3164]".repeat(30);
+  for (const [input, expected, details] of [
+    ["open browser " + url, "open", [url]],
+    [
+      "browser type Notes = " + text,
+      "type",
+      [origin, "Notes", "x".repeat(4800) + "⇥<b>field ending</b>  "],
+    ],
+    [
+      `browser in G${fillers}roup > select F${fillers}ield = O${fillers}ption`,
+      "select",
+      [
+        origin,
+        "G" + visibleFillers + "roup",
+        "F" + visibleFillers + "ield",
+        "O" + visibleFillers + "ption",
+      ],
+    ],
+  ]) {
+    const command = browserCommand(input);
+    assert.equal(command.action, expected);
+    const action = expected === "open" ? "open site" : "browser " + expected;
+    const sheet = question(
+      { step: { action: "preview" }, batch: [{ ...command, action, origin }] },
+      tr,
+    );
+    for (const literal of details)
+      assert.ok(sheet.details.includes(literal), action);
+  }
+});
+
 test("browser questions identify the site, a replacement, and risky controls without voice consent", () => {
   const origin = "https://shop.example:8443";
   const proposal = browserProposal({

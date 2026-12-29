@@ -30,6 +30,7 @@ ipcRenderer.once("proposal", async (_, data) => {
   get("wave").hidden = !data.spoken;
   if (data.picture) {
     const image = get("preview");
+    image.alt = data.alt || "";
     image.src = data.picture;
     get("picture").hidden = false;
     try {
@@ -57,8 +58,25 @@ ipcRenderer.once("proposal", async (_, data) => {
     ["stop", "stop"],
   ])
     get(id).onclick = (event) => {
-      if (event.isTrusted) ipcRenderer.send("parachute:review", answer);
+      if (event.isTrusted)
+        ipcRenderer.send(
+          "parachute:review",
+          answer,
+          ...(data.localKeys ? [event.detail > 0] : []),
+        );
     };
+  if (data.localKeys) {
+    get("cancel").focus({ preventScroll: true });
+    // Native buttons handle Tab, Enter and Space. No key handler grants consent.
+    document.addEventListener("keydown", (event) => {
+      if (!event.isTrusted) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        ipcRenderer.send("parachute:review", false);
+      } else if (event.repeat && ["Enter", " "].includes(event.key))
+        event.preventDefault();
+    });
+  }
   ipcRenderer.send(
     "parachute:painted",
     Math.ceil(document.querySelector("main").getBoundingClientRect().height),

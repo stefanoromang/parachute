@@ -552,7 +552,7 @@ class Guard {
     // The Windows hit test uses the center pixel, before rounding to the
     // public grid. A label needs only this location, never the control.
     const { x, y, width, height } = item.target.control;
-    this.showLabel(
+    await this.showLabel(
       {
         action: "label",
         text: target.label,
@@ -560,6 +560,11 @@ class Guard {
         y: item.y,
       },
       { x: Math.floor(x + width / 2), y: Math.floor(y + height / 2) },
+      async () => {
+        signal.throwIfAborted();
+        if ((await this.access.run("matches", item.target)) !== true) stale();
+        signal.throwIfAborted();
+      },
     );
     return true;
   }
@@ -719,7 +724,7 @@ class Guard {
   async before(
     step,
     check,
-    { requireReview = false, background = false } = {},
+    { requireReview = false, reviewCost = false, background = false } = {},
   ) {
     const { signal, observation, capture } = this;
     this.cached = null;
@@ -829,7 +834,10 @@ class Guard {
     // Clicking Allow, or pressing its shortcut, is the person's doing too, but
     // it changes nothing else. A long text takes a few presses.
     let allowed;
-    if (review && (requireReview || this.asks(step, item, kind))) {
+    if (
+      review &&
+      (requireReview || (reviewCost && kind) || this.asks(step, item, kind))
+    ) {
       const typed = this.typed;
       const words = await this.written(app, item);
       signal.throwIfAborted();
@@ -859,7 +867,13 @@ class Guard {
     }
     const before = { frame, target: item?.target };
     // Someone chose or allowed exactly this one, so no other one will do.
-    before.exact = !!(goal || allowed || background || observation?.exact);
+    before.exact = !!(
+      reviewCost ||
+      goal ||
+      allowed ||
+      background ||
+      observation?.exact
+    );
     before.place = {
       check,
       box: item && { x: item.left, y: item.top, w: item.w, h: item.h },

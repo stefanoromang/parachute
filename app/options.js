@@ -1,5 +1,6 @@
 const { languageCode } = require("./languages");
 const { pointerMode } = require("./input-guard");
+const { validMode } = require("./control-mode");
 
 // Settings apply one at a time, as soon as someone changes them. Each has its
 // own check, so a window can't store anything else.
@@ -9,12 +10,15 @@ const appearance = (value) =>
 const options = {
   appearance: (value) => value === appearance(value),
   sound: flag,
+  spokenAnswers: flag,
   voice: flag,
   autoListen: flag,
+  activityHistory: flag,
   localVoice: flag,
   slow: flag,
   shareControls: flag,
   oneWindow: flag,
+  controlMode: validMode,
   reviewMode: (value) => ["matters", "all", "never"].includes(value),
   speed: (value) => ["", "priority", "ultrafast"].includes(value),
   pointerMode: (value) => value === pointerMode(value),

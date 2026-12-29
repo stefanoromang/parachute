@@ -1,7 +1,7 @@
 # Use on a clean release runner with no existing Parachute session.
 param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path $Root 'Parachute.exe'
+$exe = (Get-Item -LiteralPath (Join-Path $Root 'Parachute.exe')).FullName
 $expected = Join-Path $Root 'resources\app.asar.unpacked\node_modules\@koromix\koffi-win32-x64\win32_x64\koffi.node'
 if (Get-Process -Name Parachute -ErrorAction SilentlyContinue) {
   throw 'An existing Parachute instance would intercept this startup test.'
@@ -30,9 +30,9 @@ function Check-LaunchEvents([datetime]$Since) {
   }
 }
 
-$profileDir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
 $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash
 Write-Host "Parachute.exe SHA-256 $digest"
+$profileDir = (New-Item -ItemType Directory -Path $env:RUNNER_TEMP -Name ([guid]::NewGuid().ToString())).FullName
 $proc = $null
 $started = Get-Date
 try {
@@ -44,6 +44,8 @@ try {
     Start-Sleep -Seconds 1
     $proc.Refresh()
     if ($proc.HasExited) { throw "Parachute exited on launch ($($proc.ExitCode))" }
+    if ($proc.MainModule.FileName -ne $exe) { throw "Parachute launched an unexpected executable: $($proc.MainModule.FileName)" }
+    # .NET's MainWindowHandle selects a visible, unowned top-level window of this PID.
     if ($proc.MainWindowHandle -ne [IntPtr]::Zero -and $proc.MainWindowTitle -eq 'Parachute' -and
         $expected -in @($proc.Modules | ForEach-Object { $_.FileName })) {
       $loaded = $true
@@ -54,11 +56,11 @@ try {
   Start-Sleep -Seconds 3
   $proc.Refresh()
   if ($proc.HasExited) { throw "Parachute exited after loading Koffi" }
-  if ($proc.MainWindowTitle -ne 'Parachute') { throw 'Parachute setup closed on launch.' }
+  if ($proc.MainWindowHandle -eq [IntPtr]::Zero -or $proc.MainWindowTitle -ne 'Parachute') { throw 'Parachute setup closed on launch.' }
   if ((Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash -ne $digest) {
     throw 'Parachute.exe changed on launch.'
   }
-  Write-Host "Parachute showed setup and loaded $expected"
+  Write-Host "$exe (PID $($proc.Id), HWND $($proc.MainWindowHandle)) showed setup and loaded $expected"
 } finally {
   try {
     if ($proc) {

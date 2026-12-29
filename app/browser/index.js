@@ -304,7 +304,10 @@ function createBrowser(electron) {
     const loading = () => "load";
     return operation(signal, loading, async (controller, wait) => {
       const win = windowFor(electron || require("electron"), origin);
-      const tab = (current = { win, origin });
+      const tab = (current = { win, origin, revision: 0 });
+      const moved = () => tab.revision++;
+      win.webContents.on("did-start-navigation", moved);
+      win.webContents.on("did-navigate-in-page", moved);
       win.once("closed", () => {
         if (current === tab) {
           current = undefined;
@@ -326,7 +329,10 @@ function createBrowser(electron) {
     });
   }
 
-  async function perform(step, { signal, check, approve } = {}) {
+  async function perform(
+    step,
+    { signal, check, approve, preview: reviewBatch } = {},
+  ) {
     if (!isOpen()) fail("missing");
     const { action, name, text, scope } = step ?? {};
     if (
@@ -410,6 +416,18 @@ function createBrowser(electron) {
         const picture = action === "click" ? await preview(wc, info, wait) : {};
         if ((await control.current()) !== true) fail("changed");
         await checkpoint();
+        if (reviewBatch) {
+          if ((await wait(reviewBatch({ origin, signal: local }))) !== true)
+            fail("cancelled");
+          await checkpoint();
+          if (
+            (await control.current()) !== true ||
+            (action === "click" &&
+              !looksSame(picture, await preview(wc, info, wait)))
+          )
+            fail("changed");
+          await checkpoint();
+        }
         const yes = await wait(
           approve({
             action,
@@ -449,7 +467,18 @@ function createBrowser(electron) {
       }
     });
   }
-  return { open, perform, cancel, close, isOpen };
+  // Closing a tab after a preview must not close another page (or a new tab
+  // at the same address). The snapshot is main-process only.
+  function target() {
+    return isOpen()
+      ? [
+          current.win.webContents.id,
+          current.win.webContents.getURL(),
+          current.revision,
+        ]
+      : null;
+  }
+  return { open, perform, cancel, close, isOpen, target };
 }
 
 module.exports = { createBrowser, browserURL };

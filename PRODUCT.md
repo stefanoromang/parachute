@@ -120,7 +120,7 @@ flowchart TD
 
 **An example.** You say “Scroll down”. That’s a built-in command, so the page moves and nothing leaves your computer. Then you say “Tell Sam we’re over budget”. That isn’t built in, so your words and a picture of the screen go to your AI. It answers with steps: click the message box, type the words, press Return. Parachute checks the steps, clicks and types. Return would send the message, so it stops and shows you the exact words. You say “Allow”. It checks that you’re still in the same window, presses Return once, and looks at the screen again to see whether it worked.
 
-**A live conversation is different.** With Gemini Live or OpenAI Realtime, the AI hears you directly. Gemini Live also gets your screen about once a second while it listens. Google is asked to look at those pictures closely, because small buttons and text would be too blurry otherwise. After each step it gets the new picture in full detail. If Google sends back nothing at all, Parachute looks again and asks up to twice more. It never says “Done” because of a missing answer. The answers are shown as text. Parachute has no voice of its own, and the AI is told so. The checks, the questions and Stop are the same. If Google supplies matching written text, the finished reply can restore missing spaces between transcription fragments. This never changes a command.
+**A live conversation is different.** With Gemini Live or OpenAI Realtime, the AI hears you directly. Gemini Live also gets your screen about once a second while it listens. Google is asked to look at those pictures closely, because small buttons and text would be too blurry otherwise. After each step it gets the new picture in full detail. If Google sends back nothing at all, Parachute looks again and asks up to twice more. It never says “Done” because of a missing answer. The bar shows the reply without reading it aloud with a system voice. The checks, the questions and Stop are the same. If Google supplies matching written text, the finished reply can restore missing spaces between transcription fragments. This never changes a command.
 
 ### The 14 actions
 
@@ -392,7 +392,8 @@ Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a M
 | **BAR-6** | If something goes wrong, your request is kept, so you don’t have to say it again. |
 | **BAR-7** | Everything in it works with the keyboard and has a name for screen readers. They get a reply without its formatting marks. Holding Enter to send a typed request submits it once. Only a fresh press can start or stop listening, or carry on after a pause. Whichever pause it is, your shortcut and then <kbd>Enter</kbd> carry on, as long as nothing is typed in the bar and it stayed open. |
 | **BAR-8** | The bar, the pointer and questions stay above other windows, also above a full-screen one and the taskbar. |
-| **BAR-9** | If the bar has the keyboard, you can type as soon as Parachute listens, pauses or is done, without clicking first. The first key counts, also with an input method, such as those for Korean, Japanese and Chinese. |
+| **BAR-9** | If the bar has the keyboard, you can type as soon as Parachute listens, pauses or is done, without clicking first. When the status or voice shape takes the field’s place, it shows the field’s keyboard focus ring. The first key counts, also with an input method, such as those for Korean, Japanese and Chinese. |
+| **BAR-10** | When the command bar is visible, a second line names the saved control mode. It stays readable during typing and work without displacing Stop. Changing a mode never submits the draft. |
 
 ### Screens
 
@@ -455,6 +456,8 @@ When Small starts in English and gives another language more than half the proba
 
 **Stopping by voice.** When Whisper turns your speech into text locally, say “Stop” or “Stop listening” on its own. The word for it in more than 60 languages works too, such as “¡Para!” or “停止”. So do “Stop, please”, “Hey Parachute, stop” and “Stop, stop!” (CMD-2). Parachute waits for the end of the sentence so you can still say “Stop the video”. During a spoken approval, “Stop” declines that action. Press **Stop** to end the session immediately, including when the AI hears you directly or speech recognition misses a word.
 
+**Spoken answers** is off by default, including after an upgrade with Sound already on. To hear replies to questions transcribed on this computer, turn on **Settings → Voice → Spoken answers**. Anyone nearby may hear them. The microphone turns off before the installed system voice reads a finished reply. Press **Stop** or **Esc** to silence it, and **Start listening** when you want to speak again. The reply stays on screen; if there’s no local voice, Parachute never substitutes an online one.
+
 ### Rules
 
 | Rule | What must stay true |
@@ -468,6 +471,7 @@ When Small starts in English and gives another language more than half the proba
 | **VOICE-7** | If it didn’t catch what you said, it lets you try again. It doesn’t guess. A short noise without words isn’t a request, so nothing is said about it. In Arabic, Chinese, Hindi, Japanese and Korean the speech model can hear words in a cough. So a sound without a voice is read twice there, and counts only if there are similar words both times, as in a whisper. An AI gets the words as they were recognized, and is told that one of them can be misheard. |
 | **VOICE-8** | If the microphone delivers nothing for 5 seconds, for example because it was unplugged, listening ends. A quiet room is fine. |
 | **VOICE-9** | Voice is never the only way. Anything you can say, you can type. |
+| **VOICE-9a** | Only an explicit Spoken answers opt-in permits reading a final reply to a current, locally transcribed spoken request. Sound alone is not consent. Typed input, drafts and direct-audio sessions never trigger read-aloud. Sound off, Stop, hidden windows and other in-app playback silence it. Playback and its completion never reopen the microphone. |
 | **VOICE-10** | While you pause in the middle of a request, the bar keeps listening and Stop stays in reach. Nothing goes to an AI until the pause is over. A live voice connection hears you the whole time, and decides by itself when you’re done. |
 | **VOICE-11** | Releasing the screen after a request leaves the microphone alone, even if it’s still starting. If the cancelled request was still opening the screen, the next request can start immediately. A late screen belongs only to the cancelled request and is released. Stop releases both the screen and the microphone. |
 | **VOICE-12** | A final, standalone local voice command to stop ends the current session without a new picture, model request or desktop action. A partial transcript, typed message or late result from an older turn cannot trigger it. |
@@ -703,6 +707,10 @@ On a Mac, the part of Parachute that checks where keys go starts when the bar op
 
 ## Asking first
 
+**Drive, Guide and Dry run.** Drive keeps the usual approval settings. Guide can answer, read, mark and draw, but cannot move the mouse, send input, open apps, change the clipboard, save workflows, record or edit a browser page. Dry run shows each group of one to eight steps in a separate **Run / Cancel** window before any step runs. A sensitive action still gets its own question. Stop, cancellation, a changed target or a mode switch invalidates the preview. If Parachute cannot identify the target, it does not act.
+
+The mode is saved locally. Older installations start in Drive. Going from Guide to an acting mode, or from Dry run to Drive, takes a separate confirmation. The limited niri/Sway bar honors the saved mode without enabling Settings, AI or voice. The standalone terminal CLI is a separate program: it does not load desktop preferences or inherit this mode.
+
 This is how Parachute earns trust. It doesn’t ask about every click, because people stop reading questions they see all day. It asks when a mistake would cost you something.
 
 | What it’s about to do | Does it ask? | Can you say “Allow”? |
@@ -745,6 +753,8 @@ This is how Parachute earns trust. It doesn’t ask about every click, because p
 | **ASK-10** | After “Allow”, Parachute checks the app and the target once more. For typing and keys, the target is the box that gets them. If they changed, it doesn’t act. Something moving elsewhere on the screen doesn’t count. On a Mac, a click on “Allow” brings Parachute forward, so it first gives the keyboard back to the app you were in. |
 | **ASK-11** | Clicking a number always asks, and so do the sensitive steps of a workflow, even with **Never**. |
 | **ASK-12** | If you say no or don’t answer, nothing is done, and you can ask for it again with one button. |
+| **ASK-13** | If the global approval shortcut is unavailable, a separate review can take keyboard focus, starting on Cancel. Leaving the sheet or pressing Escape cancels. Desktop input runs only if the original window (and the field for typing or keys) can be identified before the sheet opens and verified again after it closes. Without that identity, complete the step manually. Settings and Remember do not need an external input target. An unnamed click describes its position in the shared view, not a guessed button name. |
+| **MODE-1** | Guide checks the whole group before any input or command-side write. Dry run shows the complete text, address, workflow arguments or browser choice, with hidden characters made visible. Long previews must be scrolled to the end before Run is available. Run authorizes only this group, never a future request or a sensitive step’s separate approval. |
 
 **It can still miss something.** A page can give a button a harmless name. [What it can miss](SECURITY.md#when-parachute-asks-first)
 
@@ -953,13 +963,16 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | Page | What you can change | Starts as |
 | --- | --- | --- |
 | **Your AI** | The account or key, the model, the speed with ChatGPT, live conversation | What you chose in setup |
+| **Control mode** | **Drive** lets Parachute act under your approval settings. **Guide** can answer and point things out, but cannot click or type. **Dry run** waits for you to choose **Run** for each group; it doesn’t replace any required sensitive-action approval. | Drive when no preference is saved |
 | **Voice** | On or off, the language, who hears you, listening when the bar opens | On, automatic, on your computer, listening. On Linux, the AI hears you if it can |
+| **Voice → Spoken answers** | Read replies to locally transcribed questions using an installed voice. This does not change the Sound setting. | Off unless explicitly enabled |
 | **Ask before** | [When Parachute asks](#asking-first) | Only when it matters |
 | **Access** | [Each permission](#permissions), and one test for all of them | |
 | **Shortcut** | The keys that open Parachute | Ctrl + Space |
+| **Activity** | Keep recent action outcomes on this device, export them as CSV or PDF, or clear the history. Turning it off stops new entries; **Clear activity** removes existing ones. | Off |
 | **Show Parachute in** | Menu bar or tray, Dock or taskbar, or both | Both |
 | **Appearance** | Light, Dark or System for Parachute’s windows, without changing sites or the computer | System |
-| **Sound** | Speak explicit Light and Dark changes. Stays quiet during microphone use and in-app media, when the browser-command window is open, or when Settings is hidden | On |
+| **Sound** | Play the confirmation clips for Light, Dark and Activity exports. Turning it off also mutes separately enabled Spoken answers. | On |
 | **Open at login** | Whether it starts with your computer | Off |
 | **What you can say** (also in **More**) | First-use steps and offline previews. Search by phrase or effect. Where available, the four quick phrases also appear in your chosen command language, or the interface language on Automatic. Use command words such as `type` in English. | All examples, none running |
 | **More → Instructions** | Up to 3,000 characters that go with every request | Empty |
@@ -970,6 +983,7 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | **More → Pause when I move the mouse** | How much movement counts, during a click and before it. Linux only | Easily |
 | **More → Updates** | Installed version and **Check now** | No background checks |
 | **More → Set up again** | Opens setup | |
+| **How to use** | A separate local reading window with the first steps and the AI Solutions team’s three-step story. The notice credits the projects that inspired Parachute, preserves both copyright notices, and distinguishes the MIT-licensed code from the names and logo. Its command link opens the existing searchable guide. | Last row of main Settings |
 
 ### Rules
 
@@ -982,6 +996,10 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | **SET-5** | An update never changes something you chose, unless it tells you. |
 | **SET-7** | The app stores the selected appearance, not the last system color. Missing or invalid preferences follow System. An appearance change does not start a session, show a hidden window or change what is captured. |
 | **SET-6** | One window only remembers the restriction across restarts. Each new selection needs a typed command and a unique native window. Stop forgets the selection. A missing or ambiguous source, a move or a change of focus cannot authorize a display or another window. |
+| **SET-8** | `remember` followed by one line proposes an addition to Instructions. Only direct bar input or final local speech can propose it. A separate question shows the line and explains that it will accompany future requests even if you switch AIs. No approval, no save, even with **Never**. Stop, a new request or an Instructions edit invalidates the question. Nothing is sent to the AI or logged by the command. Edit or remove saved lines in **Settings → More → Instructions**, not by clearing Activity. See [Remember an instruction](docs/commands.md#remember-an-instruction). |
+| **HIST-1** | Activity records the time, a fixed action/category, an outcome and whether a review window appeared. It never records a request or its contents. Desktop action groups, workflow replays and separate browser commands have their own outcomes. “Sent” means input was dispatched, not that the receiving app did what you wanted. |
+| **HIST-2** | Keep at most 200 entries for 30 days. Off stops new entries without deleting old ones. **Clear activity** asks first; keeping the history is the default. Saved exports are independent copies. |
+| **HIST-3** | No action runs from the history. Even in the original window, a later edit may now be at the top of the app’s undo stack. For typing, use the original app’s Undo after checking the edit; Parachute never sends an undo shortcut from Activity. |
 
 ### Screens
 
@@ -1006,6 +1024,12 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 </tr>
 <tr>
 <td align="center" width="33%"><img src="design/screens/settings-window.jpg" width="280" alt="One window only"><br>One window only<br><code>settings-window</code></td>
+<td align="center" width="33%"><img src="design/screens/how-to-use.jpg" width="280" alt="How to use reading window"><br>How to use<br><code>how-to-use</code></td>
+</tr>
+<tr>
+<td width="33%"><img src="design/screens/settings-activity-off.jpg" width="280" alt="Activity is off"><br>No saved activity</td>
+<td width="33%"><img src="design/screens/settings-activity.jpg" width="280" alt="Activity shows outcomes, review status and export actions"><br>Activity</td>
+<td width="33%"><img src="design/screens/settings-activity-error.jpg" width="280" alt="Activity is unavailable, with retry and clear options"><br>Storage unavailable</td>
 </tr>
 </table>
 
@@ -1186,6 +1210,7 @@ Parachute keeps these in its own folder.
 | --- | --- |
 | `preferences.json` | Your settings and instructions as plain text, and your keys, encrypted. Changes are written to a private temporary file in the same folder, and flushed to the disk, before replacing the saved copy. A failed write or a power cut leaves the previous or the new settings intact. |
 | `workflows.json` | Your workflows, as plain text |
+| `activity.json` | Only if opted in: up to 200 content-free outcome records, kept for 30 days. See [the privacy details](SECURITY.md#private-activity-history). |
 | `models/` | The private AI, if you downloaded it |
 | `connector/` | Codex and its desktop tool host for ChatGPT. If an older copy lacks the host, choose ChatGPT in setup to add it from the verified package. |
 | `gnome-session` | A token for the screen and remote control you let GNOME remember |
@@ -1194,7 +1219,7 @@ Parachute keeps these in its own folder.
 
 | Rule | What must stay true |
 | --- | --- |
-| **DATA-1** | Parachute doesn’t collect anything about how you use it. |
+| **DATA-1** | No usage telemetry. The optional Activity file is for the person using this device and is never sent to a provider. |
 | **DATA-2** | Saved keys stay in the main part of the app. Its windows can’t read them back, and apps that Parachute opens don’t get them. |
 | **DATA-3** | A new place that data goes to, a new permission or a new saved value is explained in SECURITY.md in the same change. |
 | **DATA-4** | The speech and AI programs inside the app only listen on your own computer, at a secret address. |
@@ -1311,6 +1336,10 @@ flowchart LR
 | `npm run test:understanding` | How well a real AI carries out everyday tasks in stand-in apps. Uses your ChatGPT plan | Changes to what the AI is told, run by hand |
 | `npm run audit:deps` | Checks the packages we depend on | Changes to packages |
 | `npm run pack` | Builds the app on your computer, as **Parachute Dev** | Changes to packaging |
+| [Intel Mac desktop](.github/workflows/ci.yml) | Select `intel_mac_only` to run the same full check, temporary signing fixture and Electron smoke on `macos-26-intel`. The usual `macos-latest` job tests ARM64; neither result covers the other. Both are [standard public runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories). | Manual CI dispatch |
+| [Everyday modes and Orca](scripts/smoke-everyday.js) | With `everyday_only`, one Linux VM runs real Settings, review and help windows in Simplified Chinese against a fake keyboard. It checks Guide refusal, Dry run Cancel and Stop, private history and Orca’s speech output. No live provider or real desktop. | Manual CI dispatch |
+| [Debian installer](.github/workflows/installers.yml) | Installs the same x64 `.deb` as the Ubuntu job using apt on Debian 13. On an offline virtual X11 display, a fresh user’s installed process must own a visible Parachute window. No AI or desktop input. | Manual Installers dispatch, before artifacts are saved |
+| [Windows installer](scripts/test-windows-install.ps1) | Silently installs the unsigned x64 Setup for the runner’s user, opens the installed app with an empty profile and checks that its process owns a visible Parachute window. It then checks that uninstall removed the test directory. No AI, microphone or desktop input. | Manual Installers dispatch on GitHub-hosted Windows; not a Windows 11 Smart App Control test |
 
 Every pull request runs these on Mac, Windows and Linux. The same job builds the app and, on Mac and Windows, tries the packaged speech and AI programs. A build command that exits unsuccessfully or is killed must fail the build. The daily report test sends synthetic speech through Whisper and checks the resulting draft in a hidden editor. Linux builds the same pinned speech server for this test only. Linux downloads still require a separate local speech server for transcription.
 

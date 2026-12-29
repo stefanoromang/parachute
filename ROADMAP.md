@@ -12,17 +12,14 @@ Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, 
 - **Mac installers** built and signed from one command.
 - **Linux and Windows installers** built by this repository on demand.
 - **Manual update checks.** Parachute can report a newer compatible release and open its GitHub page if you choose. It never installs an update.
+- **[Remember an instruction](docs/commands.md#remember-an-instruction).** Review one line before adding it to the instructions that accompany future requests.
+- **[Spoken answers](PRODUCT.md#voice).** Opt in to have an installed local voice read the final reply to a locally transcribed question. A desktop without a local voice stays text-only.
+- **Control modes.** Drive acts under the current approval settings; Guide only points or explains. Dry run waits for Run for each group and refuses to act if it can’t verify the target.
+- **Local Activity.** Opt in to a 30-day history of action categories and outcomes. It excludes typed text, screenshots and audio. Export CSV/PDF or clear the history from Settings.
 
 ## Now
 
 - **Try Linux and Windows by hand.** GitHub installed the `.deb` on Ubuntu and built the Windows installer and ZIP. A first-use session on Debian or a clean Windows PC hasn’t been verified.
-
-## Next
-
-- **Spoken answers**, read aloud on the computer.
-- **Three modes.** Drive does the work. Guide only points and draws. Dry run shows each group of steps and waits for Run.
-- **An activity log** of what Parachute did, kept on the computer, without what was typed.
-- **“Remember …”** to add a line to the standing instructions, after a confirmation.
 
 ## Later
 

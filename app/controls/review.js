@@ -322,6 +322,9 @@ function approve(
     display,
     anchor,
     globalKeys = true,
+    bindFocus,
+    onPanelKey,
+    onFocusedReview,
     listen,
     onClick,
     onShortcut,
@@ -333,10 +336,10 @@ function approve(
   const { step, frame, signal } = proposal;
   if (signal.aborted || pending) return Promise.resolve(false);
   const mac = process.platform === "darwin";
-  const keys = globalKeys ? (mac ? "⌘ ⇧ Return" : "Ctrl + Shift + Enter") : "";
-  const words = question(proposal, tr, { voice: !!listen, keys });
   const { picture, marker } = pictureOf(step, frame, proposal.item);
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const deadline = Date.now() + wait;
+    const elapsed = performance.now() + wait;
     const { workArea } = display || screen.getPrimaryDisplay();
     const { x, y, height } = workArea;
     // Drop down from the bar, so the question looks like part of it.
@@ -368,15 +371,21 @@ function approve(
     let registered = false,
       ready = 0,
       read = false,
+      painting = false,
+      focusOwner,
+      words,
       turned,
       voice;
+    let closing = false;
     const trusted = (event) =>
+      !closing &&
       !panel.isDestroyed() &&
       event.sender === panel.webContents &&
       event.senderFrame === panel.webContents.mainFrame;
-    const respond = (event, answer) => {
+    const respond = (event, answer, pointer) => {
       if (!trusted(event)) return;
-      onClick?.(answer === true);
+      if (answer === true && focusOwner && !panel.isFocused()) return cancel();
+      if (!focusOwner || pointer === true) onClick?.(answer === true);
       if (answer === "stop") {
         finish(false, "stop");
         onStop?.();
@@ -387,8 +396,9 @@ function approve(
     const reached = (event) => {
       if (trusted(event)) read = true;
     };
-    const painted = (event, size) => {
-      if (!trusted(event) || ready || pending !== panel) return;
+    const painted = async (event, size) => {
+      if (!trusted(event) || painting || ready || pending !== panel) return;
+      painting = true;
       const tall = Math.min(
         height - 24,
         Math.max(120, Number.isFinite(size) ? Math.ceil(size) : 200),
@@ -399,29 +409,37 @@ function approve(
         height: tall,
         y: Math.round(Math.max(y, Math.min(top, y + height - tall))),
       });
-      onVisible?.(true);
-      panel.showInactive();
-      ready = performance.now();
-      registered =
-        globalKeys &&
-        globalShortcut.register(shortcut, () => {
-          if (pending !== panel || signal.aborted) return;
-          onShortcut?.();
-          // In a long text the keys turn the page first. Keys that are held
-          // down repeat, and that never allows what nobody has read.
-          const now = performance.now();
-          const repeats = now - turned < 1000;
-          if (!read || repeats) turned = now;
-          if (!read) panel.webContents.send("page");
-          else if (!repeats) finish(true, "allow");
+      if (focusOwner) {
+        const ok = await Promise.resolve()
+          .then(() => focusOwner(false))
+          .catch(() => false);
+        if (pending !== panel || closing || signal.aborted) return;
+        if (ok !== true) return unavailable();
+        onFocusedReview?.();
+        panel.once("blur", cancel);
+        panel.webContents.on("before-input-event", (_, input) => {
+          if (
+            panel.isFocused() &&
+            input.type === "keyDown" &&
+            !input.isAutoRepeat &&
+            !["Shift", "Alt", "Control", "Meta"].includes(input.key)
+          )
+            onPanelKey?.();
         });
+      }
+      ready = performance.now();
+      onVisible?.(true);
+      if (focusOwner) {
+        panel.show();
+        panel.focus();
+      } else panel.showInactive();
       // Start after the question is on screen. Only a whole “Allow” counts,
       // and paying, deleting and running commands can’t be allowed this way.
-      if (listen)
+      if (listen && !focusOwner)
         voice = listen({
           words: { yes: words.yes, no: words.no },
           answer: (yes) => {
-            if (pending !== panel) return;
+            if (pending !== panel || closing) return;
             if (!yes) finish(false, "no");
             else if (words.spoken && read) finish(true, "allow");
           },
@@ -429,22 +447,71 @@ function approve(
             panel.isDestroyed() || panel.webContents.send("level", value),
         });
     };
-    const finish = (answer = false, why = "gone") => {
+    const shortcutPressed = () => {
+      if (
+        pending !== panel ||
+        closing ||
+        signal.aborted ||
+        !ready ||
+        !registered
+      )
+        return;
+      onShortcut?.();
+      // In a long text the keys turn the page first. Keys that are held
+      // down repeat, and that never allows what nobody has read.
+      const now = performance.now();
+      const repeats = now - turned < 1000;
+      if (!read || repeats) turned = now;
+      if (!read) panel.webContents.send("page");
+      else if (!repeats && now - ready >= settle) finish(true, "allow");
+    };
+    const finish = async (answer = false, why = "gone", error) => {
       if (pending !== panel) return;
+      if (closing && answer) return;
+      if (!closing) {
+        closing = true;
+        ipcMain.off("parachute:review", respond);
+        ipcMain.off("parachute:painted", painted);
+        ipcMain.off("parachute:read", reached);
+        if (registered) globalShortcut.unregister(shortcut);
+        panel.off("blur", cancel);
+        panel.off("closed", cancel);
+        voice?.close();
+        if (!panel.isDestroyed()) panel.destroy();
+        if (ready) onVisible?.(false);
+        // Retain ownership, Stop and the original deadline until the exact
+        // target is back. Neither this wait nor a late reply grants consent.
+        if (answer === true && focusOwner && !signal.aborted) {
+          try {
+            answer = (await focusOwner(true)) === true;
+          } catch {
+            answer = false;
+          }
+          if (pending !== panel) return;
+          if (!answer && !signal.aborted)
+            error = Error("Paused · The target changed. Ask again.");
+        }
+      }
       pending = null;
       clearTimeout(timer);
       signal.removeEventListener("abort", cancel);
-      ipcMain.off("parachute:review", respond);
-      ipcMain.off("parachute:painted", painted);
-      ipcMain.off("parachute:read", reached);
-      if (registered) globalShortcut.unregister(shortcut);
-      voice?.close();
-      if (!panel.isDestroyed()) panel.destroy();
-      if (ready) onVisible?.(false);
-      const allowed = answer && !!ready && !signal.aborted;
-      onEnd?.(allowed ? "allow" : why, words);
-      resolve(allowed);
+      const late = Date.now() >= deadline || performance.now() >= elapsed;
+      const grant = answer === true && !!ready && !signal.aborted && !late;
+      onEnd?.(
+        grant ? "allow" : late ? "timeout" : why === "allow" ? "gone" : why,
+        words,
+      );
+      if (error) reject(error);
+      else resolve(grant);
     };
+    const unavailable = () =>
+      finish(
+        false,
+        "gone",
+        Error(
+          "Parachute can’t verify where input would return. Complete this step yourself.",
+        ),
+      );
     const cancel = () => finish(false);
     pending = panel;
     counter++;
@@ -461,15 +528,38 @@ function approve(
     panel.setContentProtection(true);
     onTop(panel);
     everywhere(panel);
+    try {
+      registered =
+        globalKeys && globalShortcut.register(shortcut, shortcutPressed);
+    } catch {
+      registered = false;
+    }
+    const keys = registered
+      ? mac
+        ? "⌘ ⇧ Return"
+        : "Ctrl + Shift + Enter"
+      : "";
+    words = question(proposal, tr, {
+      voice: !!listen && registered,
+      keys,
+      localKeys: !registered,
+    });
     panel
       .loadFile(path.join(__dirname, "review.html"))
-      .then(() => {
+      .then(async () => {
         if (pending !== panel) return;
+        if (!registered) {
+          focusOwner = await bindFocus?.();
+          if (pending !== panel || signal.aborted) return;
+          if (typeof focusOwner !== "function") return unavailable();
+          panel.setFocusable(true);
+        }
         panel.webContents.send("proposal", {
           ...words,
           locale,
           picture,
           marker,
+          localKeys: !registered,
           platform: process.platform,
           waiting: tr("Waiting for you"),
           stop: tr("Stop"),

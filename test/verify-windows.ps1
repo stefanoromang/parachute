@@ -40,15 +40,18 @@ function Test-Launch([string]$Scenario, [string]$Failure) {
   }
   function Start-Process($FilePath, $ArgumentList, [switch]$PassThru) {
     if ($Scenario -eq 'Denied') { throw 'Simulated launch failure' }
+    if ($ArgumentList -notmatch '^--user-data-dir="(.+)"$') { throw 'Missing test profile.' }
+    $profileLock.Path = $Matches[1]
+    if (!(Test-Path -LiteralPath $profileLock.Path -PathType Container) -or
+        (Get-ChildItem -LiteralPath $profileLock.Path -Force)) { throw 'Expected a new, empty profile.' }
     if ($Scenario -in 'BriefLock', 'HeldLock') {
-      if ($ArgumentList -notmatch '^--user-data-dir="(.+)"$') { throw 'Missing test profile.' }
-      $profileLock.Path = $Matches[1]
       $network = [IO.Directory]::CreateDirectory((Join-Path $profileLock.Path 'Network'))
       $profileLock.File = [IO.File]::Open((Join-Path $network.FullName 'Trust Tokens'), 'Create', 'ReadWrite', 'None')
     }
     $mock = [pscustomobject]@{
       HasExited = $false
-      MainWindowHandle = [IntPtr]1
+      MainModule = [pscustomobject]@{ FileName = if ($Scenario -eq 'WrongImage') { Join-Path $fixture 'other/Parachute.exe' } else { $FilePath } }
+      MainWindowHandle = if ($Scenario -eq 'ZeroHandle') { [IntPtr]::Zero } else { [IntPtr]1 }
       MainWindowTitle = if ($Scenario -eq 'NoWindow') { '' } else { 'Parachute' }
       Modules = @([pscustomobject]@{ FileName = if ($Scenario -eq 'WrongModule') { 'other' } else { $koffi } })
     }
@@ -106,6 +109,8 @@ try {
     Test-Launch 'HeldLock' 'Trust Tokens'
   }
   Test-Launch 'NoWindow' 'did not show setup'
+  Test-Launch 'ZeroHandle' 'did not show setup'
+  Test-Launch 'WrongImage' 'unexpected executable'
   Test-Launch 'WrongModule' 'did not show setup'
   Test-Launch 'NoLog' 'logging is unavailable'
   Test-Launch 'Denied' 'event 3033'

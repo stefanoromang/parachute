@@ -87,6 +87,65 @@ test("the local model privacy label uses the selected Chinese script", () => {
   assert.equal(translate("zh-Hant", label), "在{computer}上執行，保有隱私");
 });
 
+test("Activity privacy, export, failure and outcome labels are localized in all interface languages", () => {
+  for (const locale of ["ko", "zh-Hans", "zh-Hant"])
+    for (const label of [
+      "Activity",
+      "Keep activity on this device",
+      "Up to 200 entries for 30 days. No words, names or pictures.",
+      "Export CSV",
+      "Export PDF",
+      "Clear activity",
+      "Keep activity",
+      "Clear activity from this device?",
+      "Exported files won’t change.",
+      "Activity is unavailable.",
+      "Couldn’t save the export.",
+      "No saved activity.",
+      "To undo typing, use Undo in the original app. Parachute can’t tell if another edit came after it.",
+      "Some activity couldn’t be saved.",
+      "Export saved.",
+      "Activity cleared.",
+      "Review shown",
+      "No review",
+      "Time (UTC)",
+      "Category",
+      "Action",
+      "Outcome",
+      "Review",
+      "Browser",
+      "Desktop",
+      "Workflow",
+      "Sent",
+      "Unconfirmed",
+      "Declined",
+      "Completed",
+      "Timed out",
+      "No change",
+      "Not completed",
+      "Draw a box",
+      "Click",
+      "Copy image",
+      "Double-click",
+      "Action group",
+      "Point out",
+      "Underline",
+      "Move pointer",
+      "Open",
+      "Press keys",
+      "Record screen",
+      "Right-click",
+      "Run workflow",
+      "Scroll",
+      "Choose option",
+      "Type text",
+      "Wait",
+      "Downloading Data in PDF",
+      "Downloading Data File",
+    ])
+      assert.notEqual(translate(locale, label), label, `${locale}: ${label}`);
+});
+
 test("a missing GNOME keyboard layout explains the pause in each language", () => {
   const message = "Paused · GNOME couldn’t confirm your keyboard layout.";
   for (const [locale, label] of [

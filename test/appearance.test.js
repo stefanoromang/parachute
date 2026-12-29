@@ -39,7 +39,7 @@ test("native hide cancels cues without showing a parked window; no cue is grante
     isFocused: () => true,
     show: assert.fail,
   });
-  watchAppearanceSound(app, bar, () => quiet++);
+  const playing = watchAppearanceSound(app, bar, () => quiet++);
   const other = new EventEmitter();
   app.emit("web-contents-created", {}, other);
   other.emit("media-started-playing");
@@ -49,6 +49,14 @@ test("native hide cancels cues without showing a parked window; no cue is grante
   assert.equal(quiet, 3);
   wc.emit("media-started-playing"); // The cue itself is not other media.
   assert.equal(quiet, 3);
+  assert.equal(playing(), true);
+  other.emit("media-paused");
+  other.emit("audio-state-changed", { audible: false });
+  assert.equal(playing(), false);
+  other.emit("media-started-playing");
+  assert.equal(playing(), true);
+  other.emit("destroyed");
+  assert.equal(playing(), false);
   const idle = { bar, sound: true };
   assert.equal(permitAppearanceCue(idle), true);
   for (const blocked of [
@@ -84,13 +92,18 @@ test("only local app documents receive appearance, on first paint, changes and r
   const expected = [
     "bar",
     "setup",
+    "help",
     "coach",
     "helper",
     "menu",
     "overlay",
     "controls/review",
   ].map((name) => file(name + ".html"));
-  assert.deepEqual([...registered.includeGlobs].sort(), expected.sort());
+  const help = file("help.html");
+  assert.deepEqual(
+    [...registered.includeGlobs].sort(),
+    [...expected, help + "#*"].sort(),
+  );
   const source = fs.readFileSync(registered.filePath, "utf8");
   const media = new EventTarget();
   Object.defineProperty(media, "matches", { get: () => osDark });
@@ -129,7 +142,9 @@ test("only local app documents receive appearance, on first paint, changes and r
       reads: () => reads,
     };
   }
-  const app = expected.map((url) => window(url));
+  const app = [...expected, help + "#story", help + "#notice"].map((url) =>
+    window(url),
+  );
   const external = {
     getURL: () => "https://example.test/",
     session: {},

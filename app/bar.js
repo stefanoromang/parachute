@@ -18,6 +18,9 @@ let prefs,
   hint = "",
   over = false,
   voice = false,
+  voiceSession,
+  openingMics = 0,
+  reading,
   audioReady = false,
   busy = false,
   stream,
@@ -87,7 +90,9 @@ function refresh() {
   const typed = !!input.value.trim();
   const idle = mode === "idle";
   const running =
-    voice || busy || ["listening", "working", "waiting"].includes(mode);
+    voice ||
+    busy ||
+    ["listening", "working", "waiting", "reading"].includes(mode);
   const recording = mode === "recording";
   panel.classList.toggle(
     "wide",
@@ -244,6 +249,7 @@ function reply(text) {
 // Keep the scroll container and unchanged paragraphs while the answer grows.
 // Replacing the sheet on each update drops keyboard focus and text selection.
 function showReply(text) {
+  $("sheet").querySelector(".reading-note")?.remove();
   const next = reply(text);
   const current = document.querySelector("#sheet .reply");
   if (!current) return openSheet("reply", next);
@@ -318,8 +324,85 @@ function fail(e) {
     right: { label: tr("OK"), act: "dismiss" },
   });
 }
-function finish({ kind, text, notice: problem }) {
+// The hardware stays off after playback. Only a new voice request opens it.
+// Keep a reference to the current utterance until the OS reports completion.
+function endReading(cancel = false) {
+  if (!reading) return;
+  const { id } = reading;
+  reading = null; // A late OS completion must not finish a replacement.
+  if (cancel) speechSynthesis.cancel();
+  sky.send("answerSpeechEnded", id);
+  show("idle");
+}
+function readingNote(text) {
+  if (
+    document.hidden ||
+    $("sheet").hidden ||
+    $("sheet").dataset.kind !== "reply"
+  )
+    return;
+  $("sheet").append(h("p.tip.reading-note", { role: "status" }, text));
+  fit();
+}
+function readAnswer(text, id, canRead) {
+  reset(); // Invalidate queued PCM and stop every capture track before speak().
+  const failed = () =>
+    readingNote(tr("Parachute couldn’t read this answer aloud."));
+  try {
+    if (!canRead || document.hidden) return sky.send("answerSpeechEnded", id);
+    const local = localAnswerVoice();
+    if (!local) {
+      readingNote(tr("No local voice is available. Answers stay on screen."));
+      return sky.send("answerSpeechEnded", id);
+    }
+    if (
+      speechSynthesis.speaking ||
+      speechSynthesis.pending ||
+      speechSynthesis.paused ||
+      (appearanceClip && !appearanceClip.paused && !appearanceClip.ended) ||
+      [...document.querySelectorAll("audio, video")].some(
+        (el) => !el.paused && !el.ended,
+      )
+    )
+      return sky.send("answerSpeechEnded", id);
+    // Some engines understand SSML, including external audio. Pass plain text only.
+    const utterance = new SpeechSynthesisUtterance(text.replace(/[<>]/g, " "));
+    utterance.voice = local;
+    utterance.lang = local.lang;
+    const current = (reading = { utterance, id });
+    utterance.onend = () => {
+      if (reading === current) endReading();
+    };
+    utterance.onerror = () => {
+      if (reading !== current) return;
+      endReading();
+      failed();
+    };
+    mode = "reading";
+    said = tr("Reading answer");
+    refresh();
+    speechSynthesis.speak(utterance);
+  } catch {
+    if (reading) endReading();
+    else sky.send("answerSpeechEnded", id);
+    failed();
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) endReading(true);
+});
+document.addEventListener("play", () => endReading(true), true);
+function finish({ kind, text, notice: problem, voiceSession: id }) {
+  if (
+    id !== undefined &&
+    (!Number.isSafeInteger(id) || id !== voiceSession || !voice)
+  ) {
+    // Ignore duplicate and stale deliveries, including while a new mic opens.
+    if (id !== reading?.id) sky.send("answerSpeechEnded", id);
+    return;
+  }
   clearTimeout(startErrorTimer);
+  endReading(true);
   if (kind === "notice") return notice(problem);
   if (kind === "paused") return show("paused", text);
   if (kind === "missed" && !text) return show(voice ? "listening" : "idle");
@@ -333,9 +416,22 @@ function finish({ kind, text, notice: problem }) {
     return refresh();
   }
   if (kind === "reply") {
+    const canRead =
+      prefs?.spokenAnswers === true &&
+      prefs.sound &&
+      prefs.voice &&
+      !openingMics &&
+      !lesson &&
+      !practice &&
+      $("settings").hidden &&
+      mode !== "waiting" &&
+      mode !== "recording" &&
+      recorder?.state !== "recording";
     show(voice ? "listening" : "idle");
     showReply(text);
-    return announce(withoutMarks(text));
+    const plain = withoutMarks(text);
+    if (Number.isSafeInteger(id)) readAnswer(plain, id, canRead);
+    return announce(plain);
   }
   show("done", text);
   doneTimer = setTimeout(() => {
@@ -352,7 +448,8 @@ panel.onmouseleave = () => {
   refresh();
 };
 input.oninput = () => {
-  typing();
+  if (mode === "idle") stopListening();
+  else typing();
   refresh();
   if (!lesson && !prefs?.wayland && input.value.length === 1) sky.send("warm");
 };
@@ -377,6 +474,8 @@ function releaseDisplay() {
   current?.getTracks().forEach((t) => t.stop());
 }
 function reset() {
+  endReading(true);
+  voiceSession = undefined;
   version++;
   releaseDisplay();
   clearTimeout(audioTimer);
@@ -391,6 +490,7 @@ function reset() {
 // Opening Settings ends listening and screen sharing, also when voice is
 // still connecting.
 function stopListening() {
+  endReading(true);
   if (!voice && starting !== version) return;
   reset();
   sky.send("stop");
@@ -400,17 +500,34 @@ async function startVoice(automatic, trialId) {
   const v = version;
   const session = await sky.invoke("voice", automatic, trialId);
   if (v !== version || !session) return;
+  voiceSession = session.voiceSession;
+  // The browser may fill its voice list asynchronously on first use. Enumerate
+  // now, then select again at the final reply; never queue text for voiceschanged.
+  if (
+    voiceSession &&
+    prefs?.hears === "here" &&
+    prefs.spokenAnswers === true &&
+    prefs.sound
+  )
+    localAnswerVoice();
   voice = true;
   show("listening");
-  const mic = await navigator.mediaDevices
-    .getUserMedia({
+  // Unlike IPC, a pending device permission cannot be canceled by reset().
+  openingMics++;
+  let mic;
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
         echoCancellation: true,
         noiseSuppression: true,
       },
-    })
-    .catch(() => null);
+    });
+  } catch {
+    mic = null;
+  } finally {
+    openingMics--;
+  }
   if (v !== version) {
     mic?.getTracks().forEach((t) => t.stop());
     return;
@@ -479,7 +596,9 @@ async function startVoice(automatic, trialId) {
 }
 $("command").onsubmit = async (e) => {
   e.preventDefault();
+  if (!e.isTrusted) return;
   if (input.value.trim()) {
+    endReading(true);
     clearTimeout(startErrorTimer);
     closeSheet();
     // Keep a rejected edit in place. Only the main process can end review.
@@ -491,7 +610,7 @@ $("command").onsubmit = async (e) => {
     refresh();
   } else if (carryOn) carryOn.onclick();
   else if (lesson || prefs?.wayland || prefs?.voice === false) return;
-  else if (voice) sky.send("stop");
+  else if (voice) $("stop").onclick();
   else await beginVoice();
 };
 // A second press while voice is still connecting would open another
@@ -502,6 +621,14 @@ let starting;
 let startErrorTimer;
 async function beginVoice(automatic = false, trialId) {
   if (lesson || starting === version) return;
+  if (reading && automatic) return;
+  endReading(true);
+  // Some engines finish cancel() asynchronously. Do not queue a mic restart.
+  if (
+    globalThis.speechSynthesis?.speaking ||
+    globalThis.speechSynthesis?.pending
+  )
+    return;
   clearTimeout(startErrorTimer);
   if ($("sheet").dataset.kind === "offer") closeSheet();
   const requested = (starting = version);
@@ -545,10 +672,11 @@ const ended = () => ["paused", "done"].includes(mode);
 function typable() {
   return (
     $("settings").hidden &&
-    (waiting || ended() || (mode === "listening" && !said))
+    (waiting || reading || ended() || (mode === "listening" && !said))
   );
 }
 function typing() {
+  if (reading) return endReading(true);
   if (!typable()) return;
   const quiet = ended() && !voice;
   if (ended()) show("idle");
@@ -581,7 +709,11 @@ closeReply.onclick = () => {
   refresh();
   sky.send("hide");
 };
-$("stop").onclick = () => sky.send("stop");
+$("stop").onclick = () => {
+  if (reading) endReading(true);
+  else if (voice || starting === version) reset();
+  sky.send("stop");
+};
 $("carry").onclick = () => sky.send("next", "carry");
 document.onkeydown = (e) => {
   if (e.isComposing) return;
@@ -618,7 +750,8 @@ document.onkeydown = (e) => {
     return sky.send("next", e.shiftKey ? "practice:last" : "practice");
   }
   if (e.key !== "Escape") return typeInstead(e);
-  if (!$("settings").hidden) settingsBack();
+  if (reading || voice || starting === version) $("stop").onclick();
+  else if (!$("settings").hidden) settingsBack();
   else if (lesson) sky.send("stop");
   else if (!$("sheet").hidden) {
     const { kind } = $("sheet").dataset;
@@ -842,8 +975,14 @@ sky.on("ui", async (name, data) => {
   switch (name) {
     case "prefs":
       applyPrefs(data);
+      if (data.spokenAnswers !== true || !data.sound || !data.voice)
+        endReading(true);
+      break;
+    case "quietAppearance":
+      endReading(true);
       break;
     case "open":
+      endReading(true);
       openSettings(data);
       break;
     case "practice":
@@ -893,11 +1032,13 @@ sky.on("ui", async (name, data) => {
       else if (mode === "paused") show("listening");
       break;
     case "review":
+      if (data) endReading(true);
       // The question has its own window, right on top of the bar.
       if (data) show("waiting", tr("Waiting for you"));
       else if (mode === "waiting") show(voice ? "listening" : "working");
       break;
     case "status":
+      endReading(true);
       clearTimeout(startErrorTimer);
       if (mode === "waiting" || mode === "recording") break;
       if (voice) waiting = false;
@@ -907,6 +1048,7 @@ sky.on("ui", async (name, data) => {
       if (voice) show("listening");
       break;
     case "answering": {
+      endReading(true);
       clearTimeout(startErrorTimer);
       // A reply that is still being written.
       mode = "working";
@@ -922,12 +1064,14 @@ sky.on("ui", async (name, data) => {
       }
       break;
     case "record":
+      endReading(true);
       record(data);
       break;
     case "end":
       finish(data);
       break;
     case "busy":
+      if (data) endReading(true);
       busy = data;
       if (!busy && ["working", "recording", "waiting"].includes(mode))
         show(voice ? "listening" : "idle");
@@ -953,6 +1097,7 @@ sky.on("ui", async (name, data) => {
       releaseDisplay();
       break;
     case "cancel":
+      endReading(true);
       captureEpoch++;
       pendingFrame?.finish();
       // Keep a ready stream for this voice session. A pending open belongs

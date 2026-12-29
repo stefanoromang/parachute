@@ -136,8 +136,18 @@ function normalizeShortcut(value) {
     .join("+");
 }
 
+// A proposal, never a desktop step. Even an incomplete command stays local.
+function rememberLine(input) {
+  const command = withoutCommandPrefix(input.trimStart());
+  if (!/^remember\b/i.test(command)) return;
+  if (!/^remember /i.test(command) || /[\r\n\u2028\u2029]/u.test(command))
+    return "";
+  return command.slice("remember ".length);
+}
+
 function cleanTranscript(input, language) {
   const line = input.trim();
+  if (rememberLine(line) !== undefined) return line;
   // A literal period can be the key in an otherwise complete shortcut.
   if (/[+\s]\.$/.test(line)) {
     const step = local(line, language);
@@ -591,6 +601,7 @@ function validateModel(steps) {
 module.exports = {
   chineseCommands,
   cleanTranscript,
+  rememberLine,
   spoken,
   withoutCommandPrefix,
   local,

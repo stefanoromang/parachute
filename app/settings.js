@@ -20,6 +20,24 @@ function quietAppearance() {
   appearanceClip?.pause();
   appearanceClip = null;
 }
+function canPlaySettingsCue() {
+  return (
+    !document.hidden &&
+    document.hasFocus() &&
+    !voice &&
+    !busy &&
+    starting !== version &&
+    !stream &&
+    !opening &&
+    !display &&
+    recorder?.state !== "recording" &&
+    mode === "idle" &&
+    !window.speechSynthesis?.speaking &&
+    ![...document.querySelectorAll("audio, video")].some(
+      (el) => !el.paused && !el.ended,
+    )
+  );
+}
 // The existing bar owns the microphone, screen stream and recording. A mode
 // change must never start any of them, or speak into an active session.
 async function chooseAppearance(value) {
@@ -33,25 +51,32 @@ async function chooseAppearance(value) {
     !["light", "dark"].includes(value) ||
     !saved.sound ||
     page !== "main" ||
-    document.hidden ||
-    !document.hasFocus() ||
-    voice ||
-    busy ||
-    starting === version ||
-    stream ||
-    opening ||
-    display ||
-    recorder?.state === "recording" ||
-    mode !== "idle" ||
-    [...document.querySelectorAll("audio, video")].some(
-      (el) => !el.paused && !el.ended,
-    )
+    !canPlaySettingsCue()
   )
     return;
   appearanceClip = new Audio(`brand/${value}-mode.mp3`);
   await appearanceClip.play().catch(() => {}); // Audio refusal doesn't undo a saved theme.
 }
-sky.on?.("ui", (name) => {
+sky.on?.("ui", (name, data) => {
+  if (
+    name === "activityExport" &&
+    page === "activity" &&
+    data?.format === activityDialog &&
+    ["csv", "pdf"].includes(activityDialog)
+  ) {
+    const status = $("settings").querySelector("[role=status]");
+    if (status)
+      status.textContent = tr(
+        activityDialog === "csv"
+          ? "Downloading Data File"
+          : "Downloading Data in PDF",
+      );
+    if (data.cue && prefs.sound !== false && canPlaySettingsCue()) {
+      quietAppearance();
+      appearanceClip = new Audio(`brand/download-${activityDialog}.mp3`);
+      appearanceClip.play().catch(() => {});
+    }
+  }
   if (
     [
       "quietAppearance",
@@ -91,6 +116,77 @@ const askNames = {
   all: "Every click and keystroke",
   never: "Never asks",
 };
+const modeNames = { drive: "Drive", guide: "Guide", "dry-run": "Dry run" };
+const modeDetails = {
+  drive: "Parachute can click and type. Your Ask before setting applies.",
+  guide: "Parachute can answer and point things out. It can’t click or type.",
+  "dry-run":
+    "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.",
+};
+let choosingMode = false,
+  readingHelp = false;
+function modeSetting() {
+  const current = prefs.controlMode ?? "drive";
+  const select = h(
+    "select",
+    {
+      id: "mode-setting",
+      "aria-describedby": "mode-detail",
+      ...(choosingMode && { "aria-disabled": "true" }),
+    },
+    ...Object.entries(modeNames).map(([value, name]) =>
+      h("option", { value }, tr(name)),
+    ),
+  );
+  select.value = current;
+  select.onchange = async (event) => {
+    const next = select.value;
+    // The native picker can propose a mode, never announce it as active before main confirms.
+    select.value = prefs.controlMode ?? "drive";
+    if (!event.isTrusted || choosingMode || next === select.value) return;
+    const visit = navigation;
+    choosingMode = true;
+    select.setAttribute("aria-disabled", "true");
+    const settings = $("settings");
+    settings.querySelector(".mode-error")?.remove();
+    try {
+      await set("controlMode", next);
+    } catch {
+      if (visit === navigation && page === "main")
+        settings
+          .querySelector(".mode-setting")
+          .append(
+            h(
+              "small.problem.mode-error",
+              { role: "alert" },
+              tr("That setting couldn’t be changed."),
+            ),
+          );
+    } finally {
+      choosingMode = false;
+      $("mode-setting")?.setAttribute("aria-disabled", "false");
+    }
+  };
+  return h(
+    ".mode-setting",
+    null,
+    h("label", { for: "mode-setting" }, tr("Control mode")),
+    select,
+    h("small", { id: "mode-detail" }, tr(modeDetails[current])),
+  );
+}
+async function openHelp() {
+  if (readingHelp) return;
+  const visit = navigation;
+  readingHelp = true;
+  try {
+    const destination = await sky.invoke("openSetup", "help");
+    if (destination === "commands" && page === "main" && visit === navigation)
+      go("commands");
+  } finally {
+    readingHelp = false;
+  }
+}
 function accessRows() {
   const { input, screen, mic } = prefs.permissions;
   const fix = (action) => () =>
@@ -215,6 +311,33 @@ function hearing() {
       ),
   ];
 }
+// Never leave voice selection to the synthesizer: its default can be online.
+function localAnswerVoice() {
+  if (typeof SpeechSynthesisUtterance !== "function") return;
+  let voices;
+  try {
+    voices = globalThis.speechSynthesis
+      ?.getVoices()
+      .filter((voice) => voice.localService === true);
+  } catch {
+    /* Treat an unavailable system speech service as text-only. */
+  }
+  if (!voices?.length) return;
+  const lang =
+    (prefs?.language === "auto" ? "" : prefs?.language) ||
+    globalThis.navigator?.language ||
+    prefs?.locale ||
+    "";
+  return (
+    voices.find((v) => v.lang?.toLowerCase() === lang.toLowerCase()) ||
+    voices.find((v) => v.lang?.split("-")[0] === lang.split("-")[0]) ||
+    voices.find((v) => v.default) ||
+    voices[0]
+  );
+}
+globalThis.speechSynthesis?.addEventListener?.("voiceschanged", () => {
+  if (page === "voice") applyPrefs(prefs);
+});
 // A ChatGPT model that can hear, preferably one from the short list.
 const hearer = () =>
   chatModels.find((m) => prefs.hearers.includes(m.id))?.id || prefs.hearers[0];
@@ -238,6 +361,7 @@ let checkResults = [],
   checking = false,
   checkError = false,
   navigation = 0;
+let activityDialog = false;
 function checkButton(label) {
   const button = btn("sec", tr(checking ? "Testing…" : label), async () => {
     if (checking) return;
@@ -270,6 +394,7 @@ const pages = {
       prefs.platform === "darwin" ? ["Menu bar", "Dock"] : ["Tray", "Taskbar"];
     return [
       section("ai", tr("Your AI"), aiLine()),
+      modeSetting(),
       commandGuide(),
       section(
         "voice",
@@ -329,7 +454,7 @@ const pages = {
       ),
       toggles(
         tr("Sound"),
-        tr("Spoken appearance changes"),
+        tr("Confirmations and any spoken answers you enable"),
         prefs.sound !== false,
         attempt((on) => {
           quietAppearance();
@@ -343,9 +468,19 @@ const pages = {
           prefs.startAtLogin,
           attempt((on) => sky.invoke("startAtLogin", on).then(applyPrefs)),
         ),
+      section(
+        "activity",
+        tr("Activity"),
+        tr(prefs.activityHistory ? "On this device" : "Off"),
+      ),
       section("more", tr("More"), "", {
         value: tr("Version {version}", { version: prefs.version }),
       }),
+      opens(
+        tr("How to use"),
+        tr("First steps, story and license"),
+        quietly(openHelp),
+      ),
     ];
   },
   ai() {
@@ -527,6 +662,19 @@ const pages = {
         attempt((on) => set("voice", on)),
       ),
       section("language", tr("Language"), languageName(prefs.language)),
+      toggles(
+        tr("Spoken answers"),
+        tr(
+          !localAnswerVoice()
+            ? "No local voice is available. Answers stay on screen."
+            : prefs.hears === "ai"
+              ? "Available when speech is turned into text on this computer."
+              : "Read replies to spoken questions with a voice on this computer.",
+        ),
+        prefs.spokenAnswers === true,
+        attempt((on) => set("spokenAnswers", on)),
+        { trustedOnly: true },
+      ),
       prefs.voice &&
         toggles(
           tr("Start listening when Parachute opens"),
@@ -881,8 +1029,21 @@ const pages = {
       list.append(row);
       return (terms) => {
         const blocked = prefs.oneWindow && restriction;
-        const description = blocked || effect;
-        const label = blocked ? unavailable : hint || "";
+        const guideOnly =
+          prefs.controlMode === "guide" &&
+          !["Show numbers", "Point to the Search button"].includes(phrase);
+        const label = blocked
+          ? unavailable
+          : guideOnly
+            ? tr("Unavailable in Guide")
+            : hint || "";
+        const description =
+          blocked ||
+          (guideOnly
+            ? tr(modeDetails.guide)
+            : prefs.controlMode === "dry-run"
+              ? effect + " " + tr(modeDetails["dry-run"])
+              : effect);
         note.textContent = description;
         hintText.textContent = (alias && label ? " · " : "") + label;
         const searchable = fold(
@@ -961,25 +1122,183 @@ const pages = {
       maxlength: 3000,
       dir: "auto",
     });
-    area.value = prefs.preferences;
+    area.defaultValue = area.value = prefs.preferences;
     return [
       area,
       tip(
-        tr("Sent to {service} with your requests. Don’t put passwords here.", {
-          service: tr(serviceName(prefs.provider, prefs.customBaseUrl)),
-        }),
+        tr(
+          "In the bar, type “remember” followed by a line to review it before saving.",
+        ),
+      ),
+      tip(
+        tr(
+          "Saved instructions go with future requests to whichever AI you choose, even after you switch.",
+        ) +
+          " " +
+          tr("Don’t put passwords here."),
       ),
       two(
         btn(
           "pri",
           tr("Save"),
-          quietly(async () => {
-            await set("preferences", area.value);
+          quietly(async (event) => {
+            if (!event?.isTrusted) return;
+            applyPrefs(
+              await sky.invoke(
+                "set",
+                "preferences",
+                area.value,
+                area.defaultValue,
+              ),
+            );
             go("more");
           }),
         ),
       ),
     ];
+  },
+  activity() {
+    const visit = navigation;
+    const current = () => page === "activity" && navigation === visit;
+    const status = h("p.tip", { role: "status" });
+    const list = h("div", null, tip(tr("Looking…")));
+    let timer,
+      latestRead = 0,
+      lastSummary;
+    const setHistory = async (on) => {
+      try {
+        await set("activityHistory", on);
+        if (current()) await load();
+      } catch {
+        if (current()) status.textContent = tr("Activity is unavailable.");
+        toggle.setAttribute(
+          "aria-checked",
+          String(prefs.activityHistory === true),
+        );
+      }
+    };
+    const toggle = toggles(
+      tr("Keep activity on this device"),
+      tr("Up to 200 entries for 30 days. No words, names or pictures."),
+      prefs.activityHistory === true,
+      setHistory,
+    );
+    const undo = tip(
+      tr(
+        "To undo typing, use Undo in the original app. Parachute can’t tell if another edit came after it.",
+      ),
+    );
+    const labels = {
+      csv: "Export CSV",
+      pdf: "Export PDF",
+      clear: "Clear activity",
+    };
+    const control = (op) =>
+      opens(tr(labels[op]), "", async (event) => {
+        if (!event?.isTrusted || !current() || activityDialog) return;
+        activityDialog = op;
+        try {
+          const result = await sky.invoke("activity", op);
+          if (!current()) return;
+          status.textContent = tr(
+            {
+              saved: "Export saved.",
+              cancelled: "Cancelled",
+              empty: "No saved activity.",
+              cleared: "Activity cleared.",
+            }[result.status] || "Activity is unavailable.",
+          );
+          if (result.status === "cleared" || result.status === "empty") {
+            await load();
+            if (current()) toggle.focus({ preventScroll: true });
+          }
+        } catch {
+          if (current())
+            status.textContent = tr(
+              op === "clear"
+                ? "Activity is unavailable."
+                : "Couldn’t save the export.",
+            );
+        } finally {
+          activityDialog = false;
+        }
+      });
+    // Keep action nodes mounted across reads. Only a disappearing focused
+    // action needs a new focus target; tabbing elsewhere always wins.
+    const retry = opens(tr("Try again"), "", () => load(true));
+    const actions = [retry, control("csv"), control("pdf"), control("clear")];
+    actions.forEach((action) => (action.hidden = true));
+    function showActions(hasRows, failed) {
+      const focused = document.activeElement;
+      const visible = [failed, hasRows, hasRows, failed || hasRows];
+      actions.forEach((action, i) => (action.hidden = !visible[i]));
+      if (visible[actions.indexOf(focused)] === false)
+        (failed ? retry : hasRows ? actions[1] : toggle).focus();
+    }
+    async function load(retried = false) {
+      const read = ++latestRead;
+      clearTimeout(timer);
+      if (retried) status.textContent = tr("Checking…");
+      try {
+        const { rows, missed } = await sky.invoke("activity", "list");
+        if (!current() || read !== latestRead) return;
+        if (retried || (lastSummary && status.textContent === lastSummary)) {
+          lastSummary = rows.length
+            ? tr("Saved entries: {count}", { count: rows.length })
+            : tr("No saved activity.");
+          if (missed)
+            lastSummary += " · " + tr("Some activity couldn’t be saved.");
+          status.textContent = lastSummary;
+        } else if (missed)
+          status.textContent = tr("Some activity couldn’t be saved.");
+        else if (status.textContent === tr("Activity is unavailable."))
+          status.textContent = "";
+        const fmt = new Intl.DateTimeFormat(prefs.locale, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        });
+        list.replaceChildren(
+          ...(rows.length
+            ? rows.map((r) =>
+                row(
+                  tr(r.category) + " · " + tr(r.action),
+                  fmt.format(r.timestamp) +
+                    " · " +
+                    tr(r.reviewed ? "Review shown" : "No review"),
+                  tr(r.outcome),
+                ),
+              )
+            : status.textContent.startsWith(tr("No saved activity."))
+              ? []
+              : [tip(tr("No saved activity."))]),
+        );
+        showActions(rows.length > 0, false);
+        // A page left open must not keep showing expired entries. Cap delays
+        // below the platform timer limit; leaving cancels this page’s timer.
+        if (rows.length)
+          timer = setTimeout(
+            () => {
+              if (current()) load();
+            },
+            Math.max(
+              1,
+              Math.min(
+                86_400_000,
+                rows.at(-1).timestamp + 30 * 86_400_000 - Date.now(),
+              ),
+            ),
+          );
+      } catch {
+        if (!current() || read !== latestRead) return;
+        list.replaceChildren();
+        status.textContent = tr("Activity is unavailable.");
+        showActions(false, true);
+      }
+      if (current()) refresh();
+    }
+    releaseActivityPage = () => clearTimeout(timer);
+    load();
+    return [toggle, status, ...actions, list, undo];
   },
   updates() {
     return [
@@ -1002,6 +1321,7 @@ const pages = {
   },
 };
 const titles = {
+  activity: ["Activity", "main"],
   ai: ["Your AI", "main"],
   models: ["More models", "ai"],
   switch: ["Switch AI", "ai"],
@@ -1149,7 +1469,10 @@ function draw1(title, back, ...nodes) {
   );
 }
 const positions = new Map();
+let releaseActivityPage;
 function go(next) {
+  releaseActivityPage?.();
+  releaseActivityPage = undefined;
   navigation++;
   checkError = false;
   stopRecording();
@@ -1194,6 +1517,8 @@ function openSettings(next = "main") {
   go(Object.hasOwn(pages, next) ? next : "main");
 }
 function closeSettings() {
+  releaseActivityPage?.();
+  releaseActivityPage = undefined;
   navigation++;
   checkResults = [];
   stopRecording();
@@ -1213,19 +1538,33 @@ function settingsBack() {
 // is being typed and the focused control.
 function applyPrefs(next) {
   const changedScope = Boolean(prefs?.oneWindow) !== Boolean(next.oneWindow);
+  const changedMode = prefs?.controlMode !== next.controlMode;
+  if (page === "instructions" && prefs.preferences !== next.preferences) {
+    const area = $("settings").querySelector("textarea");
+    if (area.value === area.defaultValue)
+      area.defaultValue = area.value = next.preferences;
+  }
   prefs = next;
+  const label = $("control-mode");
+  const current = tr(modeNames[prefs.controlMode ?? "drive"]);
+  label.hidden = !current;
+  if (current) label.textContent = tr("Mode: {mode}", { mode: current });
   input.lang = prefs.language === "auto" ? "" : prefs.language;
   refresh();
-  if (page === "commands" && changedScope)
+  if (page === "commands" && (changedScope || changedMode))
     $("settings").querySelector("input.find").oninput();
   if (
     !page ||
     recording ||
-    ["instructions", "models", "language", "commands"].includes(page)
+    ["instructions", "models", "language", "commands", "activity"].includes(
+      page,
+    )
   )
     return;
   const top = $("settings").scrollTop;
-  const list = () => [...$("settings").querySelectorAll("button, input")];
+  const list = () => [
+    ...$("settings").querySelectorAll("button, input, select"),
+  ];
   const at = list().indexOf(document.activeElement);
   const [title, back] = titles[page] || [];
   draw1(title, back, pages[page]());
@@ -1241,6 +1580,8 @@ $("gear").onclick = () =>
 function leaveSettings() {
   if (
     $("settings").hidden ||
+    ((choosingMode || readingHelp) && page === "main") ||
+    (activityDialog && page === "activity") ||
     recording ||
     (checking && ["access", "checks"].includes(page))
   )

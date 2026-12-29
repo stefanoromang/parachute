@@ -7,6 +7,7 @@ const {
   shell,
 } = require("electron");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { Speech } = require("./speech");
 const { everywhere } = require("./visibility");
 
@@ -143,7 +144,8 @@ class Setup {
   get active() {
     return !!this.window && !this.window.isDestroyed();
   }
-  open(step) {
+  open(step, parent) {
+    if (step === "help") return this.openHelp(parent);
     const wanted = steps.includes(step) ? step : undefined;
     if (this.active) {
       if (wanted) this.window.webContents.send("setup", "go", wanted);
@@ -188,6 +190,51 @@ class Setup {
   }
   begin() {
     return { step: this.start, sizes: size };
+  }
+  // Reading help is not a setup step. No setup preload, saved progress or
+  // input channels; the caller resumes when the native reading window closes.
+  openHelp(parent) {
+    if (this.help && !this.help.isDestroyed()) {
+      if (this.help.isMinimized()) this.help.restore();
+      this.help.focus();
+      return this.helpClosed;
+    }
+    const { workArea } = parent
+      ? screen.getDisplayMatching(parent.getBounds())
+      : screen.getPrimaryDisplay();
+    const win = (this.help = this.create("help", {
+      parent,
+      width: Math.min(size.width, workArea.width),
+      height: Math.min(size.height, workArea.height),
+      frame: true,
+      transparent: false,
+      resizable: true,
+      maximizable: true,
+      autoHideMenuBar: true,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    }));
+    const guide =
+      pathToFileURL(path.join(__dirname, "bar.html")).href + "#commands";
+    let destination;
+    win.webContents.on("will-navigate", (event) => {
+      // create() prevents all navigation. This local link only returns to the bar's existing guide.
+      if (event.url === guide) {
+        destination = "commands";
+        win.close();
+      }
+    });
+    whenDrawn(win, () => win.show());
+    this.helpClosed = new Promise((resolve) =>
+      win.once("closed", () => {
+        this.help = null;
+        resolve(destination);
+      }),
+    );
+    return this.helpClosed;
   }
   returnToWindow() {
     this.endHelper();
@@ -401,6 +448,7 @@ class Setup {
     if (this.step === "practice" && this.active) this.send("ended", kind);
   }
   close() {
+    if (this.help && !this.help.isDestroyed()) this.help.destroy();
     this.endCoach();
     this.endHelper(false);
     if (this.active) this.window.destroy();

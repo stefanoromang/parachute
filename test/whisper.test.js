@@ -1442,6 +1442,15 @@ test("Small reads a short request again with full padding, unless Parachute acts
       sizes: ["512"],
     });
   // No words stays no words: a second reading of a noise could invent some.
+  assert.deepEqual(
+    await hear("Remember Use metric units.", "Use metric units", {
+      sure: [0.2, 0.9],
+    }),
+    {
+      text: "Remember Use metric units.",
+      sizes: ["512"],
+    },
+  );
   assert.deepEqual(await hear("[BLANK_AUDIO]", "Open Safari"), {
     text: "",
     sizes: ["512"],
@@ -2068,6 +2077,17 @@ test("Automatic leaves English on Small only for a command or a clear other lang
     return { text, readings, spoken: server.spoken };
   }
   const malay = { en: "Open Chrome", ms: "Buka krom" };
+  // Once the local recognizer has heard a private command, a language guess
+  // must not strip its prefix and send the remaining sentence to a provider.
+  const privateLine = {
+    en: "Remember Keep this local.",
+    ms: "Keep this local.",
+  };
+  assert.deepEqual(await hear({ ms: 0.9, en: 0.01 }, privateLine), {
+    text: "Remember Keep this local.",
+    readings: ["en 512 true"],
+    spoken: "en",
+  });
   const track = {
     en: "Skip this truck",
     ms: "Teruskan eskip",

@@ -50,7 +50,9 @@ Parachute’s home. Everything in daily use grows out of it and returns to it.
 
 **Behavior.** Width changes in `move` from the center, so the middle never jumps. The settings button has no size until it’s needed, but is always in the Tab order. When you point at the bar or tab to Settings, the button takes room from the field. The width stays the same and the microphone stays under the pointer. The stop button replaces the microphone in the same spot, so a second click there always stops.
 
-**Accessibility.** The field is labelled “Ask Parachute” and shows a focus ring when reached by keyboard. State changes go to one polite live region.
+**Accessibility.** The field is labelled “Ask Parachute” and shows a focus ring when reached by keyboard. While the field is ready for typing but visually replaced by status text or the wave, the ring appears on that visible surface. Tab moves the ring to the next control without changing the draft. State changes go to one polite live region.
+
+The second line is the saved control mode, in `caption`. It sits below the field, status text or voice shape without taking another Tab stop. The field and Stop both reference it as a description; keyboard focus never has to move to read it. Don’t replace the task status or use a color alone to indicate the mode.
 
 **In the app.** `app/bar.html`, `app/bar.js`, `app/bar-bounds.js`. Resize the window before growing and after shrinking, so nothing is cut off during the animation. Transparent areas must let clicks through.
 
@@ -95,7 +97,7 @@ A sheet that asks one question.
 
 **Accessibility.** `alertdialog`, labelled by the question and described by the details.
 
-**In the app.** `app/controls/review.html`, `review.js` and `question.js`. It’s a separate window that covers the bar, so nothing in the bar can answer. It never takes the keyboard from the app you’re using. Running a command and a shortcut Parachute doesn’t know need a hand too, like paying and deleting.
+**In the app.** `app/controls/review.html`, `review.js` and `question.js`. Nothing in the bar can answer. With a registered approval shortcut, the review leaves keyboard focus in the target app. Otherwise the review takes focus on Cancel: Tab navigates, Enter or Space chooses the focused button, and Escape declines. Leaving the focused panel cancels it. Desktop input requires the same verified target after the panel closes. A crop has a text description; a position alone never identifies a button.
 
 ## Notice
 
@@ -116,6 +118,8 @@ When the answer is complete and Parachute is idle, **Close** stays in the bar ab
 `.ph2` is its header · see `settings-ai`, `settings-voice`
 
 A sheet whose first row is a 30 back button, a `heading` title and a 30 close button. The main page keeps the bar instead, and its settings button becomes the close button. A click anywhere else closes Settings too, in the bar or in another app. It stays open while that would lose something: unsaved instructions, a shortcut being recorded, or a permission someone is turning on in the system’s settings. Pages never nest more than three deep. Each is made of rows, choice lists and at most one pair of buttons.
+
+**Control mode** uses one labelled native select with a description below it. The selected value is the confirmed mode, including while the separate confirmation is open. A rejected change leaves that value in place. **How to use**, last on the main page, opens a resizable reading window at up to 720 × 596. The window uses the local theme and fonts, contains no task controls and can be scrolled or closed by keyboard.
 
 ## Menu
 

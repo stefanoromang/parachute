@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const { translate } = require("../app/i18n");
 
 // The real Settings pages. A row is what its builder was asked to draw.
-function settingsPages(prefs) {
+function settingsPages(prefs, voices = []) {
   const sent = [];
   const asked = [];
   const row = (kind) => (title, detail, _, props) => ({
@@ -17,6 +17,8 @@ function settingsPages(prefs) {
   });
   const page = vm.createContext({
     window: { addEventListener() {} },
+    speechSynthesis: { getVoices: () => voices },
+    SpeechSynthesisUtterance: class {},
     panel: { addEventListener() {} },
     fail: assert.fail,
     choices: () => ({}),
@@ -70,6 +72,39 @@ function settingsPages(prefs) {
 }
 const speech = (rows) =>
   rows.find((r) => r.title === "Turn speech into text on this computer");
+
+test("Spoken answers remembers the switch even when no local voice is available", () => {
+  for (const on of [true, false]) {
+    const { open, asked } = settingsPages({ spokenAnswers: on }, [
+      { name: "Online", localService: false, default: true },
+    ]);
+    const control = open("voice").find((r) => r.title === "Spoken answers");
+    assert.ok(control);
+    assert.equal(control.on, on);
+    assert.match(control.detail, /no.*local voice|no.*on-device voice/i);
+    control.change(!on);
+    assert.deepEqual(asked.at(-1), ["set", "spokenAnswers", !on]);
+  }
+});
+
+test("an older Sound-on profile shows Spoken answers off until explicitly chosen", () => {
+  for (const saved of [
+    {},
+    { spokenAnswers: null },
+    { spokenAnswers: "true" },
+  ]) {
+    const { open, asked } = settingsPages(
+      { ...saved, sound: true, hears: "here" },
+      [{ localService: true, default: true, lang: "en" }],
+    );
+    const voice = open("voice").find((r) => r.title === "Spoken answers");
+    assert.equal(voice.on, false);
+    assert.equal(open("main").find((r) => r.title === "Sound").on, true);
+    assert.deepEqual(asked, [["settings"]]);
+    voice.change(true);
+    assert.deepEqual(asked.at(-1), ["set", "spokenAnswers", true]);
+  }
+});
 
 test("opening Updates is local; Check now is the only update control", () => {
   const { open, asked } = settingsPages({

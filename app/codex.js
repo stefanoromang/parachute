@@ -501,7 +501,7 @@ class Subscription {
       this.voiceTurn = null;
       if (!text) return noTranscript(this, pending);
       this.partial?.(text);
-      const workflow = this.workflow?.(text);
+      const workflow = this.workflow?.(text, turnController.signal);
       if (workflow) {
         const result = await workflow;
         if (!this.closed && g === this.generation) this.done(result);
@@ -555,6 +555,7 @@ class Subscription {
     }
     this.current = {
       id: turn.id,
+      spokenTurn: turnController?.signal,
       reply: "",
       rounds: 0,
       view,
@@ -704,7 +705,10 @@ class Subscription {
       Server.signInLost = false;
       if (active.replanned?.round === active.rounds && !active.reply.trim())
         throw active.replanned.error;
-      this.done(active.reply || "Done");
+      this.done(
+        active.reply || "Done",
+        active.reply ? active.spokenTurn : undefined,
+      );
     }
   }
   abort(turnId) {

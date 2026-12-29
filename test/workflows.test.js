@@ -9,6 +9,7 @@ const { local, maxSteps } = require("../app/commands");
 const ChatCompletions = require("../app/chat-completions");
 const LocalVision = require("../app/local-vision");
 const { Guard } = require("../app/controls/guard");
+const { question } = require("../app/controls/question");
 const { desktop } = require("../scripts/desktop-bench");
 const fixture = require("../scripts/desktop-bench-fixture");
 
@@ -70,6 +71,35 @@ test("definitions survive a reload without persisting replay inputs", async (t) 
   await assert.rejects(run("delete workflow find-text", true), /Type changes/);
   await run("delete workflow find-text");
   await assert.rejects(run("run workflow find-text"), /not found/);
+});
+
+test("Dry run shows the validated lines being saved and the full bound arguments on replay", async (t) => {
+  const { options, run } = setup(t);
+  const lines = [
+    "label " + "l".repeat(420) + "<end of label>",
+    "click {{button}}",
+    "type {{answer}}",
+  ];
+  const words = (batch, workflow = false) =>
+    question({ step: { action: "preview" }, workflow, batch }, (s) => s)
+      .details;
+  let saving, replaying;
+  options.write = (step, save) => {
+    saving = words([step]);
+    save();
+  };
+  options.run = (steps) => {
+    replaying = words(steps, true);
+  };
+  await run("save workflow sample " + JSON.stringify(lines));
+  const button = "A" + "ㅤ".repeat(36) + "B";
+  const answer = "sample ".repeat(500) + "<end of replacement>";
+  await run("run workflow sample " + JSON.stringify({ button, answer }));
+  for (const line of lines)
+    assert.ok(saving.includes(line), "complete saved line");
+  assert.ok(replaying.includes(lines[0].slice("label ".length)));
+  assert.ok(replaying.includes("A" + "[U+3164]".repeat(36) + "B"));
+  assert.ok(replaying.includes(answer));
 });
 
 test("learning, editing and discarding need the bar, even on a typo", async (t) => {
@@ -242,6 +272,7 @@ test("bad definitions and missing or extra inputs fail before the first action",
     "save workflow ../notes []",
     "save workflow sample [",
     'save workflow sample ["zoom in","unknown"]',
+    'save workflow sample ["remember Use metric units."]',
     'save workflow sample ["type store me"]',
     'save workflow sample ["type {{bad name}}"]',
     'save workflow sample ["press {{key}}"]',

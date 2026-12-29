@@ -78,12 +78,16 @@ function loadBar(options = {}) {
     getTracks: () => [],
   };
   const sandbox = {
-    document: {
+    window: new EventTarget(),
+    ...options.synthesis,
+    document: Object.assign(new EventTarget(), {
+      hidden: false,
       getElementById: get,
       querySelector: () => null,
+      querySelectorAll: () => options.playing || [],
       createElement: (tag) =>
         tag === "video" && options.video ? options.video : element(tag),
-    },
+    }),
     screen: options.screen || { availHeight: 900 },
     getComputedStyle: () => ({ font: "14px sans-serif" }),
     setTimeout,
@@ -152,8 +156,6 @@ function loadBar(options = {}) {
   const source = fs.readFileSync(path.join(__dirname, "../app/bar.js"), "utf8");
   vm.runInNewContext(source, sandbox, { filename: "bar.js" });
   if (options.settings) {
-    sandbox.window = new EventTarget();
-    sandbox.document.addEventListener = () => {};
     get("bar").addEventListener = () => {};
     const file = path.join(__dirname, "../app/settings.js");
     vm.runInContext(fs.readFileSync(file, "utf8"), sandbox);
@@ -176,13 +178,15 @@ function loadBar(options = {}) {
     get,
     sent,
     processors,
+    document: sandbox.document,
     active: () => sandbox.document.activeElement,
     text: (id) => text(get(id)),
     // The two buttons under a message.
     buttons: () => get("sheet").children.at(-1).children,
     ui: (name, data) => emit(name, data),
     key: (event) => sandbox.document.onkeydown(event),
-    submit: () => get("command").onsubmit({ preventDefault() {} }),
+    submit: (isTrusted = true) =>
+      get("command").onsubmit({ isTrusted, preventDefault() {} }),
     // What a key or an input method puts into the field.
     type(value) {
       get("prompt").value = value;
@@ -190,6 +194,294 @@ function loadBar(options = {}) {
     },
   };
 }
+
+// Every browser boundary is fake; in particular, no system voice is queried or played.
+function readingBar(t, overrides = {}) {
+  const trace = [];
+  let session = 9;
+  const local = { name: "Installed", lang: "en-US", localService: true };
+  const online = { name: "Online", localService: false, default: true };
+  const synth = {
+    getVoices: () => overrides.voices || [online, local],
+    speak: (u) => trace.push(["speak", u]),
+    cancel: () => trace.push(["cancel"]),
+  };
+  const track = { stop: () => trace.push(["mic off"]) };
+  const playing = [];
+  const bar = loadBar({
+    settings: true,
+    synthesis: {
+      speechSynthesis: synth,
+      SpeechSynthesisUtterance: class {
+        constructor(text) {
+          this.text = text;
+        }
+      },
+    },
+    playing,
+    video: overrides.video,
+    getDisplayMedia: async () => screenStream("synthetic monitor"),
+    prefs: {
+      spokenAnswers: true,
+      sound: true,
+      voice: true,
+      hears: "here",
+      language: "en",
+      ...overrides.prefs,
+    },
+    async getUserMedia() {
+      trace.push(["mic on"]);
+      const mic = { getTracks: () => [track], getAudioTracks: () => [track] };
+      return overrides.getUserMedia ? overrides.getUserMedia(mic) : mic;
+    },
+    invoke: (name) =>
+      name === "voice"
+        ? Promise.resolve({
+            capture: !!overrides.video,
+            rate: 16000,
+            voiceSession: ++session,
+          })
+        : new Promise(() => {}),
+  });
+  t.after(() => bar.ui("reset"));
+  const answer = (voiceSession = 10, text = "**Sample** answer") =>
+    bar.ui("end", { kind: "reply", text, voiceSession });
+  return { ...bar, answer, trace, synth, local, playing };
+}
+
+test("only a final spoken reply releases the microphone and uses an explicit local voice", async (t) => {
+  const b = readingBar(t);
+  await b.submit();
+  await b.ui("answering", "draft");
+  await b.ui("end", { kind: "reply", text: "Typed answer" });
+  await b.answer(9, "Old microphone");
+  assert.deepEqual(b.trace, [["mic on"]]);
+  await b.answer();
+  await b.ui("busy", false);
+  await b.ui("release"); // Normal main-process completion follows the handoff with both messages.
+  assert.deepEqual(
+    b.trace.map(([event]) => event),
+    ["mic on", "mic off", "speak"],
+  );
+  const u = b.trace.at(-1)[1];
+  assert.equal(u.voice, b.local);
+  assert.equal(u.text, "Sample answer");
+  b.processors[0].port.onmessage({ data: new ArrayBuffer(640) });
+  assert.ok(!b.sent.some(([name]) => name === "audio"));
+  assert.equal(b.get("stop").hidden, false);
+  assert.equal(b.get("wave").hidden, true);
+  await b.answer(10, "Duplicate delivery");
+  assert.equal(b.get("stop").hidden, false);
+  assert.match(b.text("sheet"), /Sample answer/);
+  u.onend();
+  assert.equal(b.get("stop").hidden, true);
+  assert.match(b.text("sheet"), /Sample answer/);
+  await b.answer(10, "Repeated result");
+  assert.deepEqual(
+    b.trace.map(([event]) => event),
+    ["mic on", "mic off", "speak"],
+  );
+});
+
+test("an explicit voice restart cancels playback before opening one mic and ignores late callbacks", async (t) => {
+  const b = readingBar(t);
+  await b.submit();
+  await b.answer();
+  const old = b.trace.at(-1)[1];
+  await b.ui("listen");
+  assert.deepEqual(
+    b.trace.map(([e]) => e),
+    ["mic on", "mic off", "speak", "cancel", "mic on"],
+  );
+  await b.answer(10, "Old answer");
+  old.onend?.();
+  assert.equal(b.get("wave").hidden, false);
+  await b.answer(11, "New answer");
+  old.onerror?.();
+  assert.equal(b.trace.at(-1)[1].text, "New answer");
+  assert.equal(b.get("stop").hidden, false);
+  b.trace.at(-1)[1].onerror();
+  assert.equal(b.get("stop").hidden, true);
+  assert.equal(b.trace.filter(([e]) => e === "mic on").length, 2);
+});
+
+test("desktop sessions release their muted capture monitor before reading aloud", async (t) => {
+  const monitor = { async play() {}, paused: false, ended: false };
+  const b = readingBar(t, { video: monitor });
+  await b.submit();
+  const screen = monitor.srcObject;
+  assert.ok(screen && monitor.muted);
+  await b.answer();
+  assert.equal(b.trace.at(-1)[0], "speak");
+  assert.equal(monitor.srcObject, null);
+  assert.equal(screen.track.stops, 1);
+});
+
+test("a canceled but unresolved microphone permission cannot open over a newer answer", async (t) => {
+  let opens = 0;
+  const requested = Promise.withResolvers(),
+    permission = Promise.withResolvers();
+  const b = readingBar(t, {
+    async getUserMedia(mic) {
+      if (++opens === 1) {
+        requested.resolve();
+        await permission.promise;
+      }
+      return mic;
+    },
+  });
+  const first = b.submit();
+  await requested.promise;
+  await b.ui("reset");
+  await b.submit();
+  await b.answer(11);
+  permission.resolve();
+  await first;
+  assert.match(b.text("sheet"), /Sample answer/);
+  assert.deepEqual(
+    b.trace.map(([e]) => e),
+    ["mic on", "mic on", "mic off", "mic off"],
+  );
+});
+
+test("a slow OS cancellation never opens a microphone over speech or later by itself", async (t) => {
+  const b = readingBar(t);
+  await b.submit();
+  await b.answer();
+  b.synth.speaking = true;
+  await b.ui("listen");
+  assert.deepEqual(
+    b.trace.map(([e]) => e),
+    ["mic on", "mic off", "speak", "cancel"],
+  );
+  b.synth.speaking = false;
+  await b.ui("opened");
+  assert.equal(b.get("stop").hidden, true);
+  await b.submit();
+  assert.equal(b.trace.at(-1)[0], "mic on");
+});
+
+test("the first key interrupts read-aloud and starts a typed follow-up without a mic", async (t) => {
+  const b = readingBar(t);
+  await b.submit();
+  await b.answer();
+  b.key({ key: "H", target: b.get("stop"), preventDefault() {} });
+  assert.equal(b.get("prompt").value, "H");
+  assert.equal(b.get("stop").hidden, true);
+  await b.submit();
+  assert.deepEqual(b.sent.at(-1), ["command", "H"]);
+  assert.deepEqual(
+    b.trace.map(([e]) => e),
+    ["mic on", "mic off", "speak", "cancel"],
+  );
+});
+
+test("an installed voice that refuses a reply leaves readable text and does not retry", async (t) => {
+  const b = readingBar(t);
+  await b.submit();
+  b.synth.speak = () => {
+    throw Error("Speech unavailable");
+  };
+  await b.answer();
+  assert.equal(b.get("stop").hidden, true);
+  assert.match(b.text("sheet"), /Sample answer/);
+  assert.match(b.text("sheet"), /couldn’t read this answer/i);
+  assert.deepEqual(b.trace, [["mic on"], ["mic off"]]);
+  assert.deepEqual(b.sent.at(-1), ["answerSpeechEnded", 10]);
+});
+
+test("no local voice, muted sound, disabled speech, competing media and hidden pages stay text only", async (t) => {
+  for (const args of [
+    { voices: [] },
+    { voices: [{ localService: false }, { localService: "true" }] },
+    { prefs: { sound: false } },
+    { prefs: { spokenAnswers: false } },
+    { prefs: { spokenAnswers: undefined } },
+    { prefs: { spokenAnswers: "true" } },
+    { media: true },
+    { hidden: true },
+  ]) {
+    const b = readingBar(t, args);
+    await b.submit();
+    if (args.media) b.playing.push({ paused: false, ended: false });
+    b.document.hidden = !!args.hidden;
+    await b.answer();
+    // Main has already ended capture for this numbered handoff, even if the
+    // renderer subsequently discovers playback isn't possible.
+    assert.deepEqual(b.trace, [["mic on"], ["mic off"]]);
+    assert.match(b.text("sheet"), /Sample answer/);
+    if (args.voices)
+      assert.match(b.text("sheet"), /No local voice is available/);
+    await b.ui("reset");
+  }
+});
+
+test("starting local transcription loads the voice list without queuing a stale reply", async (t) => {
+  const b = readingBar(t);
+  let loaded = false;
+  b.synth.getVoices = () => {
+    if (loaded) return [b.local];
+    loaded = true;
+    return []; // The first enumeration starts Chromium's asynchronous lookup.
+  };
+  await b.submit();
+  assert.ok(loaded);
+  assert.deepEqual(b.trace, [["mic on"]]);
+  await b.answer();
+  assert.equal(b.trace.at(-1)[1].voice, b.local);
+});
+
+test("a speaking reply stops on user, window and media events and never restarts capture", async (t) => {
+  for (const interrupt of [
+    (b) => b.key({ key: "Escape" }),
+    (b) => b.get("stop").onclick(),
+    (b) => b.ui("reset"),
+    (b) => b.ui("cancel"),
+    (b) => b.ui("quietAppearance"),
+    (b) => b.ui("prefs", { spokenAnswers: false, sound: true }),
+    (b) => b.ui("prefs", { spokenAnswers: "true", sound: true, voice: true }),
+    (b) => b.ui("prefs", { spokenAnswers: true, sound: false }),
+    (b) => {
+      b.document.hidden = true;
+      b.document.dispatchEvent(new Event("visibilitychange"));
+    },
+    (b) => b.document.dispatchEvent(new Event("play")),
+  ]) {
+    const b = readingBar(t);
+    await b.submit();
+    await b.answer();
+    const u = b.trace.find(([event]) => event === "speak")?.[1];
+    assert.ok(u);
+    await interrupt(b);
+    assert.deepEqual(
+      b.trace.map(([event]) => event),
+      ["mic on", "mic off", "speak", "cancel"],
+    );
+    u.onend?.(); // The OS can deliver this after cancel or a later start.
+    assert.equal(b.get("stop").hidden, true);
+  }
+});
+
+test("a synthetic submit cannot propose a remembered instruction", async () => {
+  const { get, type, submit, sent } = loadBar();
+  type("remember Use metric units.");
+  await submit(false);
+  assert.deepEqual(sent, []);
+  await submit();
+  assert.deepEqual(sent, [["command", "remember Use metric units."]]);
+  assert.equal(get("prompt").value, "");
+});
+
+test("typing a private line ends live input even when the bar is idle between replies", async (t) => {
+  const bar = loadBar();
+  t.after(() => bar.ui("reset"));
+  await bar.submit();
+  await bar.ui("end", { kind: "note", text: "Sample" });
+  bar.type("remember Private example");
+  assert.deepEqual(bar.sent, [["stop"]]);
+  bar.processors[0].port.onmessage({ data: new ArrayBuffer(960) });
+  assert.deepEqual(bar.sent, [["stop"]]);
+});
 
 test("one click dismisses a completed reply and leaves the next question usable", async () => {
   const { ui, get, text, sent, submit } = loadBar();
@@ -225,6 +517,34 @@ test("reply dismissal never replaces Stop or acts on a newer sheet", async () =>
   assert.equal(get("stop").hidden, false);
   close.onclick();
   assert.deepEqual(sent, []);
+});
+
+test("the saved control mode stays visible with a draft, at keyboard focus and during work", async () => {
+  const bar = loadBar({ settings: true, invoke: () => new Promise(() => {}) });
+  for (const [value, name] of [
+    [undefined, "Drive"],
+    ["guide", "Guide"],
+    ["dry-run", "Dry run"],
+  ]) {
+    await bar.ui("prefs", { controlMode: value, language: "auto" });
+    await bar.ui("end", { kind: "missed" });
+    const label = bar.get("control-mode");
+    assert.equal(label.textContent, "Mode: " + name);
+    assert.equal(label.hidden, false);
+    bar.type("");
+    assert.equal(bar.get("bar").style.width, "240px");
+    bar.type("Unsent draft");
+    assert.equal(bar.get("bar").style.width, "320px");
+    bar.get("gear").onfocus();
+    await bar.ui("status", "Reading");
+    assert.equal(label.textContent, "Mode: " + name);
+    assert.equal(label.hidden, false);
+    assert.equal(bar.get("words").textContent, "Reading");
+    assert.equal(bar.get("prompt").value, "Unsent draft");
+    assert.equal(bar.get("stop").hidden, false);
+    bar.get("stop").onclick();
+  }
+  assert.deepEqual(bar.sent, [["stop"], ["stop"], ["stop"]]);
 });
 
 test("long pages follow the available height even while already open", async () => {

@@ -45,6 +45,25 @@
   gap: 9px;
   height: var(--command-height);
   padding: 0 6px 0 7px;
+  position: relative;
+}
+#control-mode {
+  bottom: 3px;
+  color: var(--color-text-2);
+  font-size: var(--size-caption);
+  inset-inline-start: 44px;
+  line-height: 1;
+  pointer-events: none;
+  position: absolute;
+  white-space: nowrap;
+}
+#command:has(#control-mode:not([hidden])) :is(#prompt, #words, #wave) {
+  transform: translateY(-6px);
+}
+#command:has(#control-mode:not([hidden])) #prompt {
+  line-height: 1.25;
+  outline-offset: -2px;
+  padding-block: 0;
 }
 #command img {
   -webkit-app-region: drag;
@@ -70,6 +89,11 @@
   opacity: 0;
   position: absolute;
   width: 0;
+}
+/* Keep the real typing target for input methods; paint its ring on what replaced it. */
+.unseen #command:has(#prompt:focus-visible) :is(#words, #wave):not([hidden]) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 #words {
   flex: 1;
@@ -187,6 +211,30 @@
 }
 .guide-label {
   display: block;
+}
+.mode-setting {
+  align-items: center;
+  border-block: 1px solid var(--color-line);
+  column-gap: var(--space-3);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding-block: var(--space-2);
+}
+.mode-setting select {
+  background: var(--color-surface-solid);
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-control);
+  min-height: 30px;
+  padding-inline: var(--space-2);
+}
+.mode-setting select:hover {
+  background: var(--color-fill-hover);
+}
+.mode-setting small {
+  color: var(--color-text-2);
+  font-size: var(--size-caption);
+  grid-column: 1 / -1;
+  margin-top: var(--space-1);
 }
 .guide-search {
   align-items: center;

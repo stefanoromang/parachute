@@ -304,6 +304,7 @@ class LocalVision {
     this.round?.abort();
     const round = (this.round = pending?.controller ?? new AbortController());
     const { signal } = round;
+    const spokenTurn = audio ? signal : undefined;
     try {
       if (audio) {
         this.arm();
@@ -312,7 +313,7 @@ class LocalVision {
         if (signal.aborted) return;
         if (!text) return noTranscript(this, pending);
         this.partial?.(text);
-        const workflow = this.workflow?.(text);
+        const workflow = this.workflow?.(text, spokenTurn);
         if (workflow) {
           const result = await workflow;
           if (!signal.aborted) this.done(result);
@@ -368,7 +369,7 @@ class LocalVision {
         this.status("Looking…");
         const kind = await this.sort(text, signal);
         if (signal.aborted) return;
-        if (kind === "answer") return await this.look(text, signal);
+        if (kind === "answer") return await this.look(text, signal, spokenTurn);
       }
       const view = new View(this);
       let box,
@@ -393,7 +394,7 @@ class LocalVision {
           });
           if (signal.aborted) return;
           if (!answer.trim()) throw Error("Missing local model response.");
-          return this.answer(text, answer);
+          return this.answer(text, answer, spokenTurn);
         }
         const shot = await view.read(() => !signal.aborted, box);
         if (signal.aborted) return;
@@ -459,7 +460,7 @@ class LocalVision {
         if (!steps.length) {
           if (!acted && !answer.trim())
             throw Error("Missing local model response.");
-          return this.answer(text, answer);
+          return this.answer(text, answer, spokenTurn);
         }
         await beforeAction?.();
         if (signal.aborted) return;
@@ -543,7 +544,7 @@ class LocalVision {
     }
   }
   // A question about the screen. Nothing it says can become a click.
-  async look(text, signal) {
+  async look(text, signal, spokenTurn) {
     const frame = await this.frame();
     if (signal.aborted) return;
     if (typeof frame !== "string" || !frame.startsWith("data:image/"))
@@ -573,15 +574,15 @@ class LocalVision {
     );
     if (signal.aborted) return;
     if (!answer.trim()) throw Error("Missing local model response.");
-    this.answer(text, answer.trim());
+    this.answer(text, answer.trim(), spokenTurn);
   }
-  answer(text, answer) {
+  answer(text, answer, spokenTurn) {
     this.history = [
       ...this.history,
       { role: "user", content: text },
       { role: "assistant", content: answer },
     ].slice(-8);
-    this.done(answer || "Done");
+    this.done(answer || "Done", answer ? spokenTurn : undefined);
   }
   interrupt() {
     this.round?.abort();

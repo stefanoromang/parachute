@@ -5,9 +5,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-// macOS keeps a permission for as long as a new build meets the designated
-// requirement of the build that was allowed. A self-made identity gives a
-// requirement that stays the same. An unsigned build's changes every time.
+// A matching designated requirement is evidence about the signature, not a
+// TCC grant. None of these fixtures launches an app or requests a permission.
 const root = path.join(__dirname, "..");
 const mac = process.platform === "darwin";
 const hostedMac =
@@ -137,7 +136,7 @@ test(
 );
 
 test(
-  "an unsigned build would lose its permissions, and is refused",
+  "the identity check refuses a build-specific ad-hoc requirement",
   only,
   () => {
     const first = build("loose-first", 1, "-");
@@ -150,8 +149,8 @@ test(
 
 // Two kinds of code inside one app, as in the real one: a helper app, and a
 // loose program in Resources. Both must be signed before the app around them.
-function bundle(label) {
-  const app = build(label, 1, "-");
+function bundle(label, version = 1) {
+  const app = build(label, version, "-");
   const helper = path.join(app, "Contents/Frameworks/Helper.app");
   fs.mkdirSync(path.join(helper, "Contents/MacOS"), { recursive: true });
   fs.copyFileSync("/usr/bin/true", path.join(helper, "Contents/MacOS/Helper"));
@@ -218,15 +217,63 @@ test("the app keeps the microphone and its other entitlements", only, () => {
   assert.match(rights.stdout, /com\.apple\.security\.device\.audio-input/);
 });
 
-test("a signed app keeps its permissions when it is signed again", only, () => {
-  const first = bundle("again-first");
-  const second = bundle("again-second");
-  fs.writeFileSync(path.join(second, "Contents/Resources/model.bin"), "newer");
-  assert.equal(sign(first).status, 0);
-  assert.equal(sign(second).status, 0);
-  const checked = run(script("check-mac-identity.sh"), first, second);
-  assert.equal(checked.status, 0, checked.stderr);
-});
+test(
+  "a changed payload meets the original signing requirement",
+  only,
+  async (t) => {
+    const installed = bundle("Parachute");
+    const candidate = bundle("candidate", 2);
+    const payload = (app) => path.join(app, "Contents/Resources/model.bin");
+    fs.writeFileSync(payload(candidate), "newer");
+    for (const app of [installed, candidate]) {
+      const signed = sign(app);
+      assert.equal(signed.status, 0, signed.stderr);
+    }
+    const checked = run(script("check-mac-identity.sh"), installed, candidate);
+    assert.equal(checked.status, 0, checked.stderr);
+
+    await t.test(
+      "same-path bundle replacement preserves the designation and synthetic preferences",
+      { skip: !hostedMac && "disposable hosted macOS only" },
+      () => {
+        const { saveFile } = require("../app/save-file");
+        const { askLess } = require("../app/providers");
+        const designation = () => {
+          const { status, stdout, stderr } = details(installed);
+          assert.equal(status, 0, stderr);
+          const dr = /^(?:# )?designated => (.+)$/m.exec(
+            `${stdout}\n${stderr}`,
+          );
+          assert.ok(dr, "Missing designated requirement at the installed path");
+          return dr[1];
+        };
+        const original = designation();
+        const profile = path.join(dir, "Library/Application Support/Parachute");
+        fs.mkdirSync(profile, { recursive: true });
+        const file = path.join(profile, "preferences.json");
+        const saved = { sound: false, reviewMode: "all", asksLess: true };
+        saveFile(file, JSON.stringify(saved));
+
+        assert.equal(fs.readFileSync(payload(installed), "utf8"), "weights");
+        fs.renameSync(installed, path.join(dir, "previous.app"));
+        fs.renameSync(candidate, installed);
+        assert.equal(fs.readFileSync(payload(installed), "utf8"), "newer");
+        assert.equal(designation(), original);
+        const verified = run(
+          "codesign",
+          "--verify",
+          "--strict",
+          `-R=${original}`,
+          installed,
+        );
+        assert.equal(verified.status, 0, verified.stderr);
+        const retained = fs.readFileSync(file, "utf8");
+        assert.equal(retained, JSON.stringify(saved));
+        assert.deepEqual(askLess(JSON.parse(retained)), saved);
+      },
+    );
+  },
+);
 
 test("signing stops with a reason when the identity isn't there", only, () => {
   const app = bundle("nobody");

@@ -69,6 +69,8 @@ module.exports = async function checkControls(bar) {
       { ...request, signal: controller.signal },
       (text, values) => translate(allow ? "zh-Hans" : "en", text, values),
       {
+        // The only target in this fixture is a static image in memory.
+        bindFocus: async () => () => !signal.aborted,
         ...(allow ? { display, globalKeys: false, locale: "zh-Hans" } : {}),
         onVisible: (visible) => visibility.push(visible),
         // What the app passes while it isn't listening.
@@ -124,7 +126,7 @@ module.exports = async function checkControls(bar) {
         );
         assert.equal(
           await panel.webContents.executeJavaScript(
-            '!document.getElementById("how").textContent.includes("Esc")',
+            'document.getElementById("how").textContent.includes("Tab") && document.activeElement.id === "cancel"',
           ),
           true,
         );

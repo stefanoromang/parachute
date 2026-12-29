@@ -84,8 +84,28 @@ module.exports = async function firstUse({ bar, run, check, saved }) {
   await check(`input.matches(':focus-visible') && input.offsetWidth > 0 &&
     getComputedStyle(input).outlineStyle !== 'none' && parseFloat(getComputedStyle(input).outlineWidth) >= 1 &&
     getComputedStyle(input).outlineColor !== 'rgba(0, 0, 0, 0)'`);
+  await check(`(() => {
+    const label = document.getElementById('control-mode');
+    const field = input.getBoundingClientRect(), style = getComputedStyle(input);
+    const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    return label.checkVisibility() && field.top >= ring && field.bottom + ring <= label.getBoundingClientRect().top;
+  })()`);
+  // The text field stays focused for the first typed character, even when the
+  // status takes its place. Its visible focus ring must follow the keyboard.
+  await run('finish({kind:"paused", text:"Paused. You took over."})');
+  await check(`input.matches(':focus-visible') && getComputedStyle(input).opacity === '0' &&
+    $("words").checkVisibility() && $("words").offsetWidth > 0 && $("carry").checkVisibility() &&
+    getComputedStyle($("words")).outlineStyle === 'solid' && parseFloat(getComputedStyle($("words")).outlineWidth) >= 2`);
+  key("Tab");
+  await check(`document.activeElement === $("carry") && $("carry").matches(':focus-visible') &&
+    getComputedStyle($("words")).outlineStyle === 'none'`);
+  key("Tab", ["shift"]);
+  await check(focused("input"));
   const draft = "Unsent fixture draft";
   await web.insertText(draft);
+  await check(
+    `mode === "idle" && ${focused("input")} && input.value === ${JSON.stringify(draft)}`,
+  );
   await settingsFromBar();
 
   // Trap command IPC before it can reach the real handler. An IPC round trip

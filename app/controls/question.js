@@ -56,18 +56,188 @@ const verbs = {
   double_click: "Double-click “{name}”?",
   right_click: "Right-click “{name}”?",
 };
+// One numbered entry per operation. Only show its validated arguments, never
+// a model's account of what a click does. Show literal line breaks as marks.
+function previewLine(step, tr, platform, workflow, control) {
+  // The command validators bound these literals. Never shorten what Run can send.
+  const value = (s) => visible(s).replaceAll("\n", "");
+  const dimensions = (x, y) =>
+    `${+(x / 10).toFixed(2)}%, ${+(y / 10).toFixed(2)}%`;
+  const point =
+    step.x != null &&
+    [
+      "move",
+      "click",
+      "double_click",
+      "right_click",
+      "scroll",
+      "copy_region",
+      "label",
+      "box",
+      "line",
+      "zoom",
+    ].includes(step.action)
+      ? dimensions(step.x, step.y)
+      : "";
+  const size = ["box", "line", "copy_region", "zoom"].includes(step.action)
+    ? dimensions(step.w, step.h)
+    : "";
+  let detail = "";
+  switch (step.action) {
+    case "press":
+      detail = keyNames(step.text, platform);
+      break;
+    case "scroll":
+      detail = `${step.dy > 0 ? "↓" : "↑"} ${Math.abs(step.dy)}`;
+      break;
+    case "record":
+      detail = `${step.seconds} s`;
+      break;
+    case "open":
+    case "label":
+    case "type":
+    case "expect":
+    case "wait for":
+      detail = value(step.text);
+      break;
+    case "click":
+      if (control)
+        detail =
+          (control.number ? `#${control.number} · ` : "") + value(control.name);
+      else if (workflow && step.text) detail = value(step.text);
+      break;
+    case "save workflow":
+      detail = [step.name, ...step.lines].map(value).join("\n  ");
+      break;
+    case "delete workflow":
+    case "learn workflow":
+      detail = value(step.name);
+      break;
+    case "open site":
+      detail = value(step.url);
+      break;
+    case "close site":
+      detail = step.origin && value(step.origin);
+      break;
+    case "browser click":
+    case "browser type":
+    case "browser select":
+      detail = [
+        step.origin,
+        step.scope,
+        step.name,
+        step.action !== "browser click" && step.text,
+      ]
+        .filter(Boolean)
+        .map(value)
+        .join(" · ");
+      break;
+  }
+  const names = {
+    open: "Open app or folder",
+    move: "Move pointer",
+    click: "Click",
+    double_click: "Double-click",
+    right_click: "Right-click",
+    press: "Press keys",
+    type: "Type text",
+    scroll: "Scroll",
+    copy_region: "Copy screen to clipboard",
+    record: "Record screen",
+    wait: "Wait",
+    label: "Show label",
+    box: "Draw box",
+    line: "Draw line",
+    numbers: "Show numbers",
+    "hide numbers": "Hide numbers",
+    zoom: "Look closer",
+    expect: "Check for control",
+    "wait for": "Wait for control",
+    "learn workflow": "Learn workflow",
+    "save workflow": "Save workflow",
+    "delete workflow": "Delete workflow",
+    "open site": "Open site",
+    "close site": "Close browser",
+    "browser click": "Click browser control",
+    "browser type": "Replace browser text",
+    "browser select": "Choose browser option",
+  };
+  if (!Object.hasOwn(names, step.action)) throw Error("Unsupported action");
+  return [tr(names[step.action]), detail, point, size]
+    .filter(Boolean)
+    .join(" · ");
+}
 function question(
-  { step, item, kind, app, words = "", hand, browser },
+  {
+    step,
+    item,
+    kind,
+    app,
+    words = "",
+    hand,
+    browser,
+    batch,
+    mode,
+    workflow,
+    control,
+  },
   tr,
-  { voice = false, keys = "", platform = process.platform } = {},
+  {
+    voice = false,
+    keys = "",
+    localKeys = false,
+    platform = process.platform,
+  } = {},
 ) {
   const { action } = step;
+  const navigate =
+    localKeys && tr("Tab to a button. Enter or Space chooses it. Esc cancels.");
+  if (action === "preview" || action === "change mode") {
+    const preview = action === "preview";
+    return {
+      title: preview
+        ? tr("Run these steps?")
+        : tr(mode === "drive" ? "Switch to Drive?" : "Switch to Dry run?"),
+      details: preview
+        ? batch
+            .map(
+              (s, i) =>
+                `${i + 1}. ${previewLine(s, tr, platform, workflow, control)}`,
+            )
+            .join("\n")
+        : tr(
+            mode === "drive"
+              ? "Parachute can act without previewing each group."
+              : "Parachute can act after you review each group.",
+          ),
+      yes: preview ? tr("Run") : tr("Switch mode"),
+      no: tr("Cancel"),
+      spoken: false,
+      how:
+        navigate || (keys ? tr("{keys} confirms. Esc cancels.", { keys }) : ""),
+    };
+  }
   const click = action.includes("click");
   const name =
-    item &&
-    (item.number ? item.number + " · " : "") +
-      (browser ? visible(item.name) : item.name);
-  const where = app?.name || "";
+    item && (item.number ? item.number + " · " : "") + visible(item.name);
+  const where = app?.name ? visible(app.name) : "";
+  const location =
+    click &&
+    !browser &&
+    [step.x, step.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1000) &&
+    tr("Marked position: {x}% across and {y}% down the shared view.", {
+      x: +(step.x / 10).toFixed(2),
+      y: +(step.y / 10).toFixed(2),
+    });
+  const alt = click
+    ? name
+      ? tr("Screen crop around “{name}”.", { name })
+      : [tr("Screen crop around the proposed click."), location]
+          .filter(Boolean)
+          .join(" ")
+    : action === "copy_region"
+      ? tr("Screen region to copy to the clipboard.")
+      : "";
   let title;
   let details = "";
   let no = "Cancel";
@@ -97,12 +267,31 @@ function question(
       "Parachute can’t read what this button does. Check the picture first.",
     );
   };
-  if (browser && (action === "type" || action === "select")) {
+  if (action === "remember") {
+    title = tr("Add this to Instructions?");
+    details = [
+      tr(
+        "Saved instructions go with future requests to whichever AI you choose, even after you switch.",
+      ),
+      where && tr("Current AI: {service}", { service: visible(where) }),
+      tr("Don’t put passwords here."),
+      tr(
+        "Edit or remove saved lines in Settings → More → Instructions. Clearing Activity doesn’t remove them.",
+      ),
+      "\n" + visible(step.text),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  } else if (browser && (action === "type" || action === "select")) {
     title =
       action === "select"
         ? tr("Choose an option for “{name}”?", { name })
         : tr("Replace text in “{name}”?", { name });
     details = tr("In {app}.", { app: where });
+  } else if (action === "delete workflow") {
+    title = tr("Delete this?");
+    details = tr("Delete workflow") + " · " + visible(step.name);
+    no = "Keep it";
   } else if (kind === "pay") {
     title = tr("Pay for this?");
     details = effect();
@@ -158,15 +347,23 @@ function question(
     details += "\n" + tr("Inside “{scope}”.", { scope: visible(item.scope) });
   if (browser && (action === "type" || action === "select"))
     details += "\n“" + visible(step.text) + "”";
+  if (click && !name)
+    details = [details, location, where && tr("In {app}.", { app: where })]
+      .filter(Boolean)
+      .join("\n");
   no = tr(no);
   const spoken = voice && !hand;
-  const how = hand
-    ? keys
-      ? tr("Click Allow or press {keys}. Voice can’t approve this.", { keys })
-      : tr("Click Allow to continue. Voice can’t approve this.")
-    : spoken
-      ? tr("Say “Allow” or “{no}”", { no })
-      : keys && tr("{keys} allows. Esc cancels.", { keys });
-  return { title, details, no, yes: tr("Allow"), how, spoken, click };
+  const how = localKeys
+    ? [navigate, spoken && tr("Say “Allow” or “{no}”", { no })]
+        .filter(Boolean)
+        .join(" ")
+    : hand
+      ? keys
+        ? tr("Click Allow or press {keys}. Voice can’t approve this.", { keys })
+        : tr("Click Allow to continue. Voice can’t approve this.")
+      : spoken
+        ? tr("Say “Allow” or “{no}”", { no })
+        : keys && tr("{keys} allows. Esc cancels.", { keys });
+  return { title, details, no, yes: tr("Allow"), how, spoken, click, alt };
 }
 module.exports = { question, visible, keyNames };

@@ -25,6 +25,8 @@ printf 'scroll down\nwhat changed?\n' | node bin/parachute-cli.js
 
 Text requests only. For the built-in `type` command, spaces and tabs after the first separating space are part of the text, including any at the end. Quote the whole request in your shell to keep them.
 
+The CLI does not load the desktop app’s preferences. **Guide** and **Dry run** in the bar do not protect commands you explicitly start in this terminal. Use the bar when you want its mode restrictions.
+
 The videos folder is Movies on a Mac. On Windows the CLI asks the system where each folder is, so it opens your Desktop, Documents or Pictures in OneDrive if they were moved there. On Linux the CLI looks up Desktop, Downloads, Documents, Pictures and Videos in `$XDG_CONFIG_HOME/user-dirs.dirs`, normally `~/.config/user-dirs.dirs`. If your desktop puts pictures in `~/Bilder`, “open the pictures folder” opens that folder. A missing entry uses the English name. If the configured folder no longer exists, the command stops.
 
 ## Choose a provider
@@ -137,6 +139,7 @@ Moving the pointer or typing while the model is working also pauses the request.
 - Voice input.
 - `copy_region` and `record`. A batch that contains them is rejected before any input.
 - Workflows and numbered controls. Requests such as `run workflow …`, `show numbers` or `click 2`, including malformed ones, are answered with an error and never sent to the provider.
+- [`remember`](commands.md#remember-an-instruction) needs the desktop app’s review window. The CLI refuses it without echoing or sending the proposed line.
 - Commands for [Parachute’s browser](browser.md). Type them in the bar. The CLI rejects even incomplete browser commands locally. The plain `open browser` shortcut still opens your default browser.
 - Labels, boxes and lines aren’t drawn. They’re reported as `mark` events instead.
 - Gemini Live, OpenAI Realtime, MonstarX Studio and MiniCPM.

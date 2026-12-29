@@ -40,6 +40,32 @@ function setup(overrides = {}, request) {
   return { client, errors, done };
 }
 
+test("the local model pairs its final answer with the original spoken request, not a typed follow-up", async () => {
+  const pairs = [];
+  const { client, errors } = setup(
+    {
+      workflow: (_, turn) => {
+        pairs.push(turn);
+      },
+      done: (_, turn) => pairs.push(turn),
+    },
+    async (url) =>
+      url.endsWith("/v1/models")
+        ? studioInfo()
+        : ok({
+            choices: [
+              { message: { content: '{"answer":"Sample","steps":[]}' } },
+            ],
+          }),
+  );
+  client.speech.transcript = async () => "Describe the sample";
+  await client.ask(null, "sample clip");
+  await client.ask("Describe the sample");
+  assert.deepEqual(errors, []);
+  assert.ok(pairs[0] instanceof AbortSignal);
+  assert.deepEqual(pairs, [pairs[0], pairs[0], undefined]);
+});
+
 test("LocalVision surfaces clean errors for JSON null and non-JSON 200 responses", async () => {
   for (const [label, response, expected] of [
     ["null json", ok(null), /Missing local model response/],

@@ -35,6 +35,16 @@ This needs a window the system can identify on Mac, Windows or X11 at 100% scale
 
 Type `check my computer` to open **Settings → Access**. Choose **Check my computer** to run the local checks, then **Check again** after fixing a problem. The results show display size and scale, capture, focus, pointer and voice readiness separately. No clicks, typing or audio recordings are involved. The test picture is discarded. Screen capture is skipped in One window only.
 
+## Remember an instruction
+
+Type `remember Use metric units.` in the bar, or say it when **Settings → Voice** says speech becomes text on this computer. Read the exact line in the separate question and choose **Allow** to add it to **Settings → More → Instructions**. **Cancel**, **Stop** or no answer leaves it unsaved. A replacement request or an edit to Instructions cancels the old review.
+
+The command ends any active sharing before review. If your AI hears you directly, **type instead**: speaking shares the audio and cannot save an instruction. The CLI and workflows cannot run this command. The limited niri/Sway mode does not support it.
+
+Saved instructions go with future requests to whichever AI you choose. For example, if you switch from a local model to CollectivIQ, the next request to CollectivIQ includes them. To edit or remove a line, open **Settings → More → Instructions** and choose **Save** after your change. Clearing **Activity** does not remove instructions.
+
+Instructions are stored as plain text on this computer. Don’t include secrets. The 3,000-character limit includes existing instructions and the line break.
+
 ## Use a separate browser window
 
 Type `open browser https://example.org/` to open a site in a temporary window. On a page with those controls, `browser type Search = ferry tickets` replaces the contents of **Search**, and `browser click Find` activates **Find**. Use `browser select Sort = Most recent` for a drop-down or `browser in May > click Edit` to pick one row. Each action needs its own approval. Type `close browser` to end the session. The shorter `open browser` still opens your usual browser. [Supported controls and privacy](browser.md)

@@ -44,3 +44,35 @@ The independent accessibility retest found the Ready screen’s “Open at login
 ### Product score after this pass: **7.5/10 (provisional)**
 
 On the same scale: installations 1.5/2; tasks with a real AI 1/2; control and privacy 1.75/2; first use and accessibility 1.75/2; everyday features 1.5/2. The gain comes from observed changes in the first session, legible themes and clearer consent. A 10 still needs the real-AI and device/upgrade evidence named above, plus the longer-term features such as a point-only Guide mode and an activity history. Public source changes do not update an installed copy.
+
+### Everyday renderer: modes and help
+
+**Paused keyboard focus and spoken-answer consent.** In offline headless Chromium, the paused command field kept focus but initially painted no visible focus pixels on the status text. After the CSS fix its 2px ring was visible in Light, Dark and forced colors without overlapping the mode label or Carry on. Tab reached Carry on and Stop; Shift+Tab returned to the prompt, where inserting `안` kept the first character without submitting or resuming. In the same renderer a Sound-on profile with no Spoken answers preference showed the switch off. A scripted click did not enable it; Space toggled it on and off without losing focus or changing Sound. Fake speech/media tests exercised normal completion, cancellation, and text-only fallback. No physical device, audio output or native app window was used for these checks.
+
+Offline, sandboxed Chromium loaded the actual packaged HTML with synthetic preferences. In English, Korean, Simplified Chinese and Traditional Chinese, in both themes, the native selector accepted keyboard input and retained the previous mode on refusal. The 240 × 42 idle bar and 320 × 42 typing bar kept the draft, focus ring, mode label and Stop in bounds. The help window’s section links, license disclosure and return to the searchable guide were exercised. No HTTP requests or page errors were observed.
+
+| Surface | Light | Dark |
+|---|---|---|
+| Main Settings | [Light](docs/screenshots/everyday/mode-settings-light.png) | [Dark](docs/screenshots/everyday/mode-settings-dark.png) |
+| Mode during work | [Light](docs/screenshots/everyday/working-bar-light.png) | [Dark](docs/screenshots/everyday/working-bar-dark.png) |
+| How to use | [Light](docs/screenshots/everyday/how-to-use-light.png) | [Dark](docs/screenshots/everyday/how-to-use-dark.png) |
+| Three-step story | [Light](docs/screenshots/everyday/help-story-light.png) | [Dark](docs/screenshots/everyday/help-story-dark.png) |
+| Project credit and notice | [Light](docs/screenshots/everyday/help-notice-light.png) | [Dark](docs/screenshots/everyday/help-notice-dark.png) |
+
+Axe 4.14.1 reported no automatic WCAG A/AA violations on English Settings and Help in either theme. Axe could not determine every contrast pair on the gradient bar; the mode label and description measured at least **7.02:1 in Light and 8.78:1 in Dark** across both gradient stops over black or white. The help-to-guide handoff used fake window events and IPC; native window management, desktop actions and screen-reader speech were not tested in this pass. The trademark notice remains subject to review by counsel.
+
+### Activity: retry and PDF export
+
+- **Retry:** Offline Chromium reproduced focus falling to `BODY` and an empty status after both successful and failed reads. In the fixed renderer, keyboard focus stays on **Try again** after failure and moves to **Export CSV** or the history switch after recovery, depending on whether anything was saved. The live region reported the outcome; tabbing away during a read and passive expiry refreshes preserved the user’s focus. Both themes showed a visible keyboard outline. Screen-reader speech was not tested.
+- **PDF:** `python3 scripts/check-activity-print.py` printed the shipped report HTML offline with Chromium 148.0.7778.96, passed the bytes through the real export guard, and opened the saved PDF with PyMuPDF. No repair was needed. All five fields of **200 rows across seven pages** matched the CSV in order. The smoke uses existing Python Playwright/Chromium and PyMuPDF only; they are not app dependencies. Unit regressions checked that rejected or incomplete print output leaves an existing file byte-for-byte unchanged. The native Electron dialog and printer were not exercised on this Mac.
+
+### Real models, isolated practice task
+
+`scripts/provider-task.js` used Parachute’s production `CustomGateway` connection, desktop tool schema, native tool-call parser and follow-up image path. Each model was asked to select **Apricot** on a newly generated page and read the five-digit receipt shown afterward. Button order and receipt were randomized. The fixture dispatched only one validated click inside its offline, headless page. It checked the selected button, click count and receipt directly from the document, separately from the model’s answer.
+
+| Provider | Model | Model requests | Selected Apricot exactly once | Read the new receipt |
+|---|---|---:|---|---|
+| CollectivIQ gateway | GPT-6.1 Terra (`gpt-6.1-terra`) | 2 (both HTTP 200) | Pass | Pass |
+| Loopback server | Configured local Qwen4 35B | 2 (both HTTP 200) | Pass | Pass |
+
+Each request capped output at 256 tokens. Only generated sample content was sent; no user desktop, native input driver, microphone or personal document was involved. This proves a live model→action→changed screen→answer loop, not a fresh-install, real-desktop journey or long-task success rate.

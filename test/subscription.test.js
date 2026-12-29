@@ -65,6 +65,35 @@ const screenshot = (name) =>
   "data:image/jpeg;base64," +
   readFileSync(join(__dirname, "fixtures", name + ".jpg"), "base64");
 
+test("a Codex turn retains local spoken provenance across its separate completion event", async () => {
+  const pairs = [];
+  const { bot } = client(Mock, {
+    localVoice: true,
+    workflow: (_, turn) => {
+      pairs.push(turn);
+    },
+    done: (_, turn) => pairs.push(turn),
+  });
+  bot.speech.transcript = async () => "Describe the sample";
+  for (const [text, clip] of [
+    [null, "sample clip"],
+    ["Typed question", undefined],
+  ]) {
+    await bot.ask(text, clip);
+    await bot.receive({
+      method: "item/agentMessage/delta",
+      params: { threadId: "test", turnId: "turn", delta: "Final" },
+    });
+    await bot.receive({
+      method: "turn/completed",
+      params: { threadId: "test", turn: { id: "turn", status: "completed" } },
+    });
+  }
+  bot.close();
+  assert.ok(pairs[0] instanceof AbortSignal);
+  assert.deepEqual(pairs, [pairs[0], pairs[0], undefined]);
+});
+
 test("no account means no screen capture or API fallback", async () => {
   const { bot, events } = client(
     class extends Mock {

@@ -27,6 +27,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   const display = {
     id: 1,
     bounds: { x: 0, y: 0, width: 1000, height: 800 },
+    workArea: { x: 0, y: 0, width: 1000, height: 800 },
     scaleFactor: 1,
   };
   stub("electron", {
@@ -42,6 +43,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       on() {},
       getVersion: () => "",
       getLoginItemSettings: () => ({}),
+      getPath: () => options.directory,
     },
     globalShortcut: { isRegistered: () => true, unregister() {} },
     screen: {
@@ -63,6 +65,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
         ),
       dipToScreenRect: (_, rect) => rect,
       screenToDipPoint: (point) => point,
+      dipToScreenPoint: (point) => point,
     },
     systemPreferences: {
       isTrustedAccessibilityClient: () => true,
@@ -79,6 +82,11 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   driver.monitorPixels ??= (rect) => rect;
   stub("../app/native", driver);
   stub("../app/linux", { linux: () => driver });
+  if (options.browser)
+    stub("../app/browser", {
+      ...require("../app/browser"),
+      createBrowser: () => options.browser,
+    });
   stub("../app/controls/platform", {
     platformAccess: () => options.access ?? { close() {} },
   });
@@ -89,7 +97,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   if (options.approve) {
     stub("../app/controls/review", {
       approve: options.approve,
-      reviewing: () => false,
+      reviewing: options.reviewing ?? (() => false),
       reviewCount: () => 0,
       patchMatches: (before, after) => before === after,
     });
@@ -98,6 +106,14 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       frontApp: () => ({ name: "Editor", pid: 42 }),
       frontWindow: () => "editor:42",
       keepFront: () => ({ stop() {} }),
+    });
+  } else {
+    // The dispatcher constructs LastApp eagerly on macOS. No fixture should
+    // read the real foreground app just because it needs no review callback.
+    stub("../app/controls/front", {
+      ...require("../app/controls/front"),
+      frontApp: () => null,
+      frontWindow: () => "editor:42",
     });
   }
   if (options.frontWindow) {
@@ -114,10 +130,10 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     credentials: () => ({}),
     listensOnOpen: () => false,
     takeProviderEnvironment: () => ({}),
-    availableKey: () => "chatgpt",
+    availableKey: () => (options.offline ? undefined : "chatgpt"),
     readKey: () => "",
     modelSettings: () => ({}),
-    reviewLevel: () => "all",
+    reviewLevel: () => options.reviewLevel ?? "all",
     slots: {},
   });
   if (options.capturesOff)
@@ -166,7 +182,10 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     fs.readFileSync(main, "utf8") +
       `
       bar=fakeBar;
-      visibility={park(){},restore(){}};
+      visibility={park(){},restore(){},review(){}};
+      if (fakeBar.options.directory) configPath=require('node:path').join(fakeBar.options.directory, 'preferences.json');
+      if (fakeBar.options.previous) previous=fakeBar.options.previous;
+      if (fakeBar.options.overlay) overlay=fakeBar.options.overlay;
       if (!fakeBar.options.media) guard.read=async()=>"same";
       if (fakeBar.options.foreground || fakeBar.options.frontWindow) {
         config = { oneWindow:true, reviewMode:"all", shareControls:true };
@@ -180,14 +199,16 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
         fakeBar.observe = (frame)=>guard.observe(frame,true);
       }
       fakeBar.take = media;
+      if (fakeBar.options.history) activity = fakeBar.options.history;
       fakeBar.release = releaseScreen;
       if (fakeBar.options.config) {
         config = fakeBar.options.config;
-        guard.observe = async (_, share) => (share ? "names" : "");
+        if (!fakeBar.options.realObservation) guard.observe = async (_, share) => (share ? "names" : "");
         fakeBar.settings = settings;
         fakeBar.stepped = () => (acted = true);
       }
       fakeBar.listening = () => (voice = true);
+      fakeBar.canStop = () => presenceState().busy;
       fakeBar.busy = () => busy;
       fakeBar.uncertain = () => {
         guard.unverified = true;
@@ -204,7 +225,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     options.platform
       ? Object.create(process, {
           platform: { value: options.platform },
-          env: { value: {} },
+          env: { value: options.env || {} },
         })
       : process,
   );
@@ -225,15 +246,63 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       "workScreen",
       value,
     );
+  submit.option = (name, value, event = {}) =>
+    handles.get("set")(
+      { sender: webContents, senderFrame: webContents.mainFrame, ...event },
+      name,
+      value,
+    );
   submit.permission = (action, event = {}) =>
     handles.get("permissions")(
       { sender: webContents, senderFrame: webContents.mainFrame, ...event },
       action,
     );
   submit.bar = fakeBar;
+  submit.editInstructions = (text, before) =>
+    handles.get("set")(
+      { sender: webContents, senderFrame: webContents.mainFrame },
+      "preferences",
+      text,
+      before,
+    );
+  submit.audio = (bytes, event = {}) =>
+    ipcMain.emit(
+      "audio",
+      {
+        sender: webContents,
+        senderFrame: webContents.mainFrame,
+        ...event,
+      },
+      bytes,
+    );
+  submit.activity = (op, event = {}) =>
+    handles.get("activity")(
+      { sender: webContents, senderFrame: webContents.mainFrame, ...event },
+      op,
+    );
+  submit.historyOn = (value, event = {}) =>
+    handles.get("set")(
+      { sender: webContents, senderFrame: webContents.mainFrame, ...event },
+      "activityHistory",
+      value,
+    );
+  submit.setMode = (value, event = {}) =>
+    handles.get("set")(
+      { sender: webContents, senderFrame: webContents.mainFrame, ...event },
+      "controlMode",
+      value,
+    );
+  submit.action = (act) =>
+    next({ sender: webContents, senderFrame: webContents.mainFrame }, act);
   submit.lesson = () => webContents.lesson;
   submit.retry = () => next({ sender: webContents }, "retry");
   submit.listen = () => handles.get("voice")({ sender: webContents }, false);
+  submit.speechEnded = (id, event = {}) =>
+    ipcMain.emit(
+      "answerSpeechEnded",
+      { sender: webContents, senderFrame: webContents.mainFrame, ...event },
+      id,
+    );
   submit.next = (act) =>
     new Promise((resolve) => {
       ends.once("end", resolve);
@@ -242,6 +311,700 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   submit.stop = () => ipcMain.emit("stop", {});
   return submit;
 }
+
+test("a model in Guide receives pointing instructions before it proposes an action", async (t) => {
+  let instructions;
+  class Client {
+    constructor(_, options) {
+      instructions = options.preferences;
+      this.done = options.done;
+    }
+    async ask() {
+      this.done("Use the setting shown on the screen.");
+    }
+    close() {}
+  }
+  const submit = loadCommand(t, Client, {}, undefined, {
+    platform: "linux",
+    config: { provider: "chatgpt", controlMode: "guide" },
+  });
+  t.after(submit.stop);
+  await submit.listen();
+  assert.match(instructions, /Guide mode/);
+  assert.match(instructions, /label, box or line/);
+  assert.match(instructions, /user performs/);
+});
+
+test("only the current local speech turn authorizes one read-aloud, never typed or direct audio", async (t) => {
+  for (const localVoice of [false, true]) {
+    let calls;
+    let sequence = 0;
+    const audio = [];
+    class Client {
+      constructor(_, callbacks) {
+        calls = callbacks;
+      }
+      interrupt() {
+        calls.cancel();
+      }
+      ask() {
+        calls.done("Typed answer");
+        return Promise.resolve();
+      }
+      close() {}
+      audio(block) {
+        audio.push(block);
+      }
+    }
+    const command = loadCommand(t, Client, {}, undefined, {
+      platform: "linux",
+      config: { provider: "chatgpt", localVoice, spokenAnswers: true },
+    });
+    t.after(command.stop);
+    const session = await command.listen();
+    assert.ok(Number.isSafeInteger(session.voiceSession));
+    const spoken = () => {
+      calls.cancel();
+      calls.status("Thinking…");
+      const turn = new AbortController();
+      calls.workflow("Explain this sample " + ++sequence, turn.signal);
+      return turn;
+    };
+    spoken();
+    await command({}, "What about the typed sample?");
+    assert.equal(command.last().voiceSession, undefined);
+    const old = spoken();
+    calls.cancel();
+    calls.done("Canceled answer", old.signal);
+    assert.equal(command.last().voiceSession, undefined);
+    const current = spoken();
+    calls.done("Late result from the replaced request", old.signal);
+    assert.equal(command.last().voiceSession, undefined);
+    calls.done("Final spoken answer", current.signal);
+    assert.equal(
+      command.last().voiceSession,
+      localVoice ? session.voiceSession : undefined,
+    );
+    command.audio(Buffer.alloc(640));
+    assert.equal(audio.length, localVoice ? 0 : 1);
+    if (localVoice) {
+      assert.equal(command.bar.canStop(), true);
+      command.speechEnded(session.voiceSession - 1);
+      command.speechEnded(session.voiceSession, { senderFrame: {} });
+      assert.equal(command.bar.canStop(), true);
+      command.speechEnded(session.voiceSession);
+      assert.equal(command.bar.canStop(), false);
+      const next = await command.listen();
+      assert.notEqual(next.voiceSession, session.voiceSession);
+      calls.done("Stale answer after restart");
+      assert.equal(command.last().voiceSession, undefined);
+    }
+    command.stop();
+  }
+});
+
+test("Spoken answers keeps its own saved choice and fails closed at the final handoff", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-speech-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  let callbacks;
+  class Client {
+    constructor(_, c) {
+      callbacks = c;
+    }
+    close() {}
+  }
+  const command = loadCommand(t, Client, {}, undefined, {
+    platform: "linux",
+    // An upgraded installation explicitly chose Sound long before replies could be read aloud.
+    config: { provider: "chatgpt", localVoice: true, sound: true },
+    directory,
+  });
+  t.after(command.stop);
+  const choose = (name, value, event) => command.option(name, value, event);
+  assert.equal(command.bar.settings().sound, true);
+  assert.throws(() => choose("spokenAnswers", true, { senderFrame: {} }));
+  assert.throws(() => choose("spokenAnswers", "false"));
+  const s = await command.listen();
+  const final = () => {
+    callbacks.cancel();
+    callbacks.status("Thinking…");
+    const { signal } = new AbortController();
+    callbacks.workflow("Explain the sample", signal);
+    callbacks.done("Finished answer", signal);
+    return command.last().voiceSession;
+  };
+  assert.equal(
+    final(),
+    undefined,
+    "Existing Sound consent must not authorize reading an answer",
+  );
+  assert.equal(command.bar.settings().spokenAnswers, false);
+  choose("spokenAnswers", false);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(directory, "preferences.json")))
+      .spokenAnswers,
+    false,
+  );
+  assert.equal(final(), undefined);
+  choose("sound", false);
+  choose("spokenAnswers", true);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(directory, "preferences.json")))
+      .spokenAnswers,
+    true,
+  );
+  assert.equal(command.bar.settings().sound, false);
+  assert.equal(final(), undefined);
+  choose("sound", true);
+  command.bar.isVisible = () => false;
+  assert.equal(final(), undefined);
+  command.bar.isVisible = () => true;
+  assert.equal(final(), s.voiceSession);
+});
+
+// Only the OS, the provider and the physical review window are doubles. Use the
+// real command IPC, live callbacks, workflow files, Guard and settings handler.
+function modeDesktop(t, mode, extra = {}) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-mode-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const s = {
+    calls: [],
+    marks: [],
+    reviews: [],
+    window: "editor",
+    frame: "one",
+    field: "search",
+    userClicks: 0,
+    point: { x: 500, y: 400 },
+  };
+  class Client {
+    constructor(_, callbacks) {
+      s.client = callbacks;
+      this.interrupt = callbacks.cancel;
+    }
+    async ask() {}
+    close() {}
+  }
+  const driver = {
+    typing: () => false,
+    keyboardTarget: async () => s.window,
+    clicks: () => s.userClicks,
+    move: (p) => {
+      s.point = { ...p };
+      s.calls.push("move");
+    },
+    scroll: (dy) => s.calls.push(["scroll", dy]),
+    click: () => s.calls.push("click"),
+    press: (key) => s.calls.push(key),
+    type: (text) => s.calls.push(text),
+    launch: (name) => s.calls.push(name),
+    ...extra.driver,
+  };
+  const button = {
+    id: "one",
+    role: "button",
+    name: "Find",
+    x: 100,
+    y: 50,
+    width: 60,
+    height: 30,
+  };
+  const access = {
+    close() {},
+    focus: async () => ({
+      window: s.window,
+      frame: { x: 0, y: 0, width: 1000, height: 800 },
+      field: { id: s.field, x: 100, y: 30, width: 100, height: 30 },
+    }),
+    run: async (method, target) => {
+      if (method === "snapshot")
+        return {
+          window: s.window,
+          controls: [{ ...button, id: s.control ?? button.id }],
+        };
+      if (method === "matches")
+        return target.control.id === (s.control ?? button.id);
+      if (method === "press") {
+        s.calls.push("native press");
+        return true;
+      }
+      assert.fail(method);
+    },
+  };
+  s.accept = false;
+  const submit = loadCommand(t, Client, driver, () => s.point, {
+    platform: "linux",
+    directory,
+    config: { provider: "chatgpt", controlMode: mode },
+    realObservation: true,
+    access,
+    media: ({ kind }) => {
+      if (kind !== "frame") s.calls.push(kind);
+      return s.frame;
+    },
+    approve: async (p, _tr, opts) => {
+      // The fake panel models the actual fallback boundary, never an OS key.
+      const owner = opts.globalKeys === false && (await opts.bindFocus());
+      if (opts.globalKeys === false && (!owner || !(await owner(false))))
+        return false;
+      s.reviews.push(p);
+      const accepted =
+        typeof s.accept === "function" ? await s.accept(p) : s.accept;
+      opts.onEnd?.(accepted ? "allow" : "no", {});
+      return accepted && (!owner || (await owner(true)));
+    },
+    overlay: {
+      isDestroyed: () => false,
+      isVisible: () => false,
+      setBounds() {},
+      hide() {},
+      showInactive() {},
+      webContents: {
+        send: (kind, data) => kind === "mark" && s.marks.push(data.action),
+      },
+    },
+    ...extra.options,
+  });
+  t.after(submit.stop);
+  return Object.assign(s, {
+    submit,
+    send: (text) => submit({}, text),
+    directory,
+  });
+}
+
+test("control mode comes from validated bar preferences; increasing authority needs its own decision", async (t) => {
+  const s = modeDesktop(t, undefined);
+  assert.equal(s.submit.bar.settings().controlMode, "drive");
+  for (const value of [null, "DRIVE", "other", {}, ["drive"]])
+    await assert.rejects(async () => s.submit.setMode(value));
+  await assert.rejects(async () =>
+    s.submit.setMode("guide", { senderFrame: {} }),
+  );
+  assert.equal((await s.submit.setMode("guide")).controlMode, "guide");
+  await assert.rejects(async () => s.submit.setMode("drive"));
+  assert.equal(s.reviews.length, 1);
+  assert.equal(s.submit.bar.settings().controlMode, "guide");
+  s.accept = true;
+  assert.equal((await s.submit.setMode("dry-run")).controlMode, "dry-run");
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(s.directory, "preferences.json")))
+      .controlMode,
+    "dry-run",
+  );
+});
+
+test("Guide blocks mixed AI batches, spoken local actions, numbered presses and typed commands before any effect", async (t) => {
+  const s = modeDesktop(t, "guide");
+  await s.send("Describe the page");
+  const label = { action: "label", text: "Here", x: 200, y: 200 };
+  for (const step of [
+    { action: "move", x: 500, y: 500 },
+    { action: "scroll", dy: 600 },
+    { action: "type", text: "sample" },
+    { action: "press", text: "tab" },
+    { action: "open", text: "notes" },
+    { action: "click", x: 500, y: 500 },
+    { action: "record", seconds: 1 },
+    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
+  ])
+    await assert.rejects(s.client.act([label, step]), /Switch to Drive/);
+  await assert.rejects(
+    s.client.act([{ action: "open", text: "notes" }], true),
+    /Switch to Drive/,
+  );
+  assert.deepEqual(s.marks, []);
+  await s.client.act([label]);
+  assert.deepEqual(s.marks, ["label"]);
+  await s.send("show numbers");
+  await s.send("click 1");
+  assert.match(JSON.stringify(s.submit.last()), /Switch to Drive/);
+  for (const text of [
+    "open notes",
+    "type hello",
+    "screenshot",
+    "record 1",
+    "scroll up",
+  ]) {
+    await s.send(text);
+    assert.match(JSON.stringify(s.submit.last()), /Switch to Drive/);
+    await s.submit.action("carry");
+  }
+  assert.deepEqual(s.calls, []);
+  assert.deepEqual(s.reviews, []);
+});
+
+test("a dry-run workflow deletion needs a second, separate confirmation even after Run", async (t) => {
+  const s = modeDesktop(t, "dry-run");
+  const file = path.join(s.directory, "workflows.json");
+  fs.writeFileSync(file, JSON.stringify({ example: ["wait"] }));
+  s.accept = (p) => p.step.action === "preview";
+  await s.send("delete workflow example");
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { example: ["wait"] });
+  assert.deepEqual(
+    s.reviews.map((p) => p.step.action),
+    ["preview", "delete workflow"],
+  );
+});
+
+test("Dry run grants only the previewed batch and keeps the sensitive decision separate", async (t) => {
+  const s = modeDesktop(t, "dry-run");
+  await s.send("Describe the page");
+  const steps = [
+    { action: "label", text: "Here", x: 50, y: 50 },
+    { action: "press", text: "enter" },
+  ];
+  await assert.rejects(s.client.act(steps), /cancel/i);
+  assert.deepEqual(s.calls, []);
+  assert.deepEqual(s.marks, []);
+  s.reviews.length = 0;
+  s.accept = (p) => p.step.action === "preview";
+  await assert.rejects(s.client.act(steps), /cancel/i);
+  assert.deepEqual(
+    s.reviews.map((p) => p.step.action),
+    ["preview", "press"],
+  );
+  assert.deepEqual(s.calls, []);
+  assert.deepEqual(s.marks, ["label"]);
+  s.accept = true;
+  await s.send("press tab");
+  assert.deepEqual(s.calls, ["tab"]);
+  s.accept = false;
+  await s.send("press tab");
+  await s.submit.action("carry");
+  assert.deepEqual(s.calls, ["tab"]);
+});
+
+test("Dry run: changed window, field, pixels, mode, Stop or a replacement request invalidate Run", async (t) => {
+  const s = modeDesktop(t, "dry-run");
+  for (const interrupt of [
+    () => (s.window += "2"),
+    () => (s.field += "2"),
+    () => (s.frame += "2"),
+    () => ++s.userClicks,
+    s.submit.stop,
+    () => s.send("Describe a different page"),
+    () => s.submit.setMode("guide"),
+  ]) {
+    const before = s.reviews.length;
+    s.accept = async () => {
+      await interrupt();
+      return true;
+    };
+    await s.send("press tab");
+    assert.equal(s.reviews.length, before + 1);
+    assert.deepEqual(s.calls, []);
+  }
+  await s.submit.action("retry");
+  assert.deepEqual(s.calls, []);
+});
+
+test("a numbered choice in Dry run still requires the original numbered-control approval", async (t) => {
+  const s = modeDesktop(t, "dry-run");
+  s.accept = true;
+  await s.send("show numbers");
+  s.reviews.length = 0;
+  s.accept = (p) => p.step.action === "preview";
+  await s.send("click 1");
+  assert.deepEqual(
+    s.reviews.map((p) => [p.step.action, p.item?.number]),
+    [
+      ["preview", undefined],
+      ["click", 1],
+    ],
+  );
+  assert.deepEqual(s.calls, []);
+});
+
+test("a bound model call gets one batch decision and a sensitive review even with Never", async (t) => {
+  const s = modeDesktop(t, "dry-run", { options: { reviewLevel: "never" } });
+  await s.send("Describe the test window");
+  await s.client.observe(s.frame, false);
+  const act = s.client.bind(s.frame);
+  s.accept = (p) => p.step.action === "preview";
+  await assert.rejects(
+    act([{ action: "press", text: "enter", effect: "send" }]),
+    /cancel/i,
+  );
+  await assert.rejects(
+    act([{ action: "press", text: "tab", effect: "none" }]),
+    /target changed/,
+  );
+  assert.deepEqual(
+    s.reviews.map((p) => p.step.action),
+    ["preview", "press"],
+  );
+  assert.deepEqual(s.calls, []);
+});
+
+test("a new command invalidates an old preview even when the replacement stays in the separate browser", async (t) => {
+  const ready = Promise.withResolvers(),
+    old = Promise.withResolvers();
+  let panel = false;
+  const browser = {
+    cancel() {},
+    isOpen: () => true,
+    target: () => null,
+    close() {},
+    open: assert.fail,
+    perform: assert.fail,
+  };
+  const s = modeDesktop(t, "dry-run", {
+    options: { browser, reviewing: () => panel },
+  });
+  s.accept = async () => {
+    panel = true;
+    ready.resolve();
+    const result = await old.promise;
+    panel = false;
+    return result;
+  };
+  const first = s.send("press tab");
+  await ready.promise;
+  await s.send("close browser");
+  old.resolve(true);
+  await first;
+  assert.deepEqual(s.calls, []);
+});
+
+test("a second live tool call cannot borrow a pending Run", async (t) => {
+  const s = modeDesktop(t, "dry-run");
+  await s.send("Describe the test window");
+  const ready = Promise.withResolvers(),
+    answer = Promise.withResolvers();
+  s.accept = () => {
+    ready.resolve();
+    return answer.promise;
+  };
+  const first = s.client.act([{ action: "press", text: "tab" }], true);
+  await ready.promise;
+  await assert.rejects(
+    s.client.act([{ action: "open", text: "notes" }], true),
+    /pending/,
+  );
+  assert.deepEqual(s.calls, []);
+  answer.resolve(true);
+  await first;
+  assert.deepEqual(s.calls, ["tab"]);
+  assert.equal(s.reviews.length, 1);
+});
+
+test("Dry run pins a local wheel to its original point, not the place where Run was clicked", async (t) => {
+  const s = modeDesktop(t, "dry-run");
+  const seen = [];
+  s.accept = (p) => {
+    seen.push(p.batch?.[0]);
+    s.point = { x: 100, y: 110 };
+    return true;
+  };
+  await s.send("scroll down");
+  assert.deepEqual(s.calls, ["move", ["scroll", 600]]);
+  assert.deepEqual(s.point, { x: 500, y: 400 });
+  assert.equal(seen.length, 1);
+  assert.deepEqual([seen[0].x, seen[0].y], [500, 500]);
+});
+
+test("a local click cannot acquire a visually identical replacement control during the separate sensitive review", async (t) => {
+  const s = modeDesktop(t, "dry-run");
+  s.point = { x: 130, y: 65 };
+  s.accept = (p) => {
+    if (p.step.action === "click") s.control = "replacement";
+    return true;
+  };
+  await s.send("click");
+  assert.deepEqual(
+    s.reviews.map((p) => p.step.action),
+    ["preview", "click"],
+  );
+  assert.deepEqual(s.calls, []);
+});
+
+test("the executor cannot transfer a dry-run grant to a different keyboard target after a wait", async (t) => {
+  let reads = 0;
+  const s = modeDesktop(t, "dry-run", {
+    driver: { keyboardTarget: () => (++reads <= 2 ? "editor" : "replacement") },
+  });
+  s.accept = true;
+  await s.send("Describe the page");
+  await assert.rejects(
+    s.client.act([{ action: "wait" }, { action: "press", text: "tab" }]),
+    /target changed/,
+  );
+  assert.deepEqual(s.calls, []);
+});
+
+test("Guide refuses workflow writes and mixed replay; Dry run checks each write and the compiled replay", async (t) => {
+  const s = modeDesktop(t, "guide");
+  const file = path.join(s.directory, "workflows.json");
+  const save = 'save workflow example ["label Notice","press tab"]';
+  await s.send(save);
+  assert.equal(fs.existsSync(file), false);
+  await s.send("learn workflow example");
+  assert.ok(!s.submit.lesson());
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ example: ["label Notice", "press tab"] }),
+  );
+  await s.send("run workflow example");
+  await s.send("delete workflow example");
+  assert.deepEqual(s.marks, []);
+  assert.deepEqual(s.calls, []);
+  assert.ok(JSON.parse(fs.readFileSync(file)).example);
+  await s.send("list workflows");
+  assert.match(JSON.stringify(s.submit.last()), /example/);
+  s.accept = true;
+  await s.submit.setMode("dry-run");
+  s.reviews.length = 0;
+  s.accept = false;
+  await s.send("run workflow example");
+  await s.send("delete workflow example");
+  assert.deepEqual(s.marks, []);
+  assert.ok(JSON.parse(fs.readFileSync(file)).example);
+  s.accept = true;
+  await s.send("delete workflow example");
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), {});
+  await s.send(save);
+  assert.ok(JSON.parse(fs.readFileSync(file)).example);
+  assert.deepEqual(
+    s.reviews.map((p) => p.step.action),
+    ["preview", "preview", "preview", "delete workflow", "preview"],
+  );
+});
+
+test("direct browser commands check mode before opening, closing or committing and retain the page review", async (t) => {
+  const effects = [];
+  const browser = {
+    cancel() {},
+    isOpen: () => true,
+    target: () => "page:1",
+    open: async () => effects.push("open"),
+    close: () => effects.push("close"),
+    async perform(step, { signal, preview, approve }) {
+      if (
+        preview &&
+        !(await preview({ origin: "https://example.invalid", signal }))
+      )
+        return;
+      if (
+        await approve({
+          ...step,
+          signal,
+          origin: "https://example.invalid",
+          role: "field",
+        })
+      )
+        effects.push(step.action);
+    },
+  };
+  const s = modeDesktop(t, "guide", { options: { browser } });
+  for (const cmd of [
+    "open browser https://example.invalid/",
+    "browser type Search = demo",
+    "close browser",
+  ]) {
+    await s.send(cmd);
+    assert.match(JSON.stringify(s.submit.last()), /Switch to Drive/);
+  }
+  assert.deepEqual(effects, []);
+  s.accept = true;
+  await s.submit.setMode("dry-run");
+  s.accept = false;
+  await s.send("open browser https://example.invalid/");
+  assert.deepEqual(effects, []);
+  s.reviews.length = 0;
+  s.accept = (p) => p.step.action === "preview";
+  await s.send("browser type Search = demo");
+  assert.deepEqual(
+    s.reviews.map((p) => p.step.action),
+    ["preview", "type"],
+  );
+  assert.deepEqual(effects, []);
+  s.accept = true;
+  await s.send("browser type Search = demo");
+  assert.deepEqual(effects, ["type"]);
+});
+
+test("keyboard-only approval returns to the original window and field or sends no input", async (t) => {
+  const s = modeDesktop(t, "dry-run", {
+    driver: { approvalKeys: async () => false },
+  });
+  s.accept = true;
+  await s.send("press tab");
+  assert.deepEqual(s.calls, ["tab"]);
+  for (const change of [
+    () => (s.field = "replacement"),
+    () => (s.window = "other"),
+    s.submit.stop,
+  ]) {
+    s.accept = () => {
+      change();
+      return true;
+    };
+    await s.send("press tab");
+    assert.deepEqual(s.calls, ["tab"]);
+  }
+  s.field = null;
+  s.accept = true;
+  const asked = s.reviews.length;
+  await s.send("press tab");
+  assert.equal(s.reviews.length, asked);
+  assert.deepEqual(s.calls, ["tab"]);
+});
+
+test("GNOME can review a mode change and Remember without borrowing an unidentified desktop target", async (t) => {
+  const s = modeDesktop(t, "guide", {
+    driver: { gnome: true, ready: () => false },
+  });
+  s.submit.bar.isFocused = () => true;
+  s.submit.bar.getBounds = () => ({ x: 0, y: 0, width: 240, height: 42 });
+  s.accept = true;
+  assert.equal((await s.submit.setMode("drive")).controlMode, "drive");
+  await s.send("remember Use metric units");
+  assert.deepEqual(
+    s.reviews.map((p) => p.step.action),
+    ["change mode", "remember"],
+  );
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(s.directory, "preferences.json")))
+      .preferences,
+    "Use metric units",
+  );
+  assert.deepEqual(s.calls, []);
+});
+
+test("the limited Wayland bar honors its mode without exposing model or settings access", async (t) => {
+  const sent = [];
+  const previous = { output: "DP-1", pid: 10, id: 4 };
+  const wayland = {
+    target: async () => previous,
+    send: async (step, _old, _signal, hide) => {
+      hide();
+      sent.push(step.action);
+    },
+  };
+  for (const mode of ["guide", "dry-run"]) {
+    const s = modeDesktop(t, mode, {
+      driver: { wayland },
+      options: { env: { PARACHUTE_WAYLAND_LOCAL: "1" }, previous },
+    });
+    let focused = true;
+    s.submit.bar.isFocused = () => focused;
+    s.submit.bar.hide = () => {
+      focused = false;
+    };
+    assert.equal(s.submit.bar.settings().controlMode, mode);
+    assert.equal(s.submit.bar.settings().wayland, true);
+    await s.send("screenshot");
+    assert.deepEqual(sent, []);
+    if (mode === "dry-run") {
+      assert.equal(s.reviews.length, 0);
+      s.accept = true;
+      focused = true;
+      await s.send("screenshot");
+      assert.deepEqual(sent, []);
+    }
+  }
+});
 
 test("a late typed command failure cannot stop its replacement", async (t) => {
   const attempts = [];
@@ -883,6 +1646,249 @@ test("only verified provider actions enter a draft, with no prompt, frame or ans
   assert.equal(submit.lesson(), null);
   assert.equal(submit.last().kind, "notice");
   assert.deepEqual(scrolls, [413, 600, 413]);
+});
+
+function instructionBar(t, config = {}, approve = () => true) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "remember-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const state = { prompts: [], reviews: [], audio: [], history: [], closes: 0 };
+  let open = false;
+  class Client {
+    constructor(_, callbacks) {
+      state.client = callbacks;
+      this.interrupt = callbacks.cancel;
+    }
+    async ask(text) {
+      state.prompts.push(text);
+    }
+    audio(bytes) {
+      state.audio.push(bytes);
+    }
+    close() {
+      state.closes++;
+    }
+  }
+  const submit = loadCommand(t, Client, {}, undefined, {
+    directory,
+    platform: "darwin",
+    config: { provider: "chatgpt", ...config },
+    reviewLevel: config.reviewMode,
+    offline: config.provider === null,
+    history: {
+      track(category, action, signal, run) {
+        state.history.push(action);
+        return run();
+      },
+    },
+    reviewing: () => open,
+    approve: async (proposal, tr, options) => {
+      assert.equal(options.listen, undefined);
+      state.reviews.push(
+        require("../app/controls/question").question(proposal, tr),
+      );
+      open = true;
+      proposal.signal.addEventListener("abort", () => (open = false), {
+        once: true,
+      });
+      try {
+        return await approve(proposal);
+      } finally {
+        open = false;
+      }
+    },
+  });
+  submit.bar.isFocused = () => true;
+  submit.bar.getBounds = () => ({ x: 0, y: 0, width: 240, height: 42 });
+  t.after(submit.stop);
+  return Object.assign(state, {
+    submit,
+    saved: () => submit.bar.settings().preferences,
+    file: path.join(directory, "preferences.json"),
+  });
+}
+
+test("remember previews the literal line before appending once to current Instructions, even with Never", async (t) => {
+  const answer = Promise.withResolvers();
+  const s = instructionBar(
+    t,
+    { preferences: "Keep this.\n", reviewMode: "never", sound: false },
+    () => answer.promise,
+  );
+  const line = 'Keep  <sample> & {name} as "North"\u202E.';
+  const work = s.submit({}, "Remember " + line);
+  await tick();
+  try {
+    assert.equal(s.reviews.length, 1);
+    assert.match(s.reviews[0].title, /Instructions/);
+    assert.ok(
+      s.reviews[0].details.includes(
+        'Keep  <sample> & {name} as "North"[U+202E].',
+      ),
+    );
+    assert.match(s.reviews[0].details, /ChatGPT/);
+    assert.equal(s.saved(), "Keep this.\n");
+    assert.equal(fs.existsSync(s.file), false);
+    assert.deepEqual(s.prompts, []);
+    await s.submit.retry();
+    assert.equal(await s.submit.listen(), undefined);
+  } finally {
+    answer.resolve(true);
+  }
+  await work;
+  await s.submit.retry();
+  await s.submit({}, "Remember " + line);
+  assert.deepEqual(JSON.parse(fs.readFileSync(s.file)), {
+    provider: "chatgpt",
+    preferences: "Keep this.\n" + line,
+    reviewMode: "never",
+    sound: false,
+  });
+  assert.deepEqual(s.prompts, []);
+  assert.equal(s.reviews.length, 1);
+  assert.deepEqual(s.history, []);
+});
+
+test("remember reserves invalid lines locally and counts the newline in the 3000-character limit", async (t) => {
+  const s = instructionBar(t, { preferences: "x".repeat(2998) });
+  for (const input of [
+    "remember",
+    "REMEMBER   ",
+    "remember ab",
+    "remember a\nb",
+    "remember\nnew",
+    "remember " + "s".repeat(3001),
+  ])
+    await s.submit({}, input);
+  assert.equal(s.reviews.length, 0);
+  assert.deepEqual(s.prompts, []);
+  assert.equal(fs.existsSync(s.file), false);
+  await s.submit({}, "remember Z");
+  assert.equal(s.saved(), "x".repeat(2998) + "\nZ");
+  await s.submit({}, "remember another");
+  assert.equal(s.saved().length, 3000);
+  assert.equal(s.reviews.length, 1);
+});
+
+test("remember discloses future AI switches and how to remove the line before a local user decides", async (t) => {
+  const s = instructionBar(t, { provider: "here" }, () => false);
+  const line = "Use the  exact <sample>.";
+  await s.submit({}, "remember " + line);
+  const { details } = s.reviews[0];
+  assert.match(details, /future requests.*whichever AI.*switch/i);
+  assert.match(details, /edit or remove.*Settings → More → Instructions/i);
+  assert.match(details, /clearing Activity doesn’t remove/i);
+  assert.ok(details.endsWith("\n\n" + line));
+  assert.equal(s.saved(), "");
+  assert.equal(s.client, undefined);
+  assert.deepEqual(s.prompts, []);
+});
+
+test("a new request, Stop, a Settings edit or a refusal cannot leave a usable remember approval", async (t) => {
+  let gate;
+  const s = instructionBar(t, { preferences: "Original" }, () => gate.promise);
+  for (const interrupt of ["stop", "request", "edit", "refuse"]) {
+    gate = Promise.withResolvers();
+    const pending = s.submit({}, "remember Test " + interrupt);
+    await tick();
+    if (interrupt === "stop") s.submit.stop();
+    if (interrupt === "request") await s.submit({}, "check my computer");
+    if (interrupt === "edit")
+      await s.submit.editInstructions("Edited", "Original");
+    gate.resolve(interrupt !== "refuse");
+    await pending;
+    assert.equal(
+      s.saved(),
+      ["edit", "refuse"].includes(interrupt) ? "Edited" : "Original",
+    );
+  }
+  assert.equal(s.reviews.length, 4);
+  assert.deepEqual(s.prompts, []);
+});
+
+test("remember accepts only a focused bar submission or its current local speech session", async (t) => {
+  for (const localVoice of [false, true]) {
+    const s = instructionBar(t, { localVoice });
+    await s.submit({ senderFrame: {} }, "remember Nested");
+    await s.submit({ sender: {} }, "remember Other");
+    s.submit.bar.isFocused = () => false;
+    await s.submit({}, "remember Unfocused");
+    await s.submit({}, "Start a sample turn");
+    const client = s.client;
+    s.submit.bar.listening();
+    client.partial("remember Preview");
+    client.done("remember Model output");
+    assert.equal(s.reviews.length, 0);
+    const handled = client.workflow("remember Use short replies.");
+    assert.ok(
+      handled,
+      "The local hook must consume the request before provider fallback",
+    );
+    await handled;
+    assert.equal(s.saved(), localVoice ? "Use short replies." : "");
+    s.submit.stop();
+    await client.workflow("remember From an old session");
+    assert.equal(s.reviews.length, Number(localVoice));
+    s.submit.bar.isFocused = () => true;
+    await s.submit({}, "remember Typed");
+    assert.equal(s.saved(), localVoice ? "Use short replies.\nTyped" : "Typed");
+    assert.deepEqual(s.prompts, ["Start a sample turn"]);
+  }
+});
+
+test("typed remember closes live sharing before review and does not start another provider turn", async (t) => {
+  const s = instructionBar(t, { provider: "gemini" }, () => {
+    assert.equal(s.closes, 1);
+    return true;
+  });
+  s.submit.bar.isFocused = () => false;
+  await s.submit({}, "Start a sample turn");
+  s.submit.bar.listening();
+  s.submit.bar.isFocused = () => true;
+  await s.submit({}, "remember Live sample");
+  assert.equal(s.saved(), "Live sample");
+  assert.deepEqual(s.prompts, ["Start a sample turn"]);
+});
+
+test("a stale Instructions editor cannot replace a newly approved line", async (t) => {
+  const s = instructionBar(t, { preferences: "Original" });
+  await s.submit({}, "remember Approved");
+  await assert.rejects(
+    async () => s.submit.editInstructions("Older draft", "Original"),
+    /Instructions changed/,
+  );
+  assert.equal(s.saved(), "Original\nApproved");
+});
+
+test("only the bar’s own frame can supply audio for a local remember request", async (t) => {
+  const s = instructionBar(t, { localVoice: true });
+  s.submit.bar.isFocused = () => false;
+  await s.submit({}, "Start a sample turn");
+  s.submit.bar.listening();
+  const sample = Buffer.alloc(4);
+  s.submit.audio(sample, { senderFrame: {} });
+  s.submit.audio(sample, { sender: {} });
+  assert.deepEqual(s.audio, []);
+  s.submit.audio(sample);
+  assert.deepEqual(s.audio, [sample]);
+});
+
+test("remember refuses an oversized line rather than silently trimming it", async (t) => {
+  const s = instructionBar(t);
+  await s.submit({}, "remember " + "x".repeat(3000) + " ");
+  assert.equal(s.reviews.length, 0);
+  assert.equal(s.saved(), "");
+  const line = "Keep  my trailing space. ";
+  await s.submit({}, "remember " + line);
+  assert.ok(s.reviews[0].details.endsWith(line));
+  assert.equal(s.saved(), line);
+});
+
+test("remember works without a provider and never claims one is already selected", async (t) => {
+  const s = instructionBar(t, { provider: null });
+  await s.submit({}, "remember Offline sample");
+  assert.equal(s.saved(), "Offline sample");
+  assert.doesNotMatch(s.reviews[0].details, /ChatGPT/);
+  assert.equal(s.client, undefined);
 });
 
 test("a different window or nested frame cannot submit a typed or browser command", async (t) => {
@@ -1621,6 +2627,121 @@ test("each of Windows’ settings for pictures of the screen counts", () => {
     true,
   );
 });
+test("Activity takes outcomes from the real desktop, workflow and browser command handlers", async (t) => {
+  const { Activity } = require("../app/activity");
+  const dir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "parachute-history-route-"),
+  );
+  const history = new Activity(
+    dir,
+    () => s.submit.bar.settings().activityHistory,
+  );
+  t.after(() => {
+    history.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  let verdict = "no";
+  const privateText = "Private fixture";
+  const browser = {
+    isOpen: () => true,
+    cancel() {},
+    close() {},
+    async perform(step, { signal, approve }) {
+      const ok = await approve({
+        ...step,
+        origin: "https://private.invalid",
+        role: "field",
+        signal,
+      });
+      if (verdict === "stop") s.submit.stop();
+      if (!ok || verdict === "stop" || verdict === "unclear")
+        throw Object.assign(Error(privateText), {
+          code: verdict === "unclear" ? "unconfirmed" : "cancelled",
+        });
+      return true;
+    },
+  };
+  const s = modeDesktop(t, "drive", {
+    options: {
+      history,
+      browser,
+      config: { provider: "chatgpt" },
+      approve: async (_proposal, _tr, opts) => {
+        opts.onVisible?.(true);
+        opts.onVisible?.(false);
+        opts.onEnd?.(
+          ["no", "timeout"].includes(verdict) ? verdict : "allow",
+          {},
+        );
+        return !["no", "timeout"].includes(verdict);
+      },
+    },
+  });
+  await s.send("scroll down");
+  assert.equal(fs.existsSync(path.join(dir, "activity.json")), false);
+  await assert.rejects(async () => s.submit.historyOn(true)); // Not a focused settings window.
+  s.submit.bar.isFocused = () => true;
+  await assert.rejects(async () =>
+    s.submit.historyOn(true, { senderFrame: {} }),
+  );
+  await s.submit.historyOn(true);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(s.directory, "preferences.json")))
+      .activityHistory,
+    true,
+  );
+  s.submit.bar.isFocused = () => false;
+  await s.send("scroll down");
+  fs.writeFileSync(
+    path.join(s.directory, "workflows.json"),
+    JSON.stringify({
+      sample: ["label " + privateText],
+      reviewed: ["type {{query}}"],
+      missing: ["expect nowhere"],
+    }),
+  );
+  await s.send("run workflow sample");
+  await s.send("run workflow missing");
+  await s.send("run workflow reviewed with " + privateText);
+  for (verdict of ["no", "timeout", "allow", "unclear", "stop"])
+    await s.send("browser type Name = " + privateText);
+  s.submit.bar.isFocused = () => true;
+  const { rows } = await s.submit.activity("list");
+  assert.deepEqual(
+    rows.map(({ category, outcome, reviewed }) => [
+      category,
+      outcome,
+      reviewed,
+    ]),
+    [
+      ["Browser", "Stopped", true],
+      ["Browser", "Unconfirmed", true],
+      ["Browser", "Sent", true],
+      ["Browser", "Timed out", true],
+      ["Browser", "Declined", true],
+      ["Workflow", "Declined", true],
+      ["Workflow", "Not completed", false],
+      ["Workflow", "Completed", false],
+      ["Desktop", "Sent", false],
+    ],
+  );
+  assert.ok(!JSON.stringify(rows).includes(privateText));
+  await assert.rejects(async () =>
+    s.submit.activity("list", { senderFrame: {} }),
+  );
+  await assert.rejects(async () =>
+    s.submit.activity({ op: "export", path: "private" }),
+  );
+  await s.submit.historyOn(false);
+  s.submit.bar.isFocused = () => false;
+  await s.send("scroll down");
+  assert.equal(
+    history.list().length,
+    rows.length,
+    "Off keeps earlier entries but does not add to them",
+  );
+});
+
 test(
   "Windows’ settings for pictures of the screen can be read",
   { skip: process.platform !== "win32" },

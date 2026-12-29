@@ -500,6 +500,14 @@ test("workflow, number and browser requests never reach the model", async () => 
   assert.deepEqual(captures, []);
 });
 
+test("remember from the CLI is neither sent to a provider nor echoed", async () => {
+  const run = harness({ argv: ["remember Private sample"], ask: assert.fail });
+  assert.equal(await run.code, 1);
+  assert.equal(run.clients.length, 0);
+  assert.doesNotMatch(run.stderr() + run.stdout(), /Private sample/);
+  assert.match(run.stderr(), /bar/);
+});
+
 test("a reserved browser command stays out of an existing CLI conversation", async () => {
   let frames = 0;
   const run = harness({

@@ -63,16 +63,24 @@ If a model is running on your computer for OpenCode, Parachute offers it. Nothin
 
 Parachute reads your OpenCode settings to find model names and addresses on this computer. It doesn’t import API keys from that file. When you choose a model, Parachute checks it with a sample image before using it for your screen.
 
-**Your voice.** By default, speech becomes text on your computer, and the AI gets the text. **Settings → Voice** shows who hears you.
+**Your voice.** By default, speech becomes text on your computer, and the AI gets the text. **Settings → Voice** shows who hears you. With **Spoken answers** turned on and a local system voice available, Parachute releases the microphone before it reads the finished answer. Stop or Esc silences it. Listening again takes a new press.
 
 ## Stay in control
+
+**Choose how Parachute helps.** In **Settings → Control mode**, choose **Drive** to let it click and type, **Guide** to get answers and pointers without clicks or typing, or **Dry run** to review each group of steps first. The bar shows the active mode. In Dry run, only **Run** releases the group you just read. Required sensitive-action approvals still apply. **Cancel** leaves that group unexecuted.
+
+**Settings → How to use** opens an offline reading window with the first steps, project story, MIT license and trademark notice. Its **What you can say** link returns to the searchable command guide.
+
+**Activity** is off by default. Turn it on to keep up to 200 action outcomes for 30 days on this device. The record shows actions such as “Type text” and “Declined”, never the text, pictures or audio themselves. Export CSV or PDF through Save, or clear the history. To undo an edit, use **Undo** in the original app; Activity can’t tell which edit that app would undo now.
+
+**Remember a preference.** Type `remember Use short paragraphs`. Parachute shows the exact line before saving it. It then accompanies future requests to whichever AI you choose. Remove it in **Settings → More → Instructions**; clearing Activity does not remove instructions.
 
 **Learn a command before running it.** Open the gear in the bar and choose **What you can say**. Search for a phrase or an effect, such as “clipboard”. Select an example to read its preview. The guide works offline and leaves your desktop and command draft alone.
 
 **Appearance** is on the main Settings page. Choose **Light**, **Dark** or **System**. System follows your computer while Parachute is open; the other two choices affect only Parachute’s windows. The **Sound** switch mutes the recorded Light and Dark confirmations. [See the two themes and command guide](REPORT.md#visual-evidence).
 
 - **Stop** always works. Press it in the bar, or press Esc twice.
-- With the default **Ask before** setting, Parachute pauses for AI-proposed actions it identifies as sensitive, such as sending, buying, deleting, moving or recording. Check the target and details before pressing **Allow**. An explicit command such as `Record 10` starts recording when you submit it; it doesn’t ask a second time.
+- In **Drive**, with the default **Ask before** setting, Parachute pauses for AI-proposed actions it identifies as sensitive, such as sending, buying, deleting, moving or recording. Check the target and details before pressing **Allow**. An explicit command such as `Record 10` doesn’t ask a second time in Drive.
 - Close anything private before asking an AI to look. A normal request can include a picture of the selected screen; live conversation can keep sharing until you stop.
 - A web page can hide text that gives orders to an AI. Only take it to sites you trust.
 
@@ -91,7 +99,7 @@ Parachute is early, and it can click and type on your real computer. Start with 
 | **Mac**, Apple silicon | An earlier signed build reached setup on one Mac. Check the [desktop CI results](../../actions/workflows/ci.yml) before relying on a newer build. |
 | **Linux**, x64 | GitHub built the `.deb`, AppImage and archive, installed the `.deb` on Ubuntu and started the installed program. Debian hasn’t been tested separately. [Linux guide](docs/linux.md) |
 | **Windows**, x64 | GitHub built the installer and ZIP. Desktop tests ran on a Windows runner; a hands-on installation on a clean Windows PC hasn’t been verified. |
-| **First real task** | Hosted tests use sample data. A complete task on a real desktop with CollectivIQ or a local model hasn’t been verified. |
+| **Live AI task** | CollectivIQ (GPT-6.1 Terra) and local Qwen4 each selected the requested button in an isolated practice page and read its new receipt correctly. Each used two real requests. The page was generated for the test; this did not exercise an installed app on a personal desktop. |
 
 Parachute publishes no speed figures of its own yet.
 

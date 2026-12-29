@@ -275,9 +275,10 @@ async function workflow(text, options) {
   if (options.draft && !/^save\s+workflow\s+/i.test(line))
     throw Error("Check the workflow name and arguments.");
   const file = path.join(directory, "workflows.json");
-  const workflows = fs.existsSync(file)
-    ? json(fs.readFileSync(file, "utf8"))
-    : {};
+  const read = () =>
+    fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+  const original = read();
+  const workflows = original === null ? {} : json(original);
   if (!workflows || typeof workflows !== "object" || Array.isArray(workflows))
     throw Error("Check the saved workflows.");
   if (/^list\s+workflows(?:,?\s+please)?$/i.test(command))
@@ -306,6 +307,16 @@ async function workflow(text, options) {
   if (!/^[a-z][a-z0-9-]{0,47}$/.test(name))
     throw Error("Use a short workflow name with letters, numbers or hyphens.");
   const exists = Object.hasOwn(workflows, name);
+  const persist = (lines) => {
+    const save = () => {
+      if (read() !== original)
+        throw Error("Paused · The target changed. Ask again.");
+      saveFile(file, JSON.stringify(workflows));
+    };
+    return options.write
+      ? options.write({ action: verb + " workflow", name, lines }, save)
+      : save();
+  };
   if (verb === "save") {
     if (exists) throw Error("This workflow already exists.");
     const lines = json(argument);
@@ -313,7 +324,7 @@ async function workflow(text, options) {
     // An older workflow could already have a literal label such as
     // "Selected photos". Never reinterpret it, even after a restart.
     workflows[name] = usesStates ? { version: 2, steps: lines } : lines;
-    saveFile(file, JSON.stringify(workflows));
+    await persist(lines);
     const title = [name, ...fields].join(" · ");
     return options.tr
       ? options.tr("Saved {workflow}", { workflow: title })
@@ -323,7 +334,7 @@ async function workflow(text, options) {
   if (verb === "delete") {
     if (single || argument) throw Error("Specify only a workflow name.");
     delete workflows[name];
-    saveFile(file, JSON.stringify(workflows));
+    await persist();
     return "Deleted " + name;
   }
   const saved = workflows[name];

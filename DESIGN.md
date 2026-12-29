@@ -136,6 +136,7 @@ A screen isn’t finished until all of this is true.
 - At 200% text size, sheets grow downward and scroll. Nothing is cut off.
 - Dragging always has another way. In the permission step, people can press Return on the tile.
 - The selected appearance stays visible and keyboard-readable. With Sound on, only an explicit change to Light or Dark can play its bundled confirmation. Startup, choosing System and changes made by the OS are silent.
+- The bar has a second text line for its confirmed control mode. The native selector in Settings takes one Tab stop. The help window is a local document, not another way to send commands or answer approvals.
 
 ## Each system
 
@@ -233,5 +234,6 @@ Checked in December 2026 against the earlier app and the first version of this p
 | [Cursor](design/COMPONENTS.md#cursor) and [highlight ring](design/COMPONENTS.md#highlight-ring) | No | The app uses the pointer mark for both |
 | The helper follows the System Settings window | No | It stays at the bottom of the screen |
 | Keys encrypted on the computer | Yes | – |
+| Private Activity in Settings | Device-only opt-in, recent outcomes, native CSV/PDF save and confirmed clear | Native dialogs and platform printing need hosted desktop verification |
 
 Update this table in the same pull request that builds something.

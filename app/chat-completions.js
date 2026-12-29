@@ -133,6 +133,7 @@ class ChatCompletions {
     const endpoint = this.constructor.endpoint ?? this.endpoint;
     const turn = pending?.controller ?? new AbortController();
     this.turn = turn;
+    let spokenTurn;
     try {
       if (audio && this.speech.recognize) {
         this.arm();
@@ -141,7 +142,8 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         if (!text) return noTranscript(this, pending);
         this.partial?.(text);
-        const workflow = this.workflow?.(text);
+        spokenTurn = turn.signal;
+        const workflow = this.workflow?.(text, spokenTurn);
         if (workflow) {
           const result = await workflow;
           if (!turn.signal.aborted) this.done(result);
@@ -294,7 +296,7 @@ class ChatCompletions {
               "These steps came back as text and didn’t run. Choose a model that supports native tool calls.";
             answer += "\n\n" + (this.tr?.(hint) ?? hint);
           }
-          this.done(answer);
+          this.done(answer, spokenTurn);
           return;
         }
         box = next.box;

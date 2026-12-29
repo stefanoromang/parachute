@@ -1,5 +1,5 @@
 const { spokenStop, whisperLanguage } = require("./languages");
-const { cleanTranscript, local } = require("./commands");
+const { cleanTranscript, local, rememberLine } = require("./commands");
 const { numberCommand } = require("./controls/numbers");
 const { translate, language: interfaceLanguage } = require("./i18n");
 const { voiced } = require("./voiced");
@@ -436,6 +436,7 @@ function likeliest(odds) {
 function builtIn(text, language) {
   return (
     spokenStop(text) ||
+    rememberLine(text) !== undefined ||
     !!local(text, language) ||
     numberCommand(text, false, language) !== undefined
   );
@@ -669,8 +670,12 @@ async function transcribe(wav, request, signal, language, tr, clip) {
   if (automatic) {
     spoken = likeliest(first.odds);
     if (spoken !== guess) {
-      // A spoken refusal doesn't wait for a second reading.
-      if (clip?.useFirstReading?.(first.text)) spoken = guess;
+      // Never replace a private command with words that could go to the AI.
+      if (
+        rememberLine(first.text) !== undefined ||
+        clip?.useFirstReading?.(first.text)
+      )
+        spoken = guess;
       else {
         // The short English window costs words on a clear switch, including
         // Korean Stop. Restore normal padding only for that second reading.

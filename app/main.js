@@ -47,7 +47,7 @@ app.commandLine.appendSwitch("disable-renderer-backgrounding");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
-const { promisify } = require("node:util");
+const { promisify, isDeepStrictEqual } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
 const { setDefaultAutoSelectFamilyAttemptTimeout } = require("node:net");
 const {
@@ -57,8 +57,16 @@ const {
   spokenStop,
   whisperLanguage,
 } = require("./languages");
-const { LocalCommands, folders, programs, validate } = require("./commands");
+const {
+  LocalCommands,
+  folders,
+  programs,
+  rememberLine,
+  validate,
+} = require("./commands");
 const { saveFile } = require("./save-file");
+const { Activity, currentReview, batchOutcome } = require("./activity");
+const { nativeActivityFiles } = require("./activity-files");
 const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
@@ -107,6 +115,14 @@ const {
 } = require("./window-only");
 const { computerCheck, desktopCommand } = require("./diagnostics");
 const { appearance, setOption } = require("./options");
+const {
+  controlMode,
+  validMode,
+  increasesControl,
+  guideNotice,
+  checkMode,
+  enforceMode,
+} = require("./control-mode");
 const {
   installAppearance,
   permitAppearanceCue,
@@ -164,12 +180,12 @@ const {
 const { bringForward } = require("./controls/forward-mac");
 const { Numbers, numberCommand } = require("./controls/numbers");
 const { platformAccess } = require("./controls/platform");
-const { clickPatch, pointTarget } = require("./controls/map");
+const { clickPatch, pointTarget, hit } = require("./controls/map");
 const { closeLabelWorker } = require("./pointing");
 const { isWorkflow, managesWorkflows, workflow } = require("./workflows");
 const { learningCommand, WorkflowLesson } = require("./workflow-learning");
 const {
-  approve,
+  approve: showApproval,
   patchMatches,
   leftText,
   smallChange,
@@ -203,6 +219,7 @@ setDefaultAutoSelectFamilyAttemptTimeout(1000);
 let locale = "en";
 const tr = (text, values) => translate(locale, text, values);
 let visibility;
+let otherMediaPlaying = () => false;
 const provider = () =>
   config.provider || availableKey(config, providerEnv) || "chatgpt";
 // The choice may have been saved before this AI stopped getting names.
@@ -282,6 +299,8 @@ let bar,
   onDevice,
   live,
   voice = false,
+  voiceSession = 0,
+  readingSession,
   busy = false,
   epoch = 0,
   previous,
@@ -319,6 +338,106 @@ let config = {},
   shortcut,
   barReady = false,
   startedAtLogin = false;
+let activity, activityFiles;
+function trackActivity(category, action, signal, run, success) {
+  return activity
+    ? activity.track(category, action, signal, run, success)
+    : run();
+}
+// Observe the real panel's visibility and disposition, never change its answer.
+function approve(proposal, translate, options) {
+  options = { ...options, bindFocus: () => bindReviewFocus(proposal) };
+  const review = currentReview();
+  if (!review) return showApproval(proposal, translate, options);
+  return showApproval(proposal, translate, {
+    ...options,
+    onVisible(visible) {
+      if (visible) review.visible = true;
+      options.onVisible?.(visible);
+    },
+    onEnd(why, words) {
+      review.end = why;
+      options.onEnd?.(why, words);
+    },
+  });
+}
+// Called only when the global shortcut was unavailable. For a setting, file
+// operation or isolated browser command the destination already belongs to
+// main; it never receives OS input through the active window. External input
+// needs an exact window both before showing the sheet and after dismissing it.
+async function bindReviewFocus(proposal) {
+  const { signal, step, batch } = proposal;
+  signal.throwIfAborted();
+  const local =
+    proposal.browser ||
+    ["remember", "change mode", "delete workflow"].includes(step.action) ||
+    (step.action === "preview" &&
+      batch.every((s) =>
+        [
+          "learn workflow",
+          "save workflow",
+          "delete workflow",
+          "browser click",
+          "browser type",
+          "browser select",
+          "open site",
+          "close site",
+        ].includes(s.action),
+      ));
+  if (local) return () => !signal.aborted;
+  if (waylandOnly) {
+    // Showing the focused sheet blurs the bar, invalidating its compositor
+    // token. The minimal driver has no safe way to rebind a pointer target.
+    return batch?.every((s) => s.action === "label")
+      ? () => !signal.aborted
+      : null;
+  }
+  if (
+    driver.gnome ||
+    driver.unsupported ||
+    (mac && frontApp()?.pid === process.pid) ||
+    guard.signal !== signal ||
+    guard.concurrent ||
+    guard.backgroundWindow ||
+    bar.isFocused()
+  )
+    return null;
+  const version = barFocusVersion;
+  const keys =
+    ["press", "type"].includes(step.action) ||
+    batch?.some((s) => ["press", "type"].includes(s.action));
+  const read = async () => {
+    signal.throwIfAborted();
+    const focused = await guard.focused();
+    const native = await keyboardTarget(signal, () => signal.throwIfAborted());
+    signal.throwIfAborted();
+    if (
+      (mac && frontApp()?.pid === process.pid) ||
+      barFocusVersion !== version ||
+      bar.isFocused() ||
+      (!focused?.window &&
+        !focused?.source &&
+        (!native || (mac && native.endsWith(":0"))))
+    )
+      return null;
+    return {
+      native,
+      window: focused?.window,
+      source: focused?.source,
+      frame: focused?.frame,
+      field: focused?.field,
+      screen: shared().id,
+    };
+  };
+  const owner = await read();
+  if (!owner || (keys && !owner.field?.id)) return null;
+  return async (returning) => {
+    // Destroying the focused panel lets the OS restore the previous window.
+    // Never force an old target over a window the person chose meanwhile.
+    if (returning) await delay(85, undefined, { signal });
+    return isDeepStrictEqual(owner, await read());
+  };
+}
 let toBar = (...message) => bar.webContents.send(...message);
 const ui = (name, data) => bar && !bar.isDestroyed() && toBar("ui", name, data);
 // What the menu says while something happens.
@@ -328,7 +447,7 @@ const status = (text) => {
   ui("status", text);
 };
 // Show how a request ended: “done”, “reply”, “paused”, “missed” or “notice”.
-function end(kind, data) {
+function end(kind, data, speechSession) {
   // On a desktop that Parachute doesn't support, its own dialogs look like the
   // person taking over. Carrying on would only bring back the same dialog.
   if (
@@ -345,6 +464,7 @@ function end(kind, data) {
   }
   ui("end", {
     kind,
+    ...(speechSession === undefined ? {} : { voiceSession: speechSession }),
     ...(kind === "notice" ? { notice: data } : { text: data }),
   });
   // The practice in setup moves on when a request has worked.
@@ -363,9 +483,10 @@ const trace = (text, values) => {
 // a retry must never turn it into a plain click or a request to the AI.
 let request,
   acted = false;
-function rememberRequest(text) {
+function rememberRequest(text, spokenTurn) {
   request = {
     text,
+    spokenTurn,
     number: numberCommand(text, numbers.active, config.language),
   };
 }
@@ -377,6 +498,15 @@ const paused = (message) => ({
 });
 function problem(message) {
   const original = originals.get(message) || message;
+  if (
+    original === guideNotice ||
+    original === "Preview cancelled." ||
+    original ===
+      "Parachute can’t verify where input would return. Complete this step yourself."
+  ) {
+    request = null;
+    return end("note", tr(original));
+  }
   if (original === lostWindow || original === unsupported) {
     request = undefined;
     return end("note", tr(original));
@@ -644,7 +774,17 @@ const guard = new Guard({
     if (linux && display.scaleFactor !== 1) return null;
     return linux ? display.bounds : monitorPixels(display);
   },
-  showLabel: mark,
+  showLabel: (step, center, verify) =>
+    mode() === "dry-run"
+      ? withMode(
+          [step],
+          async () => {
+            await verify();
+            mark(step, center);
+          },
+          { desktop: true, bind: bindPreview },
+        )
+      : mark(step, center),
   read: () => media("frame"),
   // Without an ID, nobody knows whether it's a terminal or a chat.
   front: () => {
@@ -653,26 +793,37 @@ const guard = new Guard({
   },
   approve: async (proposal) => {
     let pressed = 0,
+      panelKeys = 0,
+      focusedReview = false,
       clicked = false,
       touched = false;
-    const spoken = await canHearAnswer(proposal.signal);
-    const globalKeys = driver.approvalKeys
-      ? await driver.approvalKeys(proposal.signal).catch(() => false)
-      : !driver.gnome;
+    const spoken =
+      !proposal.batch &&
+      proposal.step.action !== "change mode" &&
+      (await canHearAnswer(proposal.signal));
+    const globalKeys = waylandOnly
+      ? false
+      : driver.approvalKeys
+        ? await driver.approvalKeys(proposal.signal).catch(() => false)
+        : !driver.gnome;
     if (proposal.signal.aborted) return false;
     const front = mac ? keepFront({ read: frontApp, delay }) : null;
     let allowed;
     try {
       allowed = await approve(proposal, tr, {
         locale,
-        display: shared(),
+        display: proposal.panelDisplay ?? shared(),
         anchor:
+          proposal.panelDisplay ||
           driver.gnome ||
           !workScreen.automatic ||
           (multiple() && barDisplay().id !== shared().id)
             ? undefined
             : layout.anchor(),
         globalKeys,
+        onFocusedReview: () => {
+          focusedReview = true;
+        },
         listen: spoken ? listenForAnswer : undefined,
         onEnd: (why, question) => {
           answered = { why, question, effect: proposal.kind };
@@ -689,12 +840,15 @@ const guard = new Guard({
         onShortcut: () => {
           pressed++;
         },
+        onPanelKey: () => {
+          panelKeys++;
+        },
       });
       // Only a click in the question moves the keyboard. After a timeout the
       // person may be typing in the bar.
       // Clicking its text brings Parachute forward too, whatever answers it.
       const forward = () => !bar.isFocused() && frontApp()?.pid === process.pid;
-      if (front && (touched || forward())) {
+      if (front && !focusedReview && (touched || forward())) {
         await front.restore(proposal.signal);
         // The bar couldn't hide again while it had the keyboard.
         visibility.review(false);
@@ -703,14 +857,26 @@ const guard = new Guard({
       // Also when the question couldn't be shown.
       front?.stop();
     }
-    if (allowed && pressed && driver.waitForApprovalRelease)
+    if (
+      allowed &&
+      pressed &&
+      driver.waitForApprovalRelease &&
+      !proposal.panelDisplay
+    )
       await waitKeys(driver.waitForApprovalRelease, {
         signal: proposal.signal,
       });
     // The click on Allow belongs to the review. Subsequent input still pauses.
-    if (allowed && driver.gnome && !proposal.signal.aborted)
+    if (
+      allowed &&
+      driver.gnome &&
+      !proposal.signal.aborted &&
+      (!proposal.panelDisplay || driver.ready())
+    )
       await driver.reviewed();
-    return allowed && { clicks: +clicked, strokes: pressed };
+    return (
+      allowed === true && { clicks: +clicked, strokes: pressed + panelKeys }
+    );
   },
   clicks: () => driver.clicks?.(),
   strokes: () => driver.strokes?.(),
@@ -723,6 +889,84 @@ const guard = new Guard({
 });
 function reviewMode() {
   return reviewLevel(config);
+}
+const mode = () => controlMode(config.controlMode);
+// Non-desktop commands use the same policy. `run` is the only place that may
+// commit. Neither the command bar nor a model ever sees a decision or grant.
+function withMode(
+  steps,
+  run,
+  {
+    signal = guard.signal,
+    bind,
+    check,
+    desktop = false,
+    workflow = false,
+  } = {},
+) {
+  const hands = mode() === "dry-run" && guard.hands();
+  const target =
+    guard.capture?.goal?.item ??
+    (guard.observation?.exact && guard.observation.map?.[0]);
+  return enforceMode(steps, run, {
+    mode,
+    signal,
+    bind,
+    check,
+    ask: async (batch) => {
+      const decision = await guard.approve({
+        step: { action: "preview" },
+        batch,
+        workflow,
+        control:
+          desktop && batch.length === 1 && batch[0].action === "click" && target
+            ? { name: target.name, number: target.number }
+            : undefined,
+        signal,
+        hand: true,
+        panelDisplay: desktop ? undefined : primary(),
+      });
+      signal.throwIfAborted();
+      if (decision) {
+        const now = guard.hands();
+        if (
+          ["clicks", "strokes"].some(
+            (k) => hands[k] != null && now[k] - hands[k] > decision[k],
+          )
+        )
+          throw Error("Paused · You took control");
+      }
+      return decision;
+    },
+  });
+}
+async function chooseMode(value) {
+  if (!validMode(value)) throw Error("That setting couldn’t be changed.");
+  const from = mode();
+  if (increasesControl(from, value) && !bar.isVisible())
+    throw Error("That setting couldn’t be changed.");
+  // Also invalidate a pending request to upgrade when Guide is chosen again.
+  request = null;
+  stop();
+  if (from === value) return settings();
+  if (increasesControl(from, value)) {
+    const { signal } = guard;
+    watchEscape();
+    try {
+      const yes = await guard.approve({
+        step: { action: "change mode" },
+        mode: value,
+        hand: true,
+        signal,
+        panelDisplay: primary(),
+      });
+      if (!yes || signal.aborted || from !== mode())
+        throw Error("That setting couldn’t be changed.");
+    } finally {
+      if (!signal.aborted) globalShortcut.unregister("Escape");
+    }
+  }
+  return change("controlMode", value);
 }
 // The answer to a question is always recognized on this computer. Without a
 // speech server here, people click or use the keys. It never goes to an AI.
@@ -762,7 +1006,8 @@ const numbers = new Numbers({
   hide: clearOverlay,
   click: (step) => act([step]),
   expire: () => {
-    if (!busy && !voice) globalShortcut.unregister("Escape");
+    if (!busy && !voice && readingSession === undefined)
+      globalShortcut.unregister("Escape");
     if (!busy) end("note", tr("Numbers hidden."));
   },
 });
@@ -776,6 +1021,19 @@ async function navigate(command) {
     await followScreen();
     if (token !== epoch) throw Error("Cancelled");
     if (command === "show" || Number.isInteger(command)) visibility.park();
+    if (command === "show" || command === "hide") {
+      const step = { action: command === "show" ? "numbers" : "hide numbers" };
+      return tr(
+        await withMode([step], () => numbers.run(command), {
+          desktop: true,
+          bind: bindPreview,
+        }),
+      );
+    }
+    if (Number.isInteger(command) && command > 0 && mode() === "guide") {
+      numbers.clear();
+      throw Error(guideNotice);
+    }
     return tr(await numbers.run(command));
   } finally {
     if (numberedEpoch === token) numberedEpoch = undefined;
@@ -862,6 +1120,7 @@ function change(name, value) {
   if (name === "autoListen" && value && config.voice === false)
     throw Error("Turn on Voice first.");
   write(next);
+  if (name === "activityHistory") activity?.invalidate();
   if (name === "oneWindow" || name === "shareControls") request = undefined;
   if (name === "show") applyPresence();
   if (name === "appearance") refreshAppearance();
@@ -903,6 +1162,7 @@ function settings() {
   if (waylandOnly)
     return {
       wayland: true,
+      controlMode: mode(),
       locale,
       platform: process.platform,
       language: languageCode(config.language),
@@ -913,7 +1173,9 @@ function settings() {
   const connection = provider();
   return {
     version: app.getVersion(),
+    controlMode: mode(),
     updateProgress,
+    activityHistory: config.activityHistory === true,
     provider: connection,
     configured: configured(),
     model: modelSettings(config, providerEnv)[connection] || chosen,
@@ -940,6 +1202,7 @@ function settings() {
     show: config.show || "both",
     appearance: appearance(config.appearance),
     sound: config.sound !== false,
+    spokenAnswers: config.spokenAnswers === true,
     screens: manyScreens && !windowOnly.active ? workScreen.options() : [],
     oneWindow: windowOnly.active,
     windowSupported,
@@ -1000,14 +1263,65 @@ function handle(name, fn) {
     return fn(...args);
   });
 }
-setupHandler("set", (event, name, value) => {
+setupHandler("set", (event, name, value, before) => {
   if (
     !ours(event) ||
-    (["appearance", "sound"].includes(name) && !fromBar(event)) ||
+    (name === "activityHistory" &&
+      (!fromBar(event) ||
+        !bar.isFocused() ||
+        !bar.isVisible() ||
+        busy ||
+        voice ||
+        reviewing())) ||
+    (["controlMode", "appearance", "sound", "spokenAnswers"].includes(name) &&
+      !fromBar(event)) ||
     (name === "oneWindow" && (!fromBar(event) || (value && !windowSupported)))
   )
     throw Error("That setting couldn’t be changed.");
+  if (name === "preferences" && before !== (config.preferences ?? ""))
+    throw Error("Instructions changed. Reopen Instructions before saving.");
+  if (name === "controlMode") return chooseMode(value);
   return change(name, value);
+});
+setupHandler("activity", (event, ...args) => {
+  if (
+    !fromBar(event) ||
+    !bar.isVisible() ||
+    busy ||
+    voice ||
+    reviewing() ||
+    args.length !== 1 ||
+    !activity
+  )
+    throw Error("Activity is unavailable.");
+  const [op] = args;
+  if (op === "list") return { rows: activity.list(), missed: activity.missed };
+  if (!bar.isFocused()) throw Error("Activity is unavailable.");
+  const files = (activityFiles ??= nativeActivityFiles(
+    activity,
+    () => bar,
+    () => locale,
+    () =>
+      !bar?.isDestroyed() &&
+      bar?.isVisible() &&
+      !busy &&
+      !voice &&
+      !reviewing(),
+    (format) => {
+      const cue = permitAppearanceCue({
+        bar,
+        sound: config.sound !== false,
+        busy,
+        voice,
+        waiting,
+        trial: setup?.trial,
+        review: reviewing(),
+        browserOpen: browser.isOpen(),
+      });
+      ui("activityExport", { format, cue });
+    },
+  ));
+  return files.request(op).then((status) => ({ status }));
 });
 handle("account", (login) => account(login === true));
 setupHandler("checkUpdates", (event) => {
@@ -1027,8 +1341,8 @@ handle("openLink", (address) => {
 });
 // Setup is a window of its own to read and type in. Don't listen meanwhile.
 function openSetup(step) {
-  if (voice || busy) stop();
-  return setup.open(step);
+  if (voice || busy || readingSession !== undefined) stop();
+  return setup.open(step, bar);
 }
 handle("openSetup", openSetup);
 // Setup reports where it is. Once somebody reaches the practice, Parachute is
@@ -1445,7 +1759,7 @@ function presenceState() {
   const state = {
     tr,
     keys: labels(shortcut),
-    busy: busy || reviewing(),
+    busy: busy || readingSession !== undefined || reviewing(),
     listening: waylandOnly || config.voice === false ? undefined : voice,
     updates: !waylandOnly,
     settings: !waylandOnly,
@@ -1457,6 +1771,8 @@ function presenceState() {
   const { mic, input, screen } = permissionState();
   if (reviewing())
     Object.assign(state, { kind: "warn", text: tr("Waiting for you") });
+  else if (readingSession !== undefined)
+    Object.assign(state, { kind: "busy", text: tr("Reading answer") });
   else if (busy)
     Object.assign(state, { kind: "busy", text: doingNow || tr("Working") });
   else if (voice) Object.assign(state, { kind: "busy", text: tr("Listening") });
@@ -1482,7 +1798,7 @@ function choose(id) {
   if (id === "show") return open();
   // Settings has boxes to type in, such as for a key. While Parachute listens,
   // the bar would give the keyboard back to another app at the first sound.
-  if (id === "settings" && voice) stop();
+  if (id === "settings" && (voice || readingSession !== undefined)) stop();
   show({ listen: false });
   if (id === "listen") ui("listen");
   if (id === "settings") ui("open", "main");
@@ -1779,7 +2095,12 @@ function watchEscape() {
         watchEscape();
         clearTimeout(escapeTimer);
         escapeTimer = setTimeout(() => {
-          if (!busy && !voice && !numbers.active)
+          if (
+            !busy &&
+            !voice &&
+            readingSession === undefined &&
+            !numbers.active
+          )
             globalShortcut.unregister("Escape");
         }, 1050);
         end("note", tr("Stopped. Press Esc again to hide."));
@@ -1955,6 +2276,8 @@ async function followedStep(action, { hand, atApp }) {
   return false;
 }
 function cancel({ keepWarm = true } = {}) {
+  if (request) request.spokenTurn = undefined;
+  readingSession = undefined;
   clearThinkingBar();
   browser.cancel();
   // Words can interrupt before we know the whole command.
@@ -2005,7 +2328,7 @@ function listeningTip() {
 // Ran without the AI.
 const ranHere = (request) =>
   !!request && (request.number !== undefined || isWorkflow(request.text));
-function finish(message, kind = "done") {
+function finish(message, kind = "done", spoken = false) {
   clearThinkingBar();
   const here =
     lesson || request === null || (!request && voice) || ranHere(request);
@@ -2040,16 +2363,43 @@ function finish(message, kind = "done") {
   guard.reset(numbers.active, { keepWarm: true });
   restPointer();
   visibility?.restore();
-  presence?.setToolTip(voice ? listeningTip() : "Parachute");
+  // End capture in both processes before allowing playback; queued PCM cannot
+  // become a new request or an answer to an approval. Never auto-reopen it.
+  const read =
+    spoken &&
+    kind === "reply" &&
+    voice &&
+    !lesson &&
+    !setup?.active &&
+    !reviewing() &&
+    !live?.speech?.unclear &&
+    config.sound !== false &&
+    config.spokenAnswers === true &&
+    bar &&
+    !bar.isDestroyed() &&
+    bar.isVisible() &&
+    !bar.isMinimized?.() &&
+    !browser.isOpen() &&
+    !otherMediaPlaying();
+  if (read) {
+    readingSession = voiceSession;
+    voice = holding = false;
+    live.speech?.reset();
+    sharing.end();
+    driver.close?.();
+  }
+  presence?.setToolTip(
+    read ? tr("Reading answer") : voice ? listeningTip() : "Parachute",
+  );
   disarm();
   voiceHandoff = undefined;
   placed = undefined;
   busy = waiting = false;
   if (holding === "interrupted") holding = "clicked";
-  end(kind, message);
+  end(kind, message, read ? readingSession : undefined);
   ui("busy", false);
   if (!voice) {
-    if (!numbers.active) globalShortcut.unregister("Escape");
+    if (!numbers.active && !read) globalShortcut.unregister("Escape");
     releaseScreen();
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
@@ -2515,29 +2865,59 @@ async function act(steps, localOnly = false, checkCapture) {
 }
 // A workflow resolves names as the desktop changes. Keep ownership of the
 // desktop and the expected pointer for the entire sequence, including waits.
-async function runBatch(steps, localOnly, resolveStep, checkCapture) {
+function runBatch(steps, localOnly, resolveStep, checkCapture) {
+  const run = () => dispatchBatch(steps, localOnly, resolveStep, checkCapture);
+  // Replay is tracked as a whole, including a failed named-control check.
+  if (currentReview() || resolveStep) return run();
+  return trackActivity(
+    "Desktop",
+    steps.length === 1 ? steps[0].action : "group",
+    guard.signal,
+    run,
+    () => batchOutcome(guard),
+  );
+}
+async function dispatchBatch(steps, localOnly, resolveStep, checkCapture) {
   if (request?.readOnly) throw Error("Look again only checks the result.");
   if (executing === epoch || reviewing())
     throw Error("Paused · Another action is pending.");
   const token = (executing = epoch);
   countInput();
   try {
+    checkMode(mode(), steps);
     const hiding = hideThinkingBar();
     if (hiding) await hiding;
     if (token !== epoch || reviewing()) throw Error("Cancelled");
     const progress = { index: 0, result: "" };
     try {
-      return await execute(
+      if (mode() === "dry-run") {
+        steps = await previewPoints(steps, !!resolveStep);
+        if (token !== epoch) throw Error("Cancelled");
+        if (windowOnly.active) scopedBatch(steps);
+      }
+      return await withMode(
         steps,
-        localOnly,
-        resolveStep,
-        checkCapture,
-        progress,
+        (batch, target) =>
+          execute(
+            batch,
+            localOnly,
+            resolveStep,
+            checkCapture,
+            progress,
+            target,
+          ),
+        {
+          desktop: true,
+          check: checkCapture,
+          workflow: !!resolveStep,
+          bind: (batch) => bindPreview(batch, checkCapture),
+        },
       );
     } catch (error) {
       // Only an AI that looks at the result can decide again.
       const ai = !localOnly && !resolveStep && checkCapture;
-      const again = ai && token === epoch && !reviewing();
+      const again =
+        ai && mode() !== "dry-run" && token === epoch && !reviewing();
       const ran = steps.slice(0, progress.index);
       const said = again && (await guard.lookAgain(error, ran));
       if (!said || token !== epoch) throw error;
@@ -2547,6 +2927,125 @@ async function runBatch(steps, localOnly, resolveStep, checkCapture) {
   } finally {
     if (executing === token) executing = undefined;
   }
+}
+async function previewPoints(steps, workflow) {
+  const implicit = (s) =>
+    (s.action.includes("click") || s.action === "scroll") &&
+    s.x == null &&
+    !(workflow && s.text);
+  if (!steps.some(implicit)) return steps;
+  const bounds = compositor
+    ? await driver.monitor()
+    : windows
+      ? monitorPixels(shared())
+      : shared().bounds;
+  const point = await (windows ? pointer.cursor() : cursor());
+  let at = contains(bounds, point) && {
+    x: (1000 * (point.x - bounds.x)) / bounds.width,
+    y: (1000 * (point.y - bounds.y)) / bounds.height,
+  };
+  return steps.map((step) => {
+    if (implicit(step)) {
+      if (!at) throw Error(needsFocus);
+      return { ...step, ...at };
+    }
+    if (
+      step.action === "move" ||
+      (!ownPointer &&
+        (step.action.includes("click") || step.action === "scroll"))
+    )
+      at = step.x != null && { x: step.x, y: step.y };
+    return step;
+  });
+}
+// A review can take 24 seconds. A new field in the same window, the same
+// pixels in a different window, and a changed control at a point are not the
+// target that was previewed. Reads are local and the ordinary per-step Guard
+// still runs. If the desktop cannot identify the target, do not guess.
+async function bindPreview(batch, checkCapture) {
+  const { signal } = guard;
+  const version = barFocusVersion;
+  const changed = () => {
+    throw Error("Paused · The target changed. Ask again.");
+  };
+  const check = () => {
+    signal.throwIfAborted();
+    checkCapture?.();
+    if (version !== barFocusVersion || bar.isFocused()) changed();
+  };
+  if (voiceHandoff && !(await voiceHandoff)) changed();
+  check();
+  if (windowOnly.active) await windowOnly.verify();
+  if (visibility.park()) await delay(windows ? pictureLag : 55);
+  check();
+  const at = async () => {
+    const focused = await guard.focused();
+    const native = await keyboardTarget(signal, check);
+    // The GNOME portal supplies pixels and takeover events, not a window ID.
+    // A picture alone cannot distinguish identical windows. Fail closed.
+    check();
+    if (
+      !focused?.window &&
+      !focused?.source &&
+      (!native || (mac && native.endsWith(":0")))
+    )
+      changed();
+    const { id, bounds, scaleFactor, rotation } = shared();
+    return {
+      native,
+      window: focused?.window,
+      source: focused?.source,
+      field: focused?.field,
+      frame: focused?.frame,
+      display: [id, { ...bounds }, scaleFactor, rotation],
+    };
+  };
+  if (typedDuringVoice()) guard.concurrent = true;
+  disarm();
+  const target = await at();
+  const points = batch.filter(
+    (s) =>
+      s.x != null &&
+      (s.action.includes("click") ||
+        s.action === "move" ||
+        s.action === "scroll"),
+  );
+  const controls = async () => {
+    if (!points.length) return [];
+    const map = await guard.map();
+    return points.map((s) => hit(map, s.x, s.y)?.target ?? null);
+  };
+  const items = await controls();
+  check();
+  const frame = await guard.read();
+  check();
+  if (!frame) changed();
+  return async () => {
+    await delay(windows ? pictureLag : 85);
+    check();
+    const now = await guard.read();
+    if (
+      !patchMatches(frame, now, { action: "wait" }) ||
+      !isDeepStrictEqual(items, await controls()) ||
+      !isDeepStrictEqual(target, await at())
+    )
+      changed();
+    check();
+    return async () => {
+      for (const item of items) {
+        // The native press already verifies its own target inside the helper.
+        // Never start another request on that channel while it is in flight.
+        if (
+          item &&
+          !guard.access.pending &&
+          (await guard.access.run("matches", item)) !== true
+        )
+          changed();
+        check();
+      }
+      if (!isDeepStrictEqual(target, await at())) changed();
+    };
+  };
 }
 const contains = ({ x, y, width, height }, point) =>
   point.x >= x && point.y >= y && point.x < x + width && point.y < y + height;
@@ -2624,7 +3123,14 @@ async function soundsClear(signal) {
     signal.throwIfAborted();
   }
 }
-async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
+async function execute(
+  steps,
+  localOnly,
+  resolveStep,
+  checkCapture,
+  progress,
+  previewTarget,
+) {
   checkCapture?.();
   if (windowOnly.active) scopedBatch(steps);
   if (typedDuringVoice()) guard.concurrent = true;
@@ -2687,6 +3193,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     if (windowOnly.active) await windowOnly.verify();
     if (split && physical && !pointed && (await guard.otherScreen()) !== away)
       throw Error(needsFocus);
+    if (physical && previewTarget) await previewTarget();
     // Read the pointer after any pending release, then verify which window
     // owns the keyboard. Both compositor lookups can take time.
     const attempt = visibility?.handoff;
@@ -2737,6 +3244,11 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     if (steering) watchPointer(last);
     steering = false;
     let s = step;
+    if (
+      previewTarget &&
+      (resolveStep || !["label", "line", "box", "wait"].includes(s.action))
+    )
+      await previewTarget();
     if (resolveStep) {
       await check();
       s = await resolveStep(step, check);
@@ -2843,12 +3355,15 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     const p =
       s.x != null && (a === "move" || pointerInput) && gridPoint(bounds, s);
     const shown = ownPointer && p ? showPointer(s, p, bounds) : null;
-    const before = localOnly
-      ? {}
-      : await guard.before(s, check, {
-          requireReview: !!resolveStep,
-          background,
-        });
+    const dry = mode() === "dry-run";
+    const before =
+      localOnly && !(dry && needsReview(s))
+        ? {}
+        : await guard.before(s, check, {
+            requireReview: !!resolveStep,
+            reviewCost: dry,
+            background,
+          });
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
       throw Error(unsupported);
@@ -2889,6 +3404,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     };
     const clicking = async (place) => {
       if (before.confirm) await before.confirm(place);
+      if (previewTarget) await previewTarget();
       signal.throwIfAborted();
       checkCapture?.();
       const double = a === "double_click" ? 2 : 1;
@@ -2923,6 +3439,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       if (feedback) result = [result, feedback].filter(Boolean).join(" ");
     };
     if (before.pressed) {
+      previewTarget = undefined; // This verified activation may have changed focus.
       returned = null;
       Object.assign(hand, before.hands);
       tapPointer();
@@ -2940,6 +3457,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       await check();
       const data = await media("crop", s);
       await check();
+      if (previewTarget) await previewTarget();
       const prefix = "data:image/png;base64,";
       if (!data.startsWith(prefix)) throw Error("Expected a PNG screenshot");
       const image = new Blob(
@@ -2953,6 +3471,8 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       continue;
     }
     if (a === "record") {
+      if (previewTarget) await previewTarget();
+      signal.throwIfAborted();
       ui("record", s.seconds);
       const data = await media("record", s.seconds);
       if (token !== epoch) return;
@@ -2968,7 +3488,9 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     if (a === "open") {
       if (!localOnly) await check();
+      if (previewTarget) await previewTarget();
       signal.throwIfAborted();
+      previewTarget = undefined;
       if (localOnly) {
         await openLocal(s.text, signal);
         returned = null;
@@ -3019,7 +3541,8 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
             await guard.cameForward(before, s);
         }
       }
-      const send = (place) => {
+      const send = async (place) => {
+        if (previewTarget) await previewTarget();
         checkCapture?.();
         checkDisplay();
         if (a === "scroll") return driver.scroll(s.dy);
@@ -3196,7 +3719,10 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     // A click or key can change focus. A wait, a move or a mark can't
     // authorize a different window to receive the next step.
-    if (a.includes("click") || a === "press") returned = null;
+    if (a.includes("click") || a === "press") {
+      returned = null;
+      previewTarget = undefined; // Subsequent keys can belong to a window this step opened.
+    }
     if (a === "type") {
       guard.wrote(s.text);
       // On X11, Parachute's own keys count as use too.
@@ -3342,6 +3868,10 @@ function connect() {
     preferences: [
       languageInstructions(config.language),
       config.preferences,
+      controlMode(config.controlMode) === "guide" &&
+        "Guide mode: explain the next step, or use label, box or line to point it out. The user performs all clicks and typing. Never claim you performed those actions.",
+      controlMode(config.controlMode) === "dry-run" &&
+        "Dry run: the user reviews each proposed group before it runs. A proposal is not a completed action. Wait for the tool result before describing what happened.",
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
     ]
@@ -3352,10 +3882,16 @@ function connect() {
     shortcuts,
     // Only current, final local transcripts reach this hook. Consume Stop
     // before remembering a request, running a workflow or taking a picture.
-    workflow: (text) => {
+    workflow: (text, spokenTurn) => {
       if (spokenStop(text)) {
         stop();
         return tr("Stopped");
+      }
+      const line = rememberLine(text);
+      if (line !== undefined) {
+        if (live !== client || !voice || hearsDirectly())
+          return tr("Cancelled");
+        return rememberInstruction(line);
       }
       if (learningCommand(text)) {
         request = null;
@@ -3369,7 +3905,10 @@ function connect() {
         request = undefined;
         return tr("Type browser commands in the bar.");
       }
-      rememberRequest(text);
+      rememberRequest(
+        text,
+        voice && live === client && !hearsDirectly() ? spokenTurn : undefined,
+      );
       acted = false;
       if (!isWorkflow(text)) return undefined;
       return inPlace(() => runWorkflow(text, true));
@@ -3385,6 +3924,11 @@ function connect() {
         shared,
         reviewing,
         reviewCount,
+        previewRead:
+          controlMode(config.controlMode) === "dry-run"
+            ? (step, crop) =>
+                withMode([step], crop, { desktop: true, bind: bindPreview })
+            : undefined,
         media,
         patchMatches,
       }),
@@ -3406,6 +3950,7 @@ function connect() {
     },
     act: async (steps, localOnly) => {
       if (!localOnly) return act(steps);
+      checkMode(controlMode(config.controlMode), steps);
       const token = epoch;
       await followScreen({ pointer: atPointer(steps) });
       if (token !== epoch) throw Error("Cancelled");
@@ -3417,7 +3962,15 @@ function connect() {
       if (token !== epoch) throw Error("Cancelled");
       return act(steps);
     },
-    done: (message) => {
+    done: (message, spokenTurn) => {
+      if (
+        live !== client ||
+        (spokenTurn &&
+          (spokenTurn.aborted || request?.spokenTurn !== spokenTurn))
+      )
+        return;
+      const spoken = !!spokenTurn;
+      if (request) request.spokenTurn = undefined;
       waiting = false;
       if (message.startsWith("Paused · ")) return stop(message);
       // It ended without a word although a step is still missing.
@@ -3430,6 +3983,7 @@ function connect() {
           acted && message.length <= 48 && !/[\n?]|^Paused\b/.test(message)
             ? "done"
             : "reply",
+          spoken,
         );
       // A workflow stopped at the step it couldn't confirm. That stays so.
       if (!guard.uncertain || lesson || ranHere(request)) return end();
@@ -3559,6 +4113,13 @@ ipcMain.on("stop", (event, reason) => {
     return stop("Voice stopped. Check your microphone and try again.");
   stop();
 });
+ipcMain.on("answerSpeechEnded", (event, id) => {
+  if (!fromBar(event) || !Number.isSafeInteger(id) || id !== readingSession)
+    return;
+  readingSession = undefined;
+  if (!busy && !voice && !numbers.active) globalShortcut.unregister("Escape");
+  presence?.setToolTip("Parachute");
+});
 ipcMain.on("quit", (event) => {
   if (event.sender === bar?.webContents) app.quit();
 });
@@ -3566,9 +4127,9 @@ ipcMain.on("hide", () => {
   stop();
   if (!bar.isDestroyed()) hideBar();
 });
-ipcMain.on("audio", (_, bytes) => {
+ipcMain.on("audio", (event, bytes) => {
   if (setup?.trial) return setup.audio(bytes);
-  if (!voice) return;
+  if (!fromBar(event) || !voice) return;
   // While a question is open, nothing said reaches the AI.
   if (reviewing()) answer?.audio(bytes);
   else live?.audio(bytes);
@@ -3602,6 +4163,7 @@ ipcMain.handle("voice", async (event, automatic = false, trialId) => {
   }
 });
 async function startListening(requested, automatic) {
+  if (instructionReview && !instructionReview.aborted) return;
   if (windowOnly.active) {
     if (!automatic)
       end("note", tr("Type your request while One window only is on."));
@@ -3690,7 +4252,11 @@ async function startListening(requested, automatic) {
   ui("busy", false);
   presence?.setToolTip(listeningTip());
   watchEscape();
-  return { capture: !compositor, rate: client.rate || 24000 };
+  return {
+    capture: !compositor,
+    rate: client.rate || 24000,
+    voiceSession: ++voiceSession,
+  };
 }
 // Prepare the local CLI during typing. No microphone, frames or prompt are sent.
 ipcMain.on("warm", () => {
@@ -3711,22 +4277,52 @@ ipcMain.on("warm", () => {
     // Reported when they send the request.
   }
 });
+function writeWorkflow(step, save) {
+  const { signal } = guard;
+  return withMode(
+    [step],
+    async () => {
+      if (mode() === "dry-run" && step.action === "delete workflow") {
+        const allowed = await guard.approve({
+          step,
+          signal,
+          kind: "delete",
+          hand: true,
+          panelDisplay: primary(),
+        });
+        signal.throwIfAborted();
+        if (!allowed) throw Error("Preview cancelled.");
+      }
+      return save();
+    },
+    { signal },
+  );
+}
 function runWorkflow(input, voice, failed) {
   shortcuts.reset();
   numbers.clear();
-  return workflow(input, {
-    directory: app.getPath("userData"),
-    tr,
-    voice,
-    guard,
-    run: (steps, resolveStep) => {
-      // The bar can retain focus on Windows when no other window is open.
-      // Pure labels use the same validated path as a direct overlay command.
-      // Even one non-label step requires takeover checks from the start.
-      if (steps.every((step) => step.action === "label")) return act(steps);
-      return runBatch(steps, false, resolveStep);
-    },
-  }).catch((error) => {
+  const perform = () =>
+    workflow(input, {
+      directory: app.getPath("userData"),
+      tr,
+      voice,
+      guard,
+      write: writeWorkflow,
+      run: (steps, resolveStep) => {
+        // The bar can retain focus on Windows when no other window is open.
+        // Pure labels use the same validated path as a direct overlay command.
+        // Even one non-label step requires takeover checks from the start.
+        if (steps.every((step) => step.action === "label")) return act(steps);
+        return runBatch(steps, false, resolveStep);
+      },
+    });
+  // File management replies can contain workflow names. Track replay only.
+  const result = managesWorkflows(input)
+    ? perform()
+    : trackActivity("Workflow", "run", guard.signal, perform, () =>
+        batchOutcome(guard, "Completed"),
+      );
+  return result.catch((error) => {
     failed?.();
     return error.message;
   });
@@ -3744,19 +4340,38 @@ async function waylandCommand(event, input) {
   ui("busy", true);
   try {
     validate([step]);
-    if (step.action === "open" || step.action === "label") {
-      bar.hide();
-      if (step.action === "open") await openLocal(step.text, guard.signal);
-      else mark(step);
-    } else {
-      if (previous?.error) throw previous.error;
-      if (!previous) throw Error("Focus a window before opening Parachute.");
-      await wayland.send(step, previous, guard.signal, () => {
-        if (!bar.isFocused() || !previous)
-          throw Error("Paused · The target changed. Ask again.");
-        bar.hide();
-      });
-    }
+    const target = previous;
+    const { signal } = guard;
+    const stillInBar = () => {
+      if ((step.action !== "label" && previous !== target) || !bar.isFocused())
+        throw Error("Paused · The target changed. Ask again.");
+    };
+    await withMode(
+      [step],
+      async () => {
+        if (step.action === "open" || step.action === "label") {
+          bar.hide();
+          if (mode() === "dry-run" && step.action === "open") {
+            await delay(50, undefined, { signal });
+            if (!isDeepStrictEqual(target, await wayland.target(signal)))
+              throw Error("Paused · The target changed. Ask again.");
+            signal.throwIfAborted();
+          }
+          if (step.action === "open") await openLocal(step.text, guard.signal);
+          else mark(step);
+        } else {
+          if (previous?.error) throw previous.error;
+          if (!previous)
+            throw Error("Focus a window before opening Parachute.");
+          await wayland.send(step, previous, guard.signal, () => {
+            if (!bar.isFocused() || !previous)
+              throw Error("Paused · The target changed. Ask again.");
+            bar.hide();
+          });
+        }
+      },
+      { signal, check: stillInBar },
+    );
     if (token !== epoch) return;
     shortcuts.completed(step);
     finish(tr(step.action === "copy_region" ? "Screenshot copied" : "Done"));
@@ -3814,6 +4429,7 @@ async function runBrowser(command) {
   ui("busy", true);
   watchEscape();
   countInput();
+  let closedWindow = false;
   let hands = guard.hands();
   const check = () => {
     signal.throwIfAborted();
@@ -3827,37 +4443,105 @@ async function runBrowser(command) {
   try {
     if (command.action === "invalid")
       return finish(tr(browserMessage("refused")), "reply");
-    if (command.action === "open") await browser.open(command.url, { signal });
-    else if (command.action === "close") browser.close();
-    else
-      await browser.perform(command, {
-        signal,
-        check,
-        approve: async (control) => {
-          const globalKeys = driver.approvalKeys
-            ? await driver.approvalKeys(signal).catch(() => false)
-            : !driver.gnome;
-          if (!check()) return false;
-          const accepted = await approve(browserProposal(control), tr, {
-            locale,
-            display: primary(),
-            anchor: layout.anchor(),
-            globalKeys,
-            onStop: () => stop(),
-            onVisible: (visible) => {
-              ui("review", visible);
-              visibility.review(visible);
+    await trackActivity(
+      "Browser",
+      command.action,
+      signal,
+      async () => {
+        const step = {
+          ...command,
+          action:
+            { open: "open site", close: "close site" }[command.action] ||
+            "browser " + command.action,
+        };
+        checkMode(mode(), [step]);
+        if (["open", "close"].includes(command.action)) {
+          const target = mode() === "dry-run" ? browser.target() : null;
+          if (command.action === "close" && Array.isArray(target))
+            step.origin = new URL(target[1]).origin;
+          await withMode(
+            [step],
+            () => {
+              if (command.action === "open")
+                return browser.open(command.url, { signal });
+              closedWindow = browser.isOpen();
+              browser.close();
+            },
+            {
+              signal,
+              bind: () => {
+                return () => {
+                  if (!isDeepStrictEqual(target, browser.target()))
+                    throw Error("Paused · The target changed. Ask again.");
+                };
+              },
+            },
+          );
+        } else
+          await browser.perform(command, {
+            signal,
+            check,
+            preview:
+              mode() !== "dry-run"
+                ? undefined
+                : async ({ origin, signal: local }) => {
+                    try {
+                      return await withMode(
+                        [{ ...step, origin }],
+                        () => {
+                          hands = guard.hands();
+                          return true;
+                        },
+                        { signal: local },
+                      );
+                    } catch {
+                      return false;
+                    }
+                  },
+            approve: async (control) => {
+              const globalKeys = driver.approvalKeys
+                ? await driver.approvalKeys(signal).catch(() => false)
+                : !driver.gnome;
+              if (!check()) return false;
+              const accepted = await approve(browserProposal(control), tr, {
+                locale,
+                display: primary(),
+                anchor: layout.anchor(),
+                globalKeys,
+                onStop: () => stop(),
+                onVisible: (visible) => {
+                  ui("review", visible);
+                  visibility.review(visible);
+                },
+              });
+              // The answer belongs to this review. Any click or key after it
+              // invalidates the approval before dispatch in the isolated page.
+              hands = guard.hands();
+              return accepted === true && !signal.aborted;
             },
           });
-          // The answer belongs to this review. Any click or key after it
-          // invalidates the approval before dispatch in the isolated page.
-          hands = guard.hands();
-          return accepted === true && !signal.aborted;
-        },
-      });
+      },
+      () =>
+        command.action === "close"
+          ? closedWindow
+            ? "Completed"
+            : "No change"
+          : ["select", "open"].includes(command.action)
+            ? "Completed"
+            : "Sent",
+    );
     if (token === epoch && !signal.aborted) finish(tr("Done"));
   } catch (error) {
     if (token !== epoch || signal.aborted) return;
+    if (
+      [
+        guideNotice,
+        "Preview cancelled.",
+        "Paused · The target changed. Ask again.",
+        "Paused · You took control",
+      ].includes(error.message)
+    )
+      return finish(tr(error.message), "note");
     finish(
       tr(browserMessage(error?.code)),
       error?.code === "cancelled" ? "note" : "reply",
@@ -3895,6 +4579,12 @@ async function saveLesson(input, current) {
       directory: app.getPath("userData"),
       tr,
       draft: true,
+      write: (step, save) =>
+        withMode([step], save, {
+          check: () => {
+            if (current !== lesson) throw Error("Cancelled");
+          },
+        }),
     });
     if (current !== lesson) return;
     forgetLesson();
@@ -3902,6 +4592,8 @@ async function saveLesson(input, current) {
   } catch (error) {
     if (current !== lesson) return;
     current.saving = false;
+    if (error.message === guideNotice || error.message === "Preview cancelled.")
+      return end("note", tr(error.message));
     end(
       "reply",
       error.message === "This workflow already exists."
@@ -3940,21 +4632,22 @@ function manageLearning(input, editor) {
   }
   if (!lesson && command?.action === "learn") {
     stop();
-    lesson = new WorkflowLesson(command.name);
-    showProgress();
-    const help = tr(
-      "Type commands, then “review workflow”. Text and clicks become placeholders. Escape discards the draft.",
-    );
-    end(
-      "reply",
-      configured()
-        ? help +
-            "\n" +
-            tr("Other requests can share your screen with {service}.", {
-              service: tr(serviceName(provider(), config.customBaseUrl)),
-            })
-        : help,
-    );
+    if (mode() === "guide") {
+      end("note", tr(guideNotice));
+      return true;
+    }
+    if (mode() === "dry-run") {
+      const { signal } = guard;
+      watchEscape();
+      return withMode(
+        [{ action: "learn workflow", name: command.name }],
+        () => startLesson(command.name),
+        { signal },
+      ).catch((error) => {
+        if (!signal.aborted) stop(error.message);
+      });
+    }
+    startLesson(command.name);
   } else if (lesson && command?.action === "review") {
     const draft = lesson.draft();
     if (!draft) {
@@ -3980,6 +4673,23 @@ function manageLearning(input, editor) {
     );
   }
   return true;
+}
+function startLesson(name) {
+  lesson = new WorkflowLesson(name);
+  showProgress();
+  const help = tr(
+    "Type commands, then “review workflow”. Text and clicks become placeholders. Escape discards the draft.",
+  );
+  end(
+    "reply",
+    configured()
+      ? help +
+          "\n" +
+          tr("Other requests can share your screen with {service}.", {
+            service: tr(serviceName(provider(), config.customBaseUrl)),
+          })
+      : help,
+  );
 }
 async function computerCommand(task) {
   if (reviewing()) return;
@@ -4009,12 +4719,96 @@ async function computerCommand(task) {
     }
   }
 }
+// This is a settings change, not a desktop action. End sharing first; neither
+// the preview nor the answer belongs to a provider, retry or activity history.
+let instructionReview;
+async function rememberInstruction(line) {
+  request = null;
+  stop();
+  const { signal } = guard;
+  const before = config.preferences ?? "";
+  if (!line.trim())
+    return end("reply", tr("Follow “remember” with one line of text."));
+  if (typeof before !== "string")
+    return end("reply", tr("That setting couldn’t be changed."));
+  if (before.split(/\r\n?|\n/).includes(line))
+    return end("note", tr("Already in Instructions."));
+  const next = before + (before && !/[\r\n]$/.test(before) ? "\n" : "") + line;
+  if (next.length > 3000)
+    return end(
+      "reply",
+      tr(
+        "Instructions can hold 3,000 characters in total. Shorten the line or edit Instructions.",
+      ),
+    );
+  instructionReview = signal;
+  busy = true;
+  ui("busy", true);
+  watchEscape();
+  try {
+    const globalKeys = driver.approvalKeys
+      ? await driver.approvalKeys(signal).catch(() => false)
+      : !driver.gnome;
+    if (signal.aborted) return;
+    const allowed = await approve(
+      {
+        step: { action: "remember", text: line },
+        signal,
+        hand: true,
+        app: {
+          name: configured()
+            ? tr(serviceName(provider(), config.customBaseUrl))
+            : "",
+        },
+      },
+      tr,
+      {
+        locale,
+        display: barDisplay(),
+        anchor: layout.anchor(),
+        globalKeys,
+        onStop: () => stop(),
+        onVisible: (visible) => ui("review", visible),
+      },
+    );
+    if (signal.aborted) return;
+    if (allowed !== true) return finish(tr("Instruction not saved."), "note");
+    if ((config.preferences ?? "") !== before)
+      return finish(
+        tr("Instructions changed. Try the command again."),
+        "reply",
+      );
+    change("preferences", next);
+    end("done", tr("Instruction saved."));
+  } catch {
+    if (!signal.aborted)
+      finish(tr("Couldn’t save the instruction. Try again."), "reply");
+  } finally {
+    if (instructionReview === signal) instructionReview = undefined;
+  }
+}
 ipcMain.on("command", (event, input, editor) => {
   if (!fromBar(event) || typeof input !== "string") return;
   if (!input.trim()) return;
+  // A new submission owns the next decision, even on a route (such as the
+  // browser) that normally refuses to interrupt a separate approval window.
+  if (
+    editor === undefined &&
+    ((instructionReview && !instructionReview.aborted) ||
+      (mode() === "dry-run" && reviewing()))
+  ) {
+    request = null;
+    stop();
+  }
   if (waylandOnly) return waylandCommand(event, input);
   const handled = manageLearning(input, editor);
   if (handled) return handled;
+  const line = rememberLine(input);
+  if (line !== undefined) {
+    if (bar.isFocused() && bar.isVisible() && !reviewing())
+      return rememberInstruction(line);
+    return;
+  }
   const task = desktopCommand(input);
   if (task) return computerCommand(task);
   const command = browserCommand(input);
@@ -4055,6 +4849,8 @@ ipcMain.on("next", (event, act, updateRequest) => {
   if (act.startsWith("setup:")) return openSetup(act.slice(6));
   if (act === "listen") return ui("listen");
   if (act !== "retry" && act !== "carry") return;
+  if (reviewing() || (mode() !== "drive" && (busy || executing !== undefined)))
+    return;
   // A stale retry for a local lesson must not reopen the microphone.
   if (lesson || request === null) return;
   // A live conversation has no words to repeat.
@@ -4123,6 +4919,12 @@ async function run(input, command) {
   ui("busy", true);
   try {
     // Only grant a release window to Enter already held at submission.
+    if (step)
+      checkMode(mode(), [
+        step.action === "numbers" && Number.isInteger(command) && command > 0
+          ? { action: "click" }
+          : step,
+      ]);
     // A button submit or a later keypress must use the normal input guard.
     driver.beginInput?.();
     const enterHeld = driver.enterHeld?.();
@@ -4237,6 +5039,7 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  activity?.close();
   clearThinkingBar();
   visibility?.cancelFocus?.();
   browser.close();
@@ -4295,17 +5098,25 @@ else
     if (fs.existsSync(configPath)) {
       try {
         const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
-        if (saved && typeof saved === "object")
+        if (saved && typeof saved === "object" && !Array.isArray(saved))
           config = waylandOnly
             ? {
                 language: saved.language,
+                controlMode: controlMode(saved.controlMode),
                 appearance: appearance(saved.appearance),
               }
             : askLess(saved);
+        else throw Error();
       } catch {
-        console.warn("Could not read preferences. Using defaults.");
+        config = { controlMode: "guide" };
+        console.warn("Could not read preferences. Desktop control is off.");
       }
     }
+    activity = new Activity(
+      app.getPath("userData"),
+      () => !waylandOnly && config.activityHistory === true,
+    );
+    powerMonitor.on("resume", () => activity.sweep());
     refreshAppearance = installAppearance(
       session.defaultSession,
       ipcMain,
@@ -4334,7 +5145,9 @@ else
       });
     if (mac) redraw = new Redraw(overlay, coverScreen);
     bar = windowFor("bar", compact);
-    watchAppearanceSound(app, bar, () => ui("quietAppearance"));
+    otherMediaPlaying = watchAppearanceSound(app, bar, () =>
+      ui("quietAppearance"),
+    );
     if (windows) trueFocus(bar, () => driver.active());
     toBar = mail(bar.webContents);
     visibility = new Visibility(bar, driver, driver.leaving && barLeaves);

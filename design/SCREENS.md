@@ -2,7 +2,7 @@
 
 # Every screen
 
-112 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
+116 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
 
 - [Setup](#setup) (8)
 - [Choose your AI](#choose-your-ai) (16)
@@ -11,7 +11,7 @@
 - [The bar](#the-bar) (11)
 - [Asking first](#asking-first) (8)
 - [On screen marks](#on-screen-marks) (4)
-- [Settings](#settings) (22)
+- [Settings](#settings) (26)
 - [Menus](#menus) (6)
 - [When something is off](#when-something-is-off) (16)
 - [Updates](#updates) (5)
@@ -377,9 +377,15 @@
 
 ### Settings
 
-`settings` · Eight rows. Each says its current value.
+`settings` · Control mode shows what the bar can do. How to use opens a reading window.
 
 <img src="screens/settings.jpg" width="500" alt="Settings" />
+
+### How to use
+
+`how-to-use` · Read the steps, story and license without starting a task.
+
+<img src="screens/how-to-use.jpg" width="500" alt="How to use" />
 
 ### Your AI
 
@@ -458,6 +464,24 @@
 `settings-checks-off` · If a check fails, the others still run and the row offers a way back.
 
 <img src="screens/settings-checks-off.jpg" width="500" alt="Computer check with a problem" />
+
+### Activity
+
+`settings-activity` · Recent actions show their outcome, not their contents. Saving and clearing are separate choices.
+
+<img src="screens/settings-activity.jpg" width="500" alt="Activity" />
+
+### Activity is off
+
+`settings-activity-off` · New profiles save nothing. Turning it off again stops recording but keeps existing entries until they expire.
+
+<img src="screens/settings-activity-off.jpg" width="500" alt="Activity is off" />
+
+### Activity is unavailable
+
+`settings-activity-error` · A storage problem offers Try again or Clear activity without interrupting other tasks.
+
+<img src="screens/settings-activity-error.jpg" width="500" alt="Activity is unavailable" />
 
 ### Shortcut
 

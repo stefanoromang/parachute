@@ -30,6 +30,7 @@ function bindScreen(
     display = shared(),
     reviewing,
     reviewCount,
+    previewRead,
     media,
     patchMatches,
   },
@@ -48,22 +49,31 @@ function bindScreen(
   // Both closures consume the same one-use observation. Never grant a late
   // zoom request access to a newer screen, even one with identical pixels.
   const read = guard.bind(frame, async (_, current, box) => {
+    let expected = reviews;
     const check = () => {
       ensureDisplay(current);
-      if (reviewing() || reviewCount() !== reviews) throw Error(changed);
+      if (reviewing() || reviewCount() !== expected) throw Error(changed);
     };
     check();
     if (!validRegion(box)) throw Error("Invalid region");
-    const hands = guard.hands();
-    const shot = await media("zoom", box);
-    check();
-    if (!shot?.image) throw Error(changed);
-    // Something else is there now. The AI decides from the whole screen again.
-    if (!patchMatches(frame, shot.frame, { action: "wait" }, box))
-      throw Object.assign(Error(changed), { outdated: true });
-    guard.saw(shot.frame, hands);
-    const { width, height } = display.bounds;
-    return { ...shot, bounds: { width, height } };
+    const crop = async () => {
+      check();
+      const hands = guard.hands();
+      const shot = await media("zoom", box);
+      check();
+      if (!shot?.image) throw Error(changed);
+      // Something else is there now. The AI decides from the whole screen again.
+      if (!patchMatches(frame, shot.frame, { action: "wait" }, box))
+        throw Object.assign(Error(changed), { outdated: true });
+      guard.saw(shot.frame, hands);
+      const { width, height } = display.bounds;
+      return { ...shot, bounds: { width, height } };
+    };
+    if (!previewRead) return crop();
+    return previewRead({ action: "zoom", ...box }, () => {
+      expected++; // Exactly the one separate preview, never an unrelated review.
+      return crop();
+    });
   });
   bound.zoom = (box) => read([], box);
   return bound;

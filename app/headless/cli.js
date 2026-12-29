@@ -1,7 +1,7 @@
 const { parseArgs } = require("node:util");
 const { createInterface } = require("node:readline");
 const { defaults, takeProviderEnvironment } = require("../providers");
-const { LocalCommands } = require("../commands");
+const { LocalCommands, rememberLine } = require("../commands");
 const { isWorkflow } = require("../workflows");
 const { numberCommand } = require("../controls/numbers");
 const { desktopCommand } = require("../diagnostics");
@@ -349,6 +349,11 @@ function createSession({
     }
   }
   async function start(request, input) {
+    if (rememberLine(input) !== undefined)
+      return settle(request, {
+        ok: false,
+        message: "Use remember in the bar.",
+      });
     // Match before trimming so the built-in type command keeps its payload.
     const step = shortcuts.match(input, language);
     const text = input.trimEnd();

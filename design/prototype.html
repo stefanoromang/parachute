@@ -671,6 +671,91 @@
         height: 28px;
         border-radius: var(--radius-small);
       }
+      #dock .bar:has(.mode-label) {
+        position: relative;
+      }
+      #dock .bar:has(.mode-label) :is(.t, canvas) {
+        transform: translateY(-6px);
+      }
+      .mode-label {
+        color: var(--color-text-2);
+        font-size: var(--size-caption);
+        line-height: 1;
+        position: absolute;
+        left: 44px;
+        bottom: 3px;
+      }
+      .prototype-mode {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: var(--space-1) var(--space-3);
+        align-items: center;
+        padding-block: var(--space-2);
+      }
+      .prototype-mode small {
+        grid-column: 1 / -1;
+        color: var(--color-text-2);
+      }
+      .prototype-mode select {
+        font: inherit;
+        color: var(--color-text);
+        background: var(--color-surface-solid);
+        border: 1px solid var(--color-outline);
+        border-radius: var(--radius-control);
+        padding: var(--space-1) var(--space-2);
+      }
+      .prototype-help {
+        position: absolute;
+        z-index: 22;
+        inset: 48px 40px auto;
+        height: 596px;
+        overflow: auto;
+        background: var(--color-surface-solid);
+        color: var(--color-text);
+        padding: var(--space-8);
+        border-radius: var(--radius-window);
+      }
+      .prototype-help p,
+      .prototype-help ol {
+        margin-block: var(--space-3);
+      }
+      .prototype-help h2 {
+        font-size: var(--size-heading);
+        margin-top: var(--space-6);
+      }
+      .prototype-help img {
+        width: 274px;
+        max-width: 100%;
+        height: auto;
+      }
+      .prototype-help .section-title {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-4);
+        margin-top: var(--space-6);
+      }
+      .prototype-help .section-title h2 {
+        margin: 0;
+      }
+      .prototype-help h3 {
+        font-size: var(--size-body);
+        margin-block: var(--space-6) var(--space-1);
+      }
+      .prototype-help .brand-light,
+      :root[data-theme="light"] .prototype-help .brand-dark {
+        display: none;
+      }
+      :root[data-theme="light"] .prototype-help .brand-light {
+        display: block;
+      }
+      .prototype-help button {
+        color: var(--color-text);
+      }
+      .prototype-help h1:focus {
+        outline: none;
+      }
       #dock .bar canvas {
         height: 26px;
         width: 104px;
@@ -707,7 +792,7 @@
         color: var(--color-text-3);
       }
       #dock > .bar.idle:has(.ask1:not(:placeholder-shown)) {
-        --w: 320 !important;
+        --w: 400 !important;
       }
       .gearb {
         transition:
@@ -2478,6 +2563,8 @@
         z-index: 1;
       }
       .set {
+        max-height: 640px;
+        overflow-y: auto;
         padding: 0 16px 8px;
       }
       .set .ln {
@@ -3020,6 +3107,8 @@
       </div>
       <div id="modes"></div>
     </div>
+    <script src="../app/i18n.js"></script>
+    <script src="../app/help-background.js"></script>
     <script>
       // What someone typed shows as it is, never as markup.
       const plain = (value) =>
@@ -3353,6 +3442,12 @@
         const d = $("#dock");
         if (h == null) return d.classList.add("up");
         d.innerHTML = h;
+        for (const bar of d.querySelectorAll(".bar")) {
+          const label = document.createElement("small");
+          label.className = "mode-label";
+          label.textContent = "Mode: " + prototypeMode().name;
+          bar.append(label);
+        }
         d.classList.remove("up");
       };
       const foot = (r, back = true) =>
@@ -4261,6 +4356,49 @@
         }
       }
       /* ---------- settings ---------- */
+      const prototypeModes = {
+        drive: {
+          name: "Drive",
+          detail:
+            "Parachute can click and type. Your Ask before setting applies.",
+        },
+        guide: {
+          name: "Guide",
+          detail:
+            "Parachute can answer and point things out. It can’t click or type.",
+        },
+        "dry-run": {
+          name: "Dry run",
+          detail:
+            "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.",
+        },
+      };
+      const prototypeMode = () => prototypeModes[S.set.controlMode || "drive"];
+      const prototypeModeRow = () =>
+        `<div class="prototype-mode"><label for="demo-mode">Control mode</label><select id="demo-mode" aria-describedby="demo-mode-note">${Object.entries(
+          prototypeModes,
+        )
+          .map(
+            ([key, m]) =>
+              `<option value="${key}" ${m === prototypeMode() ? "selected" : ""}>${m.name}</option>`,
+          )
+          .join(
+            "",
+          )}</select><small id="demo-mode-note">${prototypeMode().detail}</small></div>`;
+      function prototypeHelp() {
+        const heading = (id, title) =>
+          `<div class="section-title"><h2 id="${id}" tabindex="-1">${title}</h2><img class="brand-dark" src="../app/brand/ai-solution-logo-dark.png" alt="AI Solution, Powered by CollectivIQ"><img class="brand-light" src="../app/brand/ai-solution-logo-light.png" alt="AI Solution, Powered by CollectivIQ"></div>`;
+        $("#over").innerHTML =
+          `<div class="prototype-help" role="dialog" aria-labelledby="help-heading"><h1 id="help-heading" tabindex="-1">How to use</h1><p><a href="#demo-story">The story behind it</a> · <a href="#demo-license">License and trademarks</a></p><h2>Your first request</h2><ol><li>Choose a connection in Settings → Your AI. Built-in commands don’t need one.</li><li>Close private windows before asking your AI about the screen. Settings → Voice shows who hears you.</li><li>Choose a control mode in Settings. The bar shows the current mode.</li><li>Search the command guide to see what a phrase does without running it. <button class="link" data-a="helpCommands">What you can say</button></li><li>Close Settings. Type in the bar and press Send, or use the microphone if available.</li><li>Answers stay silent unless you turn on Settings → Voice → Spoken answers. Leave it off if others can hear your computer.</li><li>When asked, check the action before choosing Allow. Stop ends the task but can’t undo a step.</li></ol><h2>Control mode</h2>${Object.values(
+            prototypeModes,
+          )
+            .map((m) => `<p><b>${m.name}.</b> ${m.detail}</p>`)
+            .join(
+              "",
+            )}${heading("demo-story", "The story behind it")}<div id="demo-background"></div>${heading("demo-license", "License and trademarks")}<div id="demo-credit"></div><p>The code is MIT licensed. The AI Solution logo and the CollectivIQ name are not covered by the MIT license.</p><button class="btn sec" data-a="closeHelp">Close</button></div>`;
+        helpBackground($("#demo-background"), $("#demo-credit"), "en", tr);
+        $("#help-heading").focus();
+      }
       const sw = (on, k, l) =>
         `<button class="sw ${on ? "on" : ""}" data-flip="${k}" role="switch" aria-checked="${!!on}" aria-label="${l}"></button>`;
       const line = (a, b, c) =>
@@ -4281,7 +4419,7 @@
       const PAGES = {
         main() {
           const bad = off("mic") || off("ctl") || off("scr");
-          return `<div class="glass sheet">${bar("idle", "", { close: "idle" })}<div class="set in">${link("Your AI", S.ai + ", " + plain(S.model), "", 'data-pg="ai"')}${link("Voice", !S.voice ? "Off" : S.live || (S.ai === "ChatGPT" && S.set.away) ? "Heard by " + S.ai : "Turned into text on " + here(), "", 'data-pg="voice"')}${link("Ask before", ["Moving, sending, buying, deleting", "Every click and keystroke", "Never asks"][S.set.ask || 0], "", 'data-pg="ask"')}${link("Access", bad ? '<span style="color:var(--color-warn)">Something is off</span>' : "Everything is on", "", 'data-pg="access"')}${link("Shortcut", S.set.keys || keyName(), "", 'data-pg="keys"')}${line(
+          return `<div class="glass sheet">${bar("idle", "", { close: "idle" })}<div class="set in">${link("Your AI", S.ai + ", " + plain(S.model), "", 'data-pg="ai"')}${prototypeModeRow()}${link("What you can say", "First steps and command previews", "", 'data-pg="cmds"')}${link("Voice", !S.voice ? "Off" : S.live || (S.ai === "ChatGPT" && S.set.away) ? "Heard by " + S.ai : "Turned into text on " + here(), "", 'data-pg="voice"')}${link("Ask before", ["Moving, sending, buying, deleting", "Every click and keystroke", "Never asks"][S.set.ask || 0], "", 'data-pg="ask"')}${link("Access", bad ? '<span style="color:var(--color-warn)">Something is off</span>' : "Everything is on", "", 'data-pg="access"')}${link("Shortcut", S.set.keys || keyName(), "", 'data-pg="keys"')}${line(
             "Show Parachute in",
             "",
             `<span class="where" role="group" aria-label="Show Parachute in">${[
@@ -4294,7 +4432,49 @@
                   `<button data-w="${v}" aria-pressed="${S.where === v}">${l}</button>`,
               )
               .join("")}</span>`,
-          )}${line("Open at login", "", sw(S.login, "login", "Open at login"))}${link("More", "", `<span>Version 0.9</span>`, 'data-pg="more"')}</div></div>`;
+          )}${line("Open at login", "", sw(S.login, "login", "Open at login"))}${link("Activity", S.set.history ? "On this device" : "Off", "", 'data-pg="activity"')}${link("More", "", `<span>Version 0.1.0</span>`, 'data-pg="more"')}${link("How to use", "First steps, story and license", "", 'data-a="help"')}</div></div>`;
+        },
+        activity() {
+          const keep = line(
+            "Keep activity on this device",
+            "Up to 200 entries for 30 days. No words, names or pictures.",
+            sw(S.set.history, "history", "Keep activity on this device"),
+          );
+          const rows = S.set.historyRows
+            ? line(
+                "Browser · Type text",
+                "Dec 28, 09:41 · Review shown",
+                "Declined",
+              ) + line("Desktop · Scroll", "Dec 28, 09:40 · No review", "Sent")
+            : "";
+          const tools =
+            link("Export CSV", "", "", 'data-activity="csv"') +
+            link("Export PDF", "", "", 'data-activity="pdf"') +
+            link("Clear activity", "", "", 'data-activity="confirm"');
+          const failed =
+            '<p class="tip w">Activity is unavailable.</p>' +
+            link("Try again", "", "", 'data-activity="retry"') +
+            link("Clear activity", "", "", 'data-activity="confirm"');
+          const clear =
+            '<p class="tip">Clear activity from this device? Exported files won’t change.</p><div class="two">' +
+            b1("Keep activity", 'data-activity="keep"') +
+            b2("Clear activity", 'data-activity="clear"') +
+            "</div>";
+          return page(
+            "Activity",
+            keep +
+              (S.set.historyStatus
+                ? `<p class="tip" role="status">${S.set.historyStatus}</p>`
+                : "") +
+              (S.set.historyConfirm
+                ? clear
+                : S.set.historyError
+                  ? failed
+                  : rows
+                    ? tools + rows
+                    : '<p class="tip">No saved activity.</p>') +
+              '<p class="tip">To undo typing, use Undo in the original app. Parachute can’t tell if another edit came after it.</p>',
+          );
         },
         ai() {
           const gpt = S.ai === "ChatGPT",
@@ -4349,7 +4529,7 @@
         voice() {
           return page(
             "Voice",
-            `${line("Voice", S.voice ? "Say it instead of typing" : "You can still type", sw(S.voice, "voice", "Voice"))}${link("Language", ["Automatic", "English", "日本語", "Español", "العربية"][S.set.lang || 0], "", 'data-pg="lang"')}${line("Start listening when Parachute opens", "", sw(S.set.auto !== false, "auto", "Start listening when Parachute opens"))}${
+            `${line("Voice", S.voice ? "Say it instead of typing" : "You can still type", sw(S.voice, "voice", "Voice"))}${link("Language", ["Automatic", "English", "日本語", "Español", "العربية"][S.set.lang || 0], "", 'data-pg="lang"')}${line("Spoken answers", "Read replies to spoken questions with a voice on this computer.", sw(S.set.spokenAnswers === true, "spokenAnswers", "Spoken answers"))}${line("Start listening when Parachute opens", "", sw(S.set.auto !== false, "auto", "Start listening when Parachute opens"))}${
               S.ai === "ChatGPT"
                 ? line(
                     `Turn speech into text on ${here()}`,
@@ -4497,7 +4677,7 @@
         inst() {
           return page(
             "Instructions",
-            `<textarea class="area" aria-label="Instructions" placeholder="For example: use metric units, and keep emails short.">Keep emails short and friendly. Use metric units.</textarea><p class="tip">Sent to ${S.ai} with your requests. Don’t put passwords here.</p><div class="two" style="padding:4px 0 8px">${b2("Save", 'data-pg="more"')}</div>`,
+            `<textarea class="area" aria-label="Instructions" placeholder="For example: use metric units, and keep emails short.">Keep emails short and friendly. Use metric units.</textarea><p class="tip">Saved instructions go with future requests to whichever AI you choose, even after you switch. Don’t put passwords here.</p><div class="two" style="padding:4px 0 8px">${b2("Save", 'data-pg="more"')}</div>`,
             "more",
           );
         },
@@ -4995,6 +5175,15 @@
         $("#needle").style.top = (1 - i / n) * 368 - 0.7 + "px";
       }
       const A = {
+        help: prototypeHelp,
+        helpCommands() {
+          $("#over").replaceChildren();
+          sett("cmds");
+        },
+        closeHelp() {
+          $("#over").replaceChildren();
+          $('[data-a="help"]')?.focus();
+        },
         gyes() {
           S.perm.scr = true;
           S.perm.ctl = $("#ri").classList.contains("on");
@@ -5253,6 +5442,30 @@
           S.page = b.dataset.pg;
           return V.daily("settings");
         }
+        if (b.dataset.activity) {
+          const action = b.dataset.activity;
+          if (action === "csv" || action === "pdf") {
+            const format = action.toUpperCase();
+            return dock(
+              note(
+                "Export " + format,
+                "Parachute opens a native Save dialog. This preview won’t write a file.",
+                b1("Cancel", 'data-activity="cancel"') +
+                  b2("Save", 'data-activity="saved"'),
+              ),
+            );
+          }
+          S.set.historyStatus = {
+            cancel: "Cancelled",
+            saved: "Export saved.",
+            clear: "Activity cleared.",
+          }[action];
+          S.set.historyConfirm = action === "confirm";
+          if (action === "clear") S.set.historyRows = false;
+          if (action === "clear" || action === "retry")
+            S.set.historyError = false;
+          return V.daily("settings");
+        }
         if (b.dataset.test) {
           S.set.checkFailed = false;
           S.page = "checks";
@@ -5349,6 +5562,7 @@
         }
       });
       document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && $(".prototype-help")) return A.closeHelp();
         if (e.key === "Escape" && !$("#menu").hidden) return V.daily(S.mode);
         if (
           e.key === "Enter" &&
@@ -5927,8 +6141,17 @@
             [
               "settings",
               "Settings",
-              "Eight rows. Each says its current value.",
+              "Control mode shows what the bar can do. How to use opens a reading window.",
               () => sett("main"),
+            ],
+            [
+              "how-to-use",
+              "How to use",
+              "Read the steps, story and license without starting a task.",
+              () => {
+                sett("main");
+                prototypeHelp();
+              },
             ],
             [
               "settings-ai",
@@ -6027,6 +6250,30 @@
               () => {
                 S.set.checkFailed = true;
                 sett("checks");
+              },
+            ],
+            [
+              "settings-activity",
+              "Activity",
+              "Recent actions show their outcome, not their contents. Saving and clearing are separate choices.",
+              () => {
+                S.set.history = S.set.historyRows = true;
+                sett("activity");
+              },
+            ],
+            [
+              "settings-activity-off",
+              "Activity is off",
+              "New profiles save nothing. Turning it off again stops recording but keeps existing entries until they expire.",
+              () => sett("activity"),
+            ],
+            [
+              "settings-activity-error",
+              "Activity is unavailable",
+              "A storage problem offers Try again or Clear activity without interrupting other tasks.",
+              () => {
+                S.set.history = S.set.historyError = true;
+                sett("activity");
               },
             ],
             [
@@ -6447,6 +6694,23 @@
       addEventListener("resize", fit);
       fit();
       document.addEventListener("change", (e) => {
+        if (e.target.id === "demo-mode") {
+          const value = e.target.value;
+          if (Object.hasOwn(prototypeModes, value)) {
+            const rank = ["guide", "dry-run", "drive"];
+            if (
+              rank.indexOf(value) >
+                rank.indexOf(S.set.controlMode || "drive") &&
+              !window.confirm(`Switch to ${prototypeModes[value].name}?`)
+            ) {
+              e.target.value = S.set.controlMode || "drive";
+              return;
+            }
+            S.set.controlMode = value;
+            V.daily("settings");
+            $("#demo-mode").focus();
+          }
+        }
         if (e.target.id === "go1" && e.target.value) openScreen(e.target.value);
       });
       show("welcome");

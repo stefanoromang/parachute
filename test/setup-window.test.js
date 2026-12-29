@@ -20,6 +20,110 @@ Module._load = function (name, ...rest) {
 const { Setup, whenDrawn } = require("../app/setup-window");
 Module._load = load;
 
+test("opening help reuses a read-only reading window and leaves the setup step alone", async () => {
+  const setup = new Setup({ remember: assert.fail });
+  setup.step = "ai";
+  let opens = 0,
+    focuses = 0;
+  let win;
+  setup.create = (file, options) => {
+    assert.equal(file, "help", "not a first-run setup step");
+    assert.equal(options.webPreferences.sandbox, true);
+    assert.equal(options.webPreferences.contextIsolation, true);
+    assert.equal(
+      options.webPreferences.preload,
+      undefined,
+      "no command or setup bridge",
+    );
+    opens++;
+    win = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      isMinimized: () => false,
+      focus: () => focuses++,
+      show() {},
+      close() {
+        this.emit("closed");
+      },
+      webContents: Object.assign(new EventEmitter(), { mainFrame: {} }),
+    });
+    return win;
+  };
+  const closed = setup.open("help");
+  const again = setup.open("help");
+  assert.equal(opens, 1);
+  assert.equal(focuses, 1);
+  assert.equal(setup.step, "ai");
+  assert.equal(
+    setup.owns({
+      sender: win.webContents,
+      senderFrame: win.webContents.mainFrame,
+    }),
+    false,
+  );
+  win.emit("closed");
+  assert.deepEqual(await Promise.all([closed, again]), [undefined, undefined]);
+  const commands = setup.open("help");
+  const guide =
+    require("node:url").pathToFileURL(
+      require("node:path").join(__dirname, "../app/bar.html"),
+    ).href + "#commands";
+  win.webContents.emit("will-navigate", { url: guide });
+  assert.equal(await commands, "commands");
+});
+
+test("the help page and its local command-guide destination are available offline in every app language", () => {
+  const fs = require("node:fs"),
+    path = require("node:path");
+  const { translate } = require("../app/i18n");
+  const file = path.join(__dirname, "../app/help.html");
+  assert.ok(fs.existsSync(file), "How to use has a bundled reading page");
+  const html = fs.readFileSync(file, "utf8");
+  assert.match(html, /href="bar\.html#commands"/);
+  assert.match(html, /href="#story"/);
+  assert.match(html, /href="#notice"/);
+  assert.match(html, /Saad Kamal and Opensky contributors/);
+  assert.match(html, /Stefano Roman and Parachute contributors/);
+  const normalize = (s) => s.replace(/\s+/g, " ").trim();
+  const help = normalize(html);
+  assert.match(help, /remember.*future requests.*whichever AI.*switch/i);
+  assert.match(help, /edit or remove.*Settings → More → Instructions/i);
+  assert.match(help, /clearing Activity doesn’t remove/i);
+  const license = fs.readFileSync(path.join(__dirname, "../LICENSE"), "utf8");
+  for (const paragraph of license.split("\n\n").slice(2))
+    assert.ok(
+      normalize(html).includes(normalize(paragraph)),
+      "MIT terms match LICENSE",
+    );
+  for (const [, src] of html.matchAll(/(?:href|src)="([^"#]+)(?:#[^"]*)?"/g)) {
+    assert.ok(fs.existsSync(path.resolve(path.dirname(file), src)), src);
+  }
+  const summary = html.replace(
+    /<div lang="en" class="license">[\s\S]*?<\/div>/,
+    "",
+  );
+  for (const key of [
+    "How to use",
+    "Control mode",
+    "Mode: {mode}",
+    "Drive",
+    "Guide",
+    "Dry run",
+    "First steps, story and license",
+    "Unavailable in Guide",
+    ...Array.from(
+      summary.matchAll(
+        /<(?:h[123]|li|p|a|summary|button|span|dt|dd)\b[^>]*>([^<]+)</g,
+      ),
+      (m) => m[1].trim().replace(/\s+/g, " "),
+    ),
+  ]) {
+    if (!key || key.startsWith("Copyright (c)") || key === "Parachute")
+      continue;
+    for (const locale of ["ko", "zh-Hans", "zh-Hant"])
+      assert.notEqual(translate(locale, key), key, `${locale}: ${key}`);
+  }
+});
+
 // With a scale like 175%, the window lands on whole pixels and Electron reports
 // the smallest size that holds them all. That can be one more than it was given.
 test("the practice panel keeps its width while it follows its text", (t) => {

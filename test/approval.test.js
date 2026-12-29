@@ -514,6 +514,27 @@ test("“Accept All” that Parachute can’t read can be allowed by voice", () 
   }
 });
 
+test("an unnamed click describes its actual location without borrowing the model's label", () => {
+  const step = {
+    action: "right_click",
+    x: 250,
+    y: 750,
+    text: "unverified name",
+  };
+  const q = question({ step, app: { name: "Editor" } }, tr);
+  for (const value of [q.details, q.alt]) {
+    assert.match(value, /25%.*75%/);
+    assert.doesNotMatch(value, /unverified name/);
+  }
+  assert.match(q.details, /Editor/);
+  const named = question(
+    { step, item: { name: "Save As" }, browser: true },
+    tr,
+  );
+  assert.match(named.alt, /Save As/);
+  assert.doesNotMatch(named.alt, /25%/); // Browser coordinates are relative to its crop, not the screen.
+});
+
 test("the question names the action and shows the exact words", () => {
   const send = question(
     { step: click(), item: item("Send"), kind: "send", app: chat, words: "Hi" },

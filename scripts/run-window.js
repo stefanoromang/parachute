@@ -8,7 +8,7 @@ const { usesX11Overlay } = require("../app/gnome");
 const name = process.argv[2];
 if (name === "windows-arrows" || name === "windows-readback")
   require("./windows-arrow-fixture").checkRunner(process);
-else if (name === "x11-capture")
+else if (["x11-capture", "smoke-everyday"].includes(name))
   require("./x11-capture").checkXvfb(process.env);
 else if (
   !["desktop-bench-window", "browser-smoke", "check-scroll-pictures"].includes(

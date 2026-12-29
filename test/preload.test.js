@@ -75,10 +75,11 @@ test("the bar receives UI data without the privileged Electron event", () => {
   assert.deepEqual(received, ["status", "Ready"]);
 });
 
-function review(decode, tall = 0) {
+function review(decode, tall = 0, proposal = {}) {
   const sent = [];
   const handlers = {};
   const elements = { preview: { decode, naturalWidth: 240 } };
+  let focused, keydown;
   load(
     "controls/review-preload.js",
     {
@@ -90,9 +91,15 @@ function review(decode, tall = 0) {
     },
     {
       documentElement: { classList: { add() {} } },
+      addEventListener(name, cb) {
+        if (name === "keydown") keydown = cb;
+      },
       getElementById: (id) =>
         (elements[id] ??= Object.assign(elements[id] ?? {}, {
           setAttribute() {},
+          focus() {
+            focused = id;
+          },
           scrollHeight: id === "details" ? tall : 0,
           clientHeight: 0,
           scrollTop: 0,
@@ -105,9 +112,17 @@ function review(decode, tall = 0) {
     {
       picture: "sample",
       details: "<b>sample</b>",
+      ...proposal,
     },
   );
-  return { sent, elements, ready, page: () => handlers.page() };
+  return {
+    sent,
+    elements,
+    ready,
+    page: () => handlers.page(),
+    focused: () => focused,
+    key: (e) => keydown?.({ ...e, preventDefault() {}, stopPropagation() {} }),
+  };
 }
 
 test("a broken preview cancels the action without enabling approval", async () => {
@@ -117,6 +132,24 @@ test("a broken preview cancels the action without enabling approval", async () =
   await ready;
   assert.deepEqual(sent, [["parachute:review", false]]);
   assert.equal(elements.allow.onclick, undefined);
+});
+
+test("local keyboard review starts on Cancel, exposes the crop description, and Escape can only decline", async () => {
+  const s = review(async () => {}, 0, {
+    localKeys: true,
+    alt: "Marked position: 25% across, 75% down.",
+  });
+  await s.ready;
+  assert.equal(s.focused(), "cancel");
+  assert.equal(
+    s.elements.preview.alt,
+    "Marked position: 25% across, 75% down.",
+  );
+  s.elements.allow.onclick({ isTrusted: false });
+  s.key({ key: "Enter", isTrusted: true });
+  assert.ok(!s.sent.some(([name]) => name === "parachute:review"));
+  s.key({ key: "Escape", isTrusted: true });
+  assert.deepEqual(s.sent.at(-1), ["parachute:review", false]);
 });
 
 test("approval waits for the preview and ignores synthetic clicks", async () => {
@@ -133,9 +166,20 @@ test("approval waits for the preview and ignores synthetic clicks", async () => 
   assert.deepEqual(sent.at(-1), ["parachute:review", true]);
 });
 
-test("long text has to be read to its end before Allow works", async () => {
-  const { sent, elements, ready, page } = review(async () => {}, 900);
+test("the review preload renders the long Dry run literal as text; Run stays disabled until the end", async () => {
+  const { question } = require("../app/controls/question");
+  const text = "x".repeat(4500) + "<b>FINAL AMOUNT: 120</b>";
+  const words = question(
+    { step: { action: "preview" }, batch: [{ action: "type", text }] },
+    (s) => s,
+  );
+  const { sent, elements, ready, page } = review(async () => {}, 900, {
+    ...words,
+    picture: undefined,
+  });
   await ready;
+  assert.ok(elements.details.textContent.endsWith(text));
+  assert.equal(elements.allow.textContent, "Run");
   assert.notEqual(elements.allow.disabled, false);
   assert(!sent.some(([name]) => name === "parachute:read"));
   elements.details.clientHeight = 160;

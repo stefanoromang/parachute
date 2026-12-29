@@ -1,4 +1,172 @@
 const korean = {
+  "Tab to a button. Enter or Space chooses it. Esc cancels.":
+    "Tab으로 버튼을 이동하고 Enter 또는 스페이스바로 선택하세요. Esc를 누르면 취소합니다.",
+  "Parachute can’t verify where input would return. Complete this step yourself.":
+    "입력이 돌아갈 창을 확인할 수 없습니다. 이 단계는 직접 진행하세요.",
+  "Marked position: {x}% across and {y}% down the shared view.":
+    "표시 위치: 공유 화면 왼쪽에서 {x}%, 위에서 {y}% 지점입니다.",
+  "Screen crop around “{name}”.": "“{name}” 주변의 화면 일부입니다.",
+  "Screen crop around the proposed click.":
+    "클릭 예정 위치 주변의 화면 일부입니다.",
+  "Screen region to copy to the clipboard.":
+    "클립보드에 복사할 화면 영역입니다.",
+  "Control mode": "제어 모드",
+  "Mode: {mode}": "모드: {mode}",
+  Drive: "직접 실행",
+  Guide: "안내",
+  "Dry run": "미리보기",
+  "Unavailable in Guide": "안내 모드에서는 사용할 수 없음",
+  "Parachute can click and type. Your Ask before setting applies.":
+    "Parachute가 클릭하거나 입력할 수 있습니다. ‘먼저 확인할 작업’ 설정이 적용됩니다.",
+  "Parachute can answer and point things out. It can’t click or type.":
+    "Parachute가 답하거나 화면에서 위치를 가리킬 수 있습니다. 클릭이나 입력은 할 수 없습니다.",
+  "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.":
+    "각 단계 묶음은 사용자가 ‘실행’을 선택해야 시작됩니다. 민감한 단계는 별도로 승인해야 할 수 있습니다.",
+  "How to use": "사용 방법",
+  "First steps, story and license": "시작 방법, 개발 배경과 라이선스",
+  "The story behind it": "개발 배경",
+  "License and trademarks": "라이선스와 상표",
+  "Close private windows before asking your AI about the screen. Settings → Voice shows who hears you.":
+    "AI에 화면에 관해 묻기 전에 비공개 창을 닫으세요. 설정 → 음성에서 음성이 어디로 전달되는지 확인할 수 있습니다.",
+  "Choose a control mode in Settings. The bar shows the current mode.":
+    "설정에서 제어 모드를 선택하세요. 현재 모드는 명령 막대에 표시됩니다.",
+  "Search the command guide to see what a phrase does without running it.":
+    "명령 안내에서 원하는 표현을 검색하면 실행하지 않고도 어떤 동작인지 확인할 수 있습니다.",
+  "Choose Cancel if the steps aren’t what you want. Run applies only to the group you just read.":
+    "원하는 단계가 아니면 ‘취소’를 선택하세요. ‘실행’은 방금 확인한 단계 묶음에만 적용됩니다.",
+  "Why we built Parachute, in 3 steps": "Parachute를 만든 이유, 세 가지 이야기",
+  "Spoiler: the budget was easier to read than the menu. 😅":
+    "미리 말하자면, 메뉴를 찾는 것보다 예산표를 읽는 게 더 쉬웠습니다. 😅",
+  "😩 Step 1: The Problem": "😩 1단계: 문제",
+  "“Which button gets me back to the numbers?”":
+    "“어떤 버튼을 눌러야 보던 숫자로 돌아가지?”",
+  "With a monthly budget open, we can spot a total that looks wrong before we can find the row behind it. We scroll past groceries, hunt for the search box, then lose the total while checking the numbers. Each time the question changes, we have to find our place again.":
+    "월별 예산표를 열면 이상한 합계가 먼저 눈에 들어오지만, 원인이 된 행을 찾기는 쉽지 않습니다. 식료품비 항목을 지나쳐 검색창을 찾다가 숫자를 대조할 때쯤엔 합계가 어디 있었는지 잊습니다. 다른 항목이 궁금해질 때마다 보던 곳부터 다시 찾아야 합니다.",
+  "Small detours. Same spreadsheet.":
+    "잠깐씩 돌아갑니다. 같은 예산표 안에서요.",
+  "💡 Step 2: The Idea": "💡 2단계: 아이디어",
+  "“What if we could just ask where?”": "“그냥 어디 있는지 물어보면 안 될까?”",
+  "On the AI Solutions team, we wanted to ask about the sheet without writing out which row, column and menu to open. Sometimes pointing to the search box is enough. If you want the AI to make an edit, you should be able to read its next steps before your hands leave the keyboard.":
+    "저희 AI Solutions 팀은 어느 행, 열, 메뉴를 열지 일일이 적지 않고도 예산표에 대해 물어보고 싶었습니다. 때로는 검색창의 위치만 알려 줘도 충분합니다. AI에 수정을 맡길 때도 키보드에서 손을 떼기 전에 다음에 할 일을 읽어 볼 수 있어야 합니다.",
+  "Point first. Decide who clicks.":
+    "위치부터 확인하세요. 누가 클릭할지는 그다음입니다.",
+  "🚀 Step 3: The Solution Delivered": "🚀 3단계: 구현한 해결책",
+  "“We put that choice in the bar.”":
+    "“명령 막대에서 선택할 수 있게 했습니다.”",
+  "We built Parachute so you can ask CollectivIQ or a local model about the screen. Guide can mark the button and leave the click to you. Dry run shows a group of steps and waits for Run; Drive can click and type, with Stop still in the bar.":
+    "저희는 화면에 관해 CollectivIQ나 로컬 모델에 물어볼 수 있도록 Parachute를 만들었습니다. 안내 모드에서는 버튼에 표시만 하고 클릭은 사용자에게 맡깁니다. 미리보기 모드에서는 단계 묶음을 보여 주고 ‘실행’을 기다립니다. 직접 실행 모드에서는 대신 클릭하고 입력하며 명령 막대에는 ‘중지’가 그대로 있습니다.",
+  "Your screen. Your call.": "당신의 화면입니다. 결정도 당신이 합니다.",
+  "Use the time you save finding a button to decide what the numbers mean.":
+    "버튼을 찾는 데 들였던 시간을 이제 숫자의 의미를 살피는 데 쓰세요.",
+  "Inspired by {projects}": "{projects}에서 영감을 받았습니다",
+  "Parachute’s code began from {upstream}’s.":
+    "Parachute의 코드는 {upstream}의 코드에서 시작했습니다.",
+  "You may use, change and share the code under the MIT license. Keep the copyright and permission notices with copies. The software comes without warranty.":
+    "MIT 라이선스에 따라 코드를 사용, 수정, 공유할 수 있습니다. 사본에는 저작권 표시와 허가 고지를 포함하세요. 이 소프트웨어에는 보증이 제공되지 않습니다.",
+  "The MIT license does not cover the AI Solution logo or the CollectivIQ name. They belong to their owner.":
+    "AI Solution 로고와 CollectivIQ 명칭에는 MIT 라이선스가 적용되지 않습니다. 해당 권리는 권리자에게 있습니다.",
+  "Read the MIT license (English)": "MIT 라이선스 원문 읽기(영어)",
+  "Back to top": "맨 위로",
+  "Run these steps?": "이 단계를 실행할까요?",
+  "Switch to Drive?": "직접 실행 모드로 바꿀까요?",
+  "Switch to Dry run?": "미리보기 모드로 바꿀까요?",
+  "Parachute can act without previewing each group.":
+    "각 단계 묶음을 미리 보지 않고도 Parachute가 동작할 수 있습니다.",
+  "Parachute can act after you review each group.":
+    "각 단계 묶음을 확인한 뒤 Parachute가 동작할 수 있습니다.",
+  Run: "실행",
+  "Switch mode": "모드 변경",
+  "{keys} confirms. Esc cancels.": "{keys}로 확인하고 Esc로 취소합니다.",
+  "Preview cancelled.": "미리보기를 취소했습니다.",
+  "Switch to Drive to do this.": "이 작업을 하려면 직접 실행 모드로 바꾸세요.",
+  "Open app or folder": "앱 또는 폴더 열기",
+  "Copy screen to clipboard": "화면을 클립보드에 복사",
+  "Show label": "레이블 표시",
+  "Draw box": "상자 그리기",
+  "Draw line": "선 그리기",
+  "Show numbers": "번호 표시",
+  "Hide numbers": "번호 숨기기",
+  "Look closer": "확대해서 보기",
+  "Check for control": "항목 확인",
+  "Wait for control": "항목 기다리기",
+  "Learn workflow": "워크플로 학습",
+  "Save workflow": "워크플로 저장",
+  "Delete workflow": "워크플로 삭제",
+  "Open site": "사이트 열기",
+  "Close browser": "브라우저 닫기",
+  "Click browser control": "브라우저 항목 클릭",
+  "Replace browser text": "브라우저 텍스트 바꾸기",
+  "Choose browser option": "브라우저 옵션 선택",
+  Activity: "활동 기록",
+  "Confirmations and any spoken answers you enable":
+    "음성 안내 및 직접 켠 답변 읽기",
+  "Answers stay silent unless you turn on Settings → Voice → Spoken answers. Leave it off if others can hear your computer.":
+    "설정 → 음성 → 답변 읽어 주기를 켜야 답변을 소리 내어 읽습니다. 다른 사람이 들을 수 있는 곳에서는 꺼 두세요.",
+  "Spoken answers": "답변 읽어 주기",
+  "Reading answer": "답변 읽는 중",
+  "Parachute couldn’t read this answer aloud.":
+    "Parachute가 이 답변을 소리 내어 읽지 못했습니다.",
+  "No local voice is available. Answers stay on screen.":
+    "이 컴퓨터에서 사용할 수 있는 음성이 없습니다. 답변은 화면에 표시됩니다.",
+  "Available when speech is turned into text on this computer.":
+    "이 컴퓨터에서 음성을 텍스트로 변환할 때 사용할 수 있습니다.",
+  "Read replies to spoken questions with a voice on this computer.":
+    "음성으로 질문하면 이 컴퓨터에 설치된 음성으로 답변을 읽어 줍니다.",
+  "On this device": "이 기기에 저장",
+  "Keep activity on this device": "이 기기에 활동 기록 저장",
+  "Up to 200 entries for 30 days. No words, names or pictures.":
+    "최대 200건을 30일간 저장합니다. 입력 내용, 이름, 이미지는 저장하지 않습니다.",
+  "Export CSV": "CSV 내보내기",
+  "Export PDF": "PDF 내보내기",
+  "Clear activity": "활동 기록 지우기",
+  "Keep activity": "기록 유지",
+  "Clear activity from this device?": "이 기기의 활동 기록을 지울까요?",
+  "Exported files won’t change.": "이미 내보낸 파일은 그대로 남습니다.",
+  "Activity is unavailable.": "활동 기록에 접근할 수 없습니다.",
+  "Couldn’t save the export.": "내보낼 파일을 저장하지 못했습니다.",
+  "No saved activity.": "저장된 활동 기록이 없습니다.",
+  "Saved entries: {count}": "저장된 기록: {count}건",
+  "Some activity couldn’t be saved.": "일부 활동 기록을 저장하지 못했습니다.",
+  "Export saved.": "내보낸 파일을 저장했습니다.",
+  "Activity cleared.": "활동 기록을 지웠습니다.",
+  "To undo typing, use Undo in the original app. Parachute can’t tell if another edit came after it.":
+    "입력을 되돌리려면 입력했던 앱에서 실행 취소를 사용하세요. Parachute는 그 뒤에 다른 편집이 있었는지 알 수 없습니다.",
+  "Downloading Data in PDF": "데이터를 PDF로 내려받는 중",
+  "Downloading Data File": "데이터 파일을 내려받는 중",
+  "Review shown": "확인 창 표시됨",
+  "No review": "확인 창 없음",
+  "Time (UTC)": "시간(UTC)",
+  Category: "분류",
+  Action: "동작",
+  Outcome: "결과",
+  Review: "확인 창",
+  Browser: "브라우저",
+  Desktop: "데스크톱",
+  Workflow: "워크플로",
+  Completed: "완료됨",
+  Sent: "전달됨",
+  Unconfirmed: "결과 미확인",
+  Declined: "거절됨",
+  "Timed out": "시간 초과",
+  "Not completed": "완료되지 않음",
+  "No change": "변경 없음",
+  "Draw a box": "상자 그리기",
+  Click: "클릭",
+  "Copy image": "이미지 복사",
+  "Double-click": "두 번 클릭",
+  "Action group": "동작 묶음",
+  "Point out": "가리키기",
+  Underline: "밑줄 긋기",
+  "Move pointer": "포인터 이동",
+  Open: "열기",
+  "Press keys": "키 누르기",
+  "Record screen": "화면 녹화",
+  "Right-click": "마우스 오른쪽 클릭",
+  "Run workflow": "워크플로 실행",
+  Scroll: "스크롤",
+  "Choose option": "항목 선택",
+  "Type text": "텍스트 입력",
+  Wait: "대기",
   "Parachute checks one picture of your screen on this computer, then discards it.":
     "Parachute가 이 컴퓨터에서 화면을 한 번 캡처해 확인한 뒤 삭제합니다.",
   "Check screen": "화면 확인",
@@ -718,6 +886,29 @@ const korean = {
   "Use the phrases as written. Settings → Voice shows who hears spoken requests.":
     "예시의 표현을 그대로 사용하세요. 음성 요청이 어디로 가는지는 설정 → 음성에서 확인할 수 있습니다.",
   Instructions: "지침",
+  "Add this to Instructions?": "지침에 이 내용을 추가할까요?",
+  "Current AI: {service}": "현재 AI: {service}",
+  "Type “remember” followed by one line. Read it before choosing Allow.":
+    "“remember” 뒤에 한 줄을 입력하세요. 허용을 누르기 전에 내용을 확인하세요.",
+  "Saved instructions go with future requests to whichever AI you choose, even after you switch.":
+    "저장한 지침은 앞으로 요청할 때마다 선택한 AI에 전송됩니다. 다른 AI로 바꿔도 마찬가지입니다.",
+  "Edit or remove saved lines in Settings → More → Instructions. Clearing Activity doesn’t remove them.":
+    "저장한 내용은 설정 → 더 보기 → 지침에서 수정하거나 삭제하세요. 활동 기록을 지워도 지침은 남습니다.",
+  "Follow “remember” with one line of text.":
+    "“remember” 뒤에 지침을 한 줄로 입력하세요.",
+  "Already in Instructions.": "이미 지침에 있는 내용입니다.",
+  "Instructions can hold 3,000 characters in total. Shorten the line or edit Instructions.":
+    "지침은 총 3,000자까지 저장할 수 있습니다. 내용을 줄이거나 기존 지침을 수정하세요.",
+  "Instruction not saved.": "지침을 저장하지 않았습니다.",
+  "Instructions changed. Try the command again.":
+    "지침이 변경되었습니다. 명령을 다시 입력하세요.",
+  "Instruction saved.": "지침을 저장했습니다.",
+  "Couldn’t save the instruction. Try again.":
+    "지침을 저장하지 못했습니다. 다시 시도하세요.",
+  "Instructions changed. Reopen Instructions before saving.":
+    "지침이 변경되었습니다. 저장하기 전에 지침을 다시 여세요.",
+  "In the bar, type “remember” followed by a line to review it before saving.":
+    "입력창에 “remember”와 지침 한 줄을 입력하면 저장하기 전에 내용을 확인할 수 있습니다.",
   "How Parachute should work with you": "Parachute가 작업하는 방식",
   "Pause when I move the mouse": "마우스를 움직이면 일시 정지",
   Easily: "민감하게",
@@ -731,8 +922,7 @@ const korean = {
   "Set up again": "다시 설정하기",
   "For example: use metric units, and keep emails short.":
     "예: 미터법을 사용하고 이메일은 짧게 써 주세요.",
-  "Sent to {service} with your requests. Don’t put passwords here.":
-    "요청과 함께 {service}(으)로 전송됩니다. 비밀번호는 입력하지 마세요.",
+  "Don’t put passwords here.": "비밀번호는 입력하지 마세요.",
   Save: "저장",
   "Check GitHub for a newer version. Nothing is downloaded or installed.":
     "GitHub에서 새 버전이 있는지 확인합니다. 업데이트를 다운로드하거나 설치하지 않습니다.",
@@ -941,7 +1131,6 @@ const korean = {
   Settings: "설정",
   Appearance: "화면 모드",
   Sound: "소리",
-  "Spoken appearance changes": "화면 모드 변경 시 음성 안내",
   Light: "라이트",
   Dark: "다크",
   System: "시스템",
@@ -1181,6 +1370,168 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  "Tab to a button. Enter or Space chooses it. Esc cancels.":
+    "按 Tab 切换按钮，按 Enter 或空格选择，按 Esc 取消。",
+  "Parachute can’t verify where input would return. Complete this step yourself.":
+    "无法确认输入会返回哪个窗口。请手动完成此步骤。",
+  "Marked position: {x}% across and {y}% down the shared view.":
+    "标记位置：距共享画面左边 {x}%，距上方 {y}%。",
+  "Screen crop around “{name}”.": "“{name}”周围的屏幕截图。",
+  "Screen crop around the proposed click.": "拟点击位置周围的屏幕截图。",
+  "Screen region to copy to the clipboard.": "要复制到剪贴板的屏幕区域。",
+  "Control mode": "控制模式",
+  "Mode: {mode}": "模式：{mode}",
+  Drive: "直接执行",
+  Guide: "引导",
+  "Dry run": "预演",
+  "Unavailable in Guide": "引导模式下不可用",
+  "Parachute can click and type. Your Ask before setting applies.":
+    "Parachute 可以点击和输入文字，并遵循你的“操作前询问”设置。",
+  "Parachute can answer and point things out. It can’t click or type.":
+    "Parachute 可以回答问题，也可以指出屏幕上的位置，但不能点击或输入文字。",
+  "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.":
+    "每组步骤都会等你选择“执行”才开始。敏感步骤可能仍需单独批准。",
+  "How to use": "使用指南",
+  "First steps, story and license": "入门步骤、开发缘起和许可说明",
+  "The story behind it": "开发缘起",
+  "License and trademarks": "许可证和商标",
+  "Close private windows before asking your AI about the screen. Settings → Voice shows who hears you.":
+    "向 AI 询问屏幕上的内容前，请先关闭含有私人信息的窗口。你可以在「设置 → 语音」中查看谁会收到你的语音。",
+  "Choose a control mode in Settings. The bar shows the current mode.":
+    "在设置中选择控制模式。命令栏会显示当前模式。",
+  "Search the command guide to see what a phrase does without running it.":
+    "在命令指南中搜索短语，即可查看它的作用，不会执行命令。",
+  "Choose Cancel if the steps aren’t what you want. Run applies only to the group you just read.":
+    "如果步骤不符合你的预期，选择“取消”。选择“执行”只会运行你刚查看的这一组步骤。",
+  "Why we built Parachute, in 3 steps": "三个片段，讲述 Parachute 的由来",
+  "Spoiler: the budget was easier to read than the menu. 😅":
+    "先剧透一下：预算表比菜单还好懂。😅",
+  "😩 Step 1: The Problem": "😩 第一步：问题在哪儿",
+  "“Which button gets me back to the numbers?”":
+    "“点哪个按钮才能回到刚看的数字？”",
+  "With a monthly budget open, we can spot a total that looks wrong before we can find the row behind it. We scroll past groceries, hunt for the search box, then lose the total while checking the numbers. Each time the question changes, we have to find our place again.":
+    "打开月度预算表，哪个合计不对劲一眼就能看出来，找出是哪一行出了问题却没那么快。我们滚过食品杂货那一栏，四处找搜索框，等到核对数字时，却又找不到刚才看的合计了。每换一个问题，就得重新找回刚才的位置。",
+  "Small detours. Same spreadsheet.": "总在绕小弯。还是那张表。",
+  "💡 Step 2: The Idea": "💡 第二步：我们的想法",
+  "“What if we could just ask where?”": "“能不能直接问它在哪里？”",
+  "On the AI Solutions team, we wanted to ask about the sheet without writing out which row, column and menu to open. Sometimes pointing to the search box is enough. If you want the AI to make an edit, you should be able to read its next steps before your hands leave the keyboard.":
+    "我们 AI Solutions 团队希望直接问表里的内容，不必先把要打开的行、列和菜单一一写出来。有时候，指出搜索框在哪儿就够了。如果你想请 AI 代为修改，也应该能在双手离开键盘之前，看清它接下来要做什么。",
+  "Point first. Decide who clicks.": "先指出位置。再决定谁来点。",
+  "🚀 Step 3: The Solution Delivered": "🚀 第三步：做出来的工具",
+  "“We put that choice in the bar.”": "“我们把选择放进了命令栏。”",
+  "We built Parachute so you can ask CollectivIQ or a local model about the screen. Guide can mark the button and leave the click to you. Dry run shows a group of steps and waits for Run; Drive can click and type, with Stop still in the bar.":
+    "我们做了 Parachute，让你能向 CollectivIQ 或本地模型询问屏幕上的内容。引导模式可以标出按钮，留给你自己点击。预演模式会列出一组步骤，等你选择“执行”；直接执行模式可以代你点击和输入，命令栏里的“停止”始终可用。",
+  "Your screen. Your call.": "你的屏幕。由你决定。",
+  "Use the time you save finding a button to decide what the numbers mean.":
+    "把找按钮省下来的时间，用来想想这些数字说明了什么。",
+  "Inspired by {projects}": "灵感来自{projects}",
+  "Parachute’s code began from {upstream}’s.":
+    "Parachute 的代码源自 {upstream} 的代码。",
+  "You may use, change and share the code under the MIT license. Keep the copyright and permission notices with copies. The software comes without warranty.":
+    "你可以按照 MIT 许可证使用、修改和分享代码。副本中须保留版权声明和许可声明。本软件不提供任何担保。",
+  "The MIT license does not cover the AI Solution logo or the CollectivIQ name. They belong to their owner.":
+    "MIT 许可证不涵盖 AI Solution 标志或 CollectivIQ 名称。相关权利归其所有者。",
+  "Read the MIT license (English)": "阅读 MIT 许可证原文（英文）",
+  "Back to top": "返回顶部",
+  "Run these steps?": "执行这些步骤？",
+  "Switch to Drive?": "切换到直接执行模式？",
+  "Switch to Dry run?": "切换到预演模式？",
+  "Parachute can act without previewing each group.":
+    "Parachute 无需逐组预览即可执行操作。",
+  "Parachute can act after you review each group.":
+    "你逐组确认后，Parachute 才能执行操作。",
+  Run: "执行",
+  "Switch mode": "切换模式",
+  "{keys} confirms. Esc cancels.": "按 {keys} 确认，按 Esc 取消。",
+  "Preview cancelled.": "已取消预览。",
+  "Switch to Drive to do this.": "请先切换到直接执行模式。",
+  "Open app or folder": "打开应用或文件夹",
+  "Copy screen to clipboard": "将屏幕图像复制到剪贴板",
+  "Show label": "显示标签",
+  "Draw box": "画框",
+  "Draw line": "画线",
+  "Show numbers": "显示编号",
+  "Hide numbers": "隐藏编号",
+  "Look closer": "放大查看",
+  "Check for control": "检查控件",
+  "Wait for control": "等待控件",
+  "Learn workflow": "学习工作流",
+  "Save workflow": "保存工作流",
+  "Delete workflow": "删除工作流",
+  "Open site": "打开网站",
+  "Close browser": "关闭浏览器",
+  "Click browser control": "点击网页控件",
+  "Replace browser text": "替换网页文本",
+  "Choose browser option": "选择网页选项",
+  Activity: "活动记录",
+  "Confirmations and any spoken answers you enable":
+    "播放语音提示，以及你主动开启的回答朗读",
+  "Answers stay silent unless you turn on Settings → Voice → Spoken answers. Leave it off if others can hear your computer.":
+    "只有在设置 → 语音 → 朗读回答中开启后，才会朗读回答。如果旁人能听到电脑的声音，请保持关闭。",
+  "Spoken answers": "朗读回答",
+  "Reading answer": "正在朗读回答",
+  "Parachute couldn’t read this answer aloud.": "Parachute 未能朗读这条回答。",
+  "No local voice is available. Answers stay on screen.":
+    "这台电脑上没有可用的本地语音。回答仍会显示在屏幕上。",
+  "Available when speech is turned into text on this computer.":
+    "在这台电脑上将语音转换为文字时可用。",
+  "Read replies to spoken questions with a voice on this computer.":
+    "用这台电脑上安装的语音朗读语音提问的回答。",
+  "On this device": "保存在此设备上",
+  "Keep activity on this device": "在此设备上保存活动记录",
+  "Up to 200 entries for 30 days. No words, names or pictures.":
+    "最多保存 200 条记录，保留 30 天。不保存文字、名称或图片。",
+  "Export CSV": "导出 CSV",
+  "Export PDF": "导出 PDF",
+  "Clear activity": "清除活动记录",
+  "Keep activity": "保留记录",
+  "Clear activity from this device?": "要清除此设备上的活动记录吗？",
+  "Exported files won’t change.": "已导出的文件不受影响。",
+  "Activity is unavailable.": "无法访问活动记录。",
+  "Couldn’t save the export.": "未能保存导出的文件。",
+  "No saved activity.": "尚无活动记录。",
+  "Saved entries: {count}": "已保存的记录：{count} 条",
+  "Some activity couldn’t be saved.": "部分活动记录未能保存。",
+  "Export saved.": "导出文件已保存。",
+  "Activity cleared.": "活动记录已清除。",
+  "To undo typing, use Undo in the original app. Parachute can’t tell if another edit came after it.":
+    "要撤销输入，请在原应用中使用“撤销”。Parachute 无法判断之后是否还有其他编辑。",
+  "Downloading Data in PDF": "正在下载 PDF 数据",
+  "Downloading Data File": "正在下载数据文件",
+  "Review shown": "已显示确认窗口",
+  "No review": "未显示确认窗口",
+  "Time (UTC)": "时间（UTC）",
+  Category: "类别",
+  Action: "操作",
+  Outcome: "结果",
+  Review: "确认窗口",
+  Browser: "浏览器",
+  Desktop: "桌面",
+  Workflow: "工作流",
+  Completed: "已完成",
+  Sent: "已发出",
+  Unconfirmed: "结果未确认",
+  Declined: "已拒绝",
+  "Timed out": "已超时",
+  "Not completed": "未完成",
+  "No change": "没有更改",
+  "Draw a box": "画框",
+  Click: "点击",
+  "Copy image": "复制图片",
+  "Double-click": "双击",
+  "Action group": "一组操作",
+  "Point out": "标出位置",
+  Underline: "画下划线",
+  "Move pointer": "移动指针",
+  Open: "打开",
+  "Press keys": "按键",
+  "Record screen": "录制屏幕",
+  "Right-click": "右键点击",
+  "Run workflow": "运行工作流",
+  Scroll: "滚动",
+  "Choose option": "选择选项",
+  "Type text": "输入文字",
+  Wait: "等待",
   "Parachute checks one picture of your screen on this computer, then discards it.":
     "Parachute 会在这台电脑上检查一张屏幕截图，然后将其删除。",
   "Check screen": "检查屏幕",
@@ -1838,6 +2189,27 @@ const simplifiedChinese = {
   "Use the phrases as written. Settings → Voice shows who hears spoken requests.":
     "请使用示例中的原文。在“设置 → 语音”中可以查看谁会听到你的语音请求。",
   Instructions: "指令",
+  "Add this to Instructions?": "将这行文字添加到指令中？",
+  "Current AI: {service}": "当前 AI：{service}",
+  "Type “remember” followed by one line. Read it before choosing Allow.":
+    "输入“remember”，后跟一行文字。核对内容后再选择“允许”。",
+  "Saved instructions go with future requests to whichever AI you choose, even after you switch.":
+    "今后的请求都会把已保存的指令发给你选择的 AI。切换 AI 后，新选择的 AI 也会收到这些指令。",
+  "Edit or remove saved lines in Settings → More → Instructions. Clearing Activity doesn’t remove them.":
+    "前往“设置 → 更多 → 指令”编辑或删除已保存的内容。清除活动记录不会删除这些指令。",
+  "Follow “remember” with one line of text.": "请在“remember”后输入一行文字。",
+  "Already in Instructions.": "指令中已有这行文字。",
+  "Instructions can hold 3,000 characters in total. Shorten the line or edit Instructions.":
+    "指令总共最多可存储 3,000 个字符。请缩短这一行或编辑现有指令。",
+  "Instruction not saved.": "未保存这条指令。",
+  "Instructions changed. Try the command again.":
+    "指令已更改。请重新输入命令。",
+  "Instruction saved.": "指令已保存。",
+  "Couldn’t save the instruction. Try again.": "无法保存指令。请重试。",
+  "Instructions changed. Reopen Instructions before saving.":
+    "指令已更改。请重新打开“指令”后再保存。",
+  "In the bar, type “remember” followed by a line to review it before saving.":
+    "在输入栏中输入“remember”，后跟一行文字，即可在保存前核对内容。",
   "How Parachute should work with you": "Parachute 应如何配合你",
   "Pause when I move the mouse": "移动鼠标时暂停",
   Easily: "灵敏",
@@ -1851,8 +2223,7 @@ const simplifiedChinese = {
   "Set up again": "重新设置",
   "For example: use metric units, and keep emails short.":
     "例如：使用公制单位，邮件尽量简短。",
-  "Sent to {service} with your requests. Don’t put passwords here.":
-    "会随你的请求发送给 {service}。请勿填写密码。",
+  "Don’t put passwords here.": "请勿填写密码。",
   Save: "保存",
   "Check GitHub for a newer version. Nothing is downloaded or installed.":
     "在 GitHub 上检查是否有新版本。不会下载或安装更新。",
@@ -2016,7 +2387,6 @@ const simplifiedChinese = {
   Settings: "设置",
   Appearance: "外观",
   Sound: "声音",
-  "Spoken appearance changes": "切换外观时播放语音提示",
   Light: "浅色",
   Dark: "深色",
   System: "跟随系统",
@@ -2310,6 +2680,168 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  "Tab to a button. Enter or Space chooses it. Esc cancels.":
+    "按 Tab 切換按鈕，按 Enter 或空白鍵選擇，按 Esc 取消。",
+  "Parachute can’t verify where input would return. Complete this step yourself.":
+    "無法確認輸入會回到哪個視窗。請手動完成這個步驟。",
+  "Marked position: {x}% across and {y}% down the shared view.":
+    "標記位置：距共享畫面左邊 {x}%，距上方 {y}%。",
+  "Screen crop around “{name}”.": "「{name}」周圍的螢幕截圖。",
+  "Screen crop around the proposed click.": "預定點按位置周圍的螢幕截圖。",
+  "Screen region to copy to the clipboard.": "要複製到剪貼簿的螢幕區域。",
+  "Control mode": "控制模式",
+  "Mode: {mode}": "模式：{mode}",
+  Drive: "直接執行",
+  Guide: "引導",
+  "Dry run": "預演",
+  "Unavailable in Guide": "引導模式下無法使用",
+  "Parachute can click and type. Your Ask before setting applies.":
+    "Parachute 可以點按及輸入文字，並遵照你的「操作前詢問」設定。",
+  "Parachute can answer and point things out. It can’t click or type.":
+    "Parachute 可以回答問題，也能指出螢幕上的位置，但不能點按或輸入文字。",
+  "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.":
+    "每組步驟都會等你選擇「執行」才開始。敏感步驟可能仍需個別核准。",
+  "How to use": "使用指南",
+  "First steps, story and license": "入門步驟、開發緣起與授權說明",
+  "The story behind it": "開發緣起",
+  "License and trademarks": "授權條款與商標",
+  "Close private windows before asking your AI about the screen. Settings → Voice shows who hears you.":
+    "向 AI 詢問螢幕上的內容前，請先關閉含有私人資訊的視窗。你可以在「設定 → 語音」查看誰會收到你的語音。",
+  "Choose a control mode in Settings. The bar shows the current mode.":
+    "在設定中選擇控制模式。指令列會顯示目前的模式。",
+  "Search the command guide to see what a phrase does without running it.":
+    "在指令指南中搜尋用語，即可查看它的作用，不會執行指令。",
+  "Choose Cancel if the steps aren’t what you want. Run applies only to the group you just read.":
+    "如果步驟不符預期，請選擇「取消」。「執行」只適用於你剛看過的這組步驟。",
+  "Why we built Parachute, in 3 steps": "三個片段，說明 Parachute 的由來",
+  "Spoiler: the budget was easier to read than the menu. 😅":
+    "先透露一下：預算表比選單還好懂。😅",
+  "😩 Step 1: The Problem": "😩 第一步：問題在哪裡",
+  "“Which button gets me back to the numbers?”":
+    "「哪個按鈕能帶我回到剛看的數字？」",
+  "With a monthly budget open, we can spot a total that looks wrong before we can find the row behind it. We scroll past groceries, hunt for the search box, then lose the total while checking the numbers. Each time the question changes, we have to find our place again.":
+    "打開每月預算表，哪個合計看起來不對勁往往一眼就知道，要找出是哪一列出了問題卻沒那麼快。我們捲過食品雜貨的支出，四處找搜尋欄，等到核對數字時，卻又找不到剛才看的合計。每換一個問題，就得再找一次剛才的位置。",
+  "Small detours. Same spreadsheet.": "總在繞小彎。還是那張表。",
+  "💡 Step 2: The Idea": "💡 第二步：我們的想法",
+  "“What if we could just ask where?”": "「能不能直接問它在哪裡？」",
+  "On the AI Solutions team, we wanted to ask about the sheet without writing out which row, column and menu to open. Sometimes pointing to the search box is enough. If you want the AI to make an edit, you should be able to read its next steps before your hands leave the keyboard.":
+    "我們 AI Solutions 團隊想直接問表裡的內容，不必先把要開啟的列、欄和選單一一寫出來。有時候，指出搜尋欄在哪裡就夠了。如果你想請 AI 代為修改，也應該能在雙手離開鍵盤前，先看清楚它接下來要做什麼。",
+  "Point first. Decide who clicks.": "先指出位置。再決定誰來點。",
+  "🚀 Step 3: The Solution Delivered": "🚀 第三步：做出來的工具",
+  "“We put that choice in the bar.”": "「我們把選擇放進了指令列。」",
+  "We built Parachute so you can ask CollectivIQ or a local model about the screen. Guide can mark the button and leave the click to you. Dry run shows a group of steps and waits for Run; Drive can click and type, with Stop still in the bar.":
+    "我們做了 Parachute，讓你能向 CollectivIQ 或本機模型詢問螢幕上的內容。引導模式可以標出按鈕，由你親手點按。預演模式會列出一組步驟，等你選擇「執行」；直接執行模式可以代你點按和輸入，指令列裡的「停止」隨時可用。",
+  "Your screen. Your call.": "你的螢幕。由你決定。",
+  "Use the time you save finding a button to decide what the numbers mean.":
+    "把找按鈕省下的時間，用來想想這些數字說明了什麼。",
+  "Inspired by {projects}": "靈感來自{projects}",
+  "Parachute’s code began from {upstream}’s.":
+    "Parachute 的程式碼源自 {upstream} 的程式碼。",
+  "You may use, change and share the code under the MIT license. Keep the copyright and permission notices with copies. The software comes without warranty.":
+    "你可以依 MIT 授權條款使用、修改及分享程式碼。副本中須保留著作權聲明與授權聲明。本軟體不提供任何擔保。",
+  "The MIT license does not cover the AI Solution logo or the CollectivIQ name. They belong to their owner.":
+    "MIT 授權條款不涵蓋 AI Solution 標誌或 CollectivIQ 名稱。相關權利歸其所有者。",
+  "Read the MIT license (English)": "閱讀 MIT 授權條款原文（英文）",
+  "Back to top": "回到頂端",
+  "Run these steps?": "執行這些步驟？",
+  "Switch to Drive?": "切換到直接執行模式？",
+  "Switch to Dry run?": "切換到預演模式？",
+  "Parachute can act without previewing each group.":
+    "Parachute 無須逐組預覽即可執行操作。",
+  "Parachute can act after you review each group.":
+    "你逐組確認後，Parachute 才能執行操作。",
+  Run: "執行",
+  "Switch mode": "切換模式",
+  "{keys} confirms. Esc cancels.": "按 {keys} 確認，按 Esc 取消。",
+  "Preview cancelled.": "已取消預覽。",
+  "Switch to Drive to do this.": "請先切換到直接執行模式。",
+  "Open app or folder": "開啟 App 或資料夾",
+  "Copy screen to clipboard": "將螢幕影像複製到剪貼簿",
+  "Show label": "顯示標籤",
+  "Draw box": "畫框",
+  "Draw line": "畫線",
+  "Show numbers": "顯示編號",
+  "Hide numbers": "隱藏編號",
+  "Look closer": "放大檢視",
+  "Check for control": "檢查控制項",
+  "Wait for control": "等待控制項",
+  "Learn workflow": "學習工作流程",
+  "Save workflow": "儲存工作流程",
+  "Delete workflow": "刪除工作流程",
+  "Open site": "開啟網站",
+  "Close browser": "關閉瀏覽器",
+  "Click browser control": "點按網頁控制項",
+  "Replace browser text": "取代網頁文字",
+  "Choose browser option": "選擇網頁選項",
+  Activity: "活動記錄",
+  "Confirmations and any spoken answers you enable":
+    "播放語音提示，以及你主動開啟的回答朗讀",
+  "Answers stay silent unless you turn on Settings → Voice → Spoken answers. Leave it off if others can hear your computer.":
+    "只有在設定 → 語音 → 朗讀回答中開啟後，才會朗讀回答。如果旁人聽得到電腦的聲音，請保持關閉。",
+  "Spoken answers": "朗讀回答",
+  "Reading answer": "正在朗讀回答",
+  "Parachute couldn’t read this answer aloud.": "Parachute 無法朗讀這則回答。",
+  "No local voice is available. Answers stay on screen.":
+    "這部電腦上沒有可用的本機語音。回答仍會顯示在螢幕上。",
+  "Available when speech is turned into text on this computer.":
+    "在這部電腦上將語音轉成文字時可用。",
+  "Read replies to spoken questions with a voice on this computer.":
+    "用這部電腦上安裝的語音朗讀語音提問的回答。",
+  "On this device": "儲存在此裝置上",
+  "Keep activity on this device": "在此裝置上儲存活動記錄",
+  "Up to 200 entries for 30 days. No words, names or pictures.":
+    "最多儲存 200 筆記錄，保留 30 天。不儲存文字、名稱或圖片。",
+  "Export CSV": "匯出 CSV",
+  "Export PDF": "匯出 PDF",
+  "Clear activity": "清除活動記錄",
+  "Keep activity": "保留記錄",
+  "Clear activity from this device?": "要清除此裝置上的活動記錄嗎？",
+  "Exported files won’t change.": "已匯出的檔案不受影響。",
+  "Activity is unavailable.": "無法存取活動記錄。",
+  "Couldn’t save the export.": "無法儲存匯出的檔案。",
+  "No saved activity.": "尚無活動記錄。",
+  "Saved entries: {count}": "已儲存的記錄：{count} 筆",
+  "Some activity couldn’t be saved.": "部分活動記錄未能儲存。",
+  "Export saved.": "已儲存匯出檔案。",
+  "Activity cleared.": "已清除活動記錄。",
+  "To undo typing, use Undo in the original app. Parachute can’t tell if another edit came after it.":
+    "若要復原輸入，請在原本的 App 中使用「復原」。Parachute 無法判斷之後是否還有其他編輯。",
+  "Downloading Data in PDF": "正在下載 PDF 資料",
+  "Downloading Data File": "正在下載資料檔案",
+  "Review shown": "已顯示確認視窗",
+  "No review": "未顯示確認視窗",
+  "Time (UTC)": "時間（UTC）",
+  Category: "類別",
+  Action: "操作",
+  Outcome: "結果",
+  Review: "確認視窗",
+  Browser: "瀏覽器",
+  Desktop: "桌面",
+  Workflow: "工作流程",
+  Completed: "已完成",
+  Sent: "已送出",
+  Unconfirmed: "結果未確認",
+  Declined: "已拒絕",
+  "Timed out": "已逾時",
+  "Not completed": "未完成",
+  "No change": "沒有變更",
+  "Draw a box": "畫框",
+  Click: "點按",
+  "Copy image": "複製圖片",
+  "Double-click": "按兩下",
+  "Action group": "一組操作",
+  "Point out": "標出位置",
+  Underline: "加底線",
+  "Move pointer": "移動指標",
+  Open: "開啟",
+  "Press keys": "按鍵",
+  "Record screen": "錄製螢幕",
+  "Right-click": "按右鍵",
+  "Run workflow": "執行工作流程",
+  Scroll: "捲動",
+  "Choose option": "選擇選項",
+  "Type text": "輸入文字",
+  Wait: "等待",
   "Parachute checks one picture of your screen on this computer, then discards it.":
     "Parachute 會在這部電腦上檢查一張螢幕截圖，然後將其刪除。",
   "Check screen": "檢查螢幕",
@@ -2967,6 +3499,28 @@ const traditionalChinese = {
   "Use the phrases as written. Settings → Voice shows who hears spoken requests.":
     "請使用範例中的原文。在「設定 → 語音」可以查看誰會聽到你的語音要求。",
   Instructions: "指示",
+  "Add this to Instructions?": "要將這行文字加入指示嗎？",
+  "Current AI: {service}": "目前的 AI：{service}",
+  "Type “remember” followed by one line. Read it before choosing Allow.":
+    "輸入「remember」，後面接一行文字。核對內容後再選擇「允許」。",
+  "Saved instructions go with future requests to whichever AI you choose, even after you switch.":
+    "之後的請求都會將已儲存的指示傳給你選擇的 AI。切換 AI 後，新選擇的 AI 也會收到這些指示。",
+  "Edit or remove saved lines in Settings → More → Instructions. Clearing Activity doesn’t remove them.":
+    "前往「設定 → 更多 → 指示」編輯或刪除已儲存的內容。清除活動記錄不會刪除這些指示。",
+  "Follow “remember” with one line of text.":
+    "請在「remember」後輸入一行文字。",
+  "Already in Instructions.": "指示中已有這行文字。",
+  "Instructions can hold 3,000 characters in total. Shorten the line or edit Instructions.":
+    "指示總共最多可儲存 3,000 個字元。請縮短這一行或編輯現有指示。",
+  "Instruction not saved.": "未儲存這項指示。",
+  "Instructions changed. Try the command again.":
+    "指示已變更。請重新輸入命令。",
+  "Instruction saved.": "指示已儲存。",
+  "Couldn’t save the instruction. Try again.": "無法儲存指示。請再試一次。",
+  "Instructions changed. Reopen Instructions before saving.":
+    "指示已變更。請重新開啟「指示」後再儲存。",
+  "In the bar, type “remember” followed by a line to review it before saving.":
+    "在輸入列中輸入「remember」，後面接一行文字，就能在儲存前核對內容。",
   "How Parachute should work with you": "Parachute 應如何配合你",
   "Pause when I move the mouse": "移動滑鼠時暫停",
   Easily: "靈敏",
@@ -2980,8 +3534,7 @@ const traditionalChinese = {
   "Set up again": "重新設定",
   "For example: use metric units, and keep emails short.":
     "例如：使用公制單位，電子郵件盡量簡短。",
-  "Sent to {service} with your requests. Don’t put passwords here.":
-    "會隨你的請求傳送給 {service}。請勿在此輸入密碼。",
+  "Don’t put passwords here.": "請勿在此輸入密碼。",
   Save: "儲存",
   "Check GitHub for a newer version. Nothing is downloaded or installed.":
     "在 GitHub 上檢查是否有新版本。不會下載或安裝更新。",
@@ -3145,7 +3698,6 @@ const traditionalChinese = {
   Settings: "設定",
   Appearance: "外觀",
   Sound: "聲音",
-  "Spoken appearance changes": "切換外觀時播放語音提示",
   Light: "淺色",
   Dark: "深色",
   System: "跟隨系統",

@@ -164,6 +164,8 @@ stateDiagram-v2
 
 Stop works from every state and goes straight to Idle.
 
+Spoken answers starts off, independently of Sound. Turn on **Settings → Voice → Spoken answers** to hear a locally transcribed question’s finished reply with an installed voice. The bar shows **Reading answer** and **Stop**, with the microphone off. **Esc** also silences it. The reply stays on screen, including when no local voice is available. A new press on the microphone starts the next voice session.
+
 ### The bar
 
 | State | Starts when | Ends when | Screen |
@@ -179,6 +181,8 @@ Stop works from every state and goes straight to Idle.
 | Reply | There’s an answer | They ask again or choose **Close** to clear the finished reply and hide the bar | `bar-reply`, `bar-long` |
 | Learn a workflow | They type `learn workflow` with a name. The bar shows the step count and Stop. | `review workflow` shows the proposed steps below an editable command. Enter saves it. An invalid edit stays in the bar. Stop, Escape or `cancel workflow` discards it. | `bar-typing`, `bar-reply`, `bar-done` |
 
+In the command bar, the second line shows the saved control mode from launch through listening, typing and work. It takes no room from Stop or the draft. The command field and Stop use that line as their accessible description.
+
 ### Asking first
 
 | Action | Asks by default | What the question shows | Screen |
@@ -191,6 +195,7 @@ Stop works from every state and goes straight to Idle.
 | Pay, order or book | Yes, and not by voice | The amount first, then who and from what | `ask-pay` |
 | Record the screen | Yes | How long, and that there’s no sound | `ask-record` |
 | Type words for someone else to read | Yes, or always with “Every click and keystroke” | The exact words and where | `ask-type` |
+| Remember an instruction | Always, by hand | The whole line, who gets it after an AI switch, and where to edit or remove it. Clearing Activity leaves it in Instructions. Cancel or timeout saves nothing. | `ask-type`, `settings-instructions` |
 | Replace text, choose an option or click a control in the separate browser | Always, by hand | Site, control and any named group with the replacement text, chosen option or a local click preview. Cancel leaves the page alone. A changed target or unconfirmed result returns to the bar. | `ask-type`, `ask-click`, `bar-reply` |
 
 | Answer | Then | Screen |
@@ -232,10 +237,13 @@ flowchart LR
   settings --> settings-voice --> settings-language
   settings --> settings-ask
   settings --> settings-access --> settings-checks
+  settings --> settings-activity-off --> settings-activity
+  settings-activity --> settings-activity-error
   settings-checks --> settings-checks-off
   settings-more --> settings-window
   settings --> settings-shortcut --> settings-shortcut-record
   settings --> settings-commands
+  settings --> how-to-use --> settings-commands
   settings --> settings-more --> settings-commands
   settings-more --> settings-instructions
   settings-more --> settings-updates
@@ -246,6 +254,7 @@ Settings opens inside the bar, one page at a time. The × on every page closes i
 | Page | Contains | Screen |
 | --- | --- | --- |
 | Settings | Rows show current values. **What you can say** opens the command guide directly. | `settings`, `win-settings` |
+| Control mode | The native selector offers **Drive**, **Guide** and **Dry run**. Drive can click and type; Guide can only answer or point things out. Dry run waits for **Run** for the displayed group, and required sensitive approvals still apply. Giving Parachute more control opens a separate confirmation. Cancelling or failing to save leaves the active mode unchanged. | `settings`, `bar-working` |
 | Appearance and Sound | Tab to the selected appearance; arrow keys choose Light, Dark or System. System follows the desktop live. An explicit Light or Dark change can speak when Sound is on. Both choices are saved locally. | `settings`, `win-settings` |
 | Your AI | The account, the model, speed on ChatGPT plans, live conversation where it exists. On a local server, **More models** lists and searches without loading any model. Switching checks only the new choice and keeps the previous model on failure | `settings-ai`, `settings-ai-google` |
 | Switch AI | Offers the four setup options. Back on any of them shows all four, and **Keep** there closes setup. If an OpenRouter environment key is available, choosing its row checks the key before switching. The old AI stays connected until the new one works | `settings-switch` |
@@ -253,10 +262,12 @@ Settings opens inside the bar, one page at a time. The × on every page closes i
 | Language | Automatic, recent ones, search | `settings-language` |
 | Ask before | Only when it matters, every click and keystroke, never | `settings-ask`, `settings-ask-never` |
 | Access | Check my computer runs local checks without sending input. Back returns to permissions. Closing before the test starts skips it. A failed check has help and Check again | `settings-access`, `settings-checks`, `settings-checks-off` |
+| Activity | Starts off. Turn on **Keep activity on this device** to keep up to 200 recent outcomes for 30 days. Turning it off stops new entries. CSV and PDF open a native Save dialog; Cancel writes nothing. **Clear activity** asks first and leaves exported files alone. On a storage problem, try again or clear the local file. | `settings-activity-off`, `settings-activity`, `settings-activity-error` |
 | One window only | In More, turn on the restriction. Focus the window, open the bar with the shortcut and type “use this window”. A missing or changed window blocks sharing and input. Turn off the switch to return to screen sharing | `settings-window` |
 | Shortcut | The keys. Press new ones to change them | `settings-shortcut`, `settings-shortcut-record`, `settings-shortcut-taken` |
 | More | Phrases, instructions, slower mouse, updates, setup. With multiple displays on Mac, Windows or X11, there’s a screen choice that starts on **The screen I’m using**. Picking a screen pins it until quit. Changing the setting ends the session. Linux also offers mouse sensitivity | `settings-more` |
 | What you can say | Choose an AI, type or speak, then review or stop. Search has focus when the guide opens. Filter by phrase or effect; Enter or Space on an example expands its description without running it. Clear an empty search to see every example again. Back or Escape returns to the row in Settings or More that opened the guide. | `settings-commands` |
+| How to use | The final Settings row opens a separate local reading window. Jump to the AI Solutions team’s story (problem, idea, delivered solution), or to the notice for inspiration credits, code provenance, MIT terms and trademark exclusions. **What you can say** closes help and focuses the existing searchable guide. **Close** or Escape closes help without submitting the bar draft. | `how-to-use` |
 | Instructions | Text sent with every request | `settings-instructions` |
 | Updates | Installed version, the GitHub destination and **Check now**. Opening the page does not check | `settings-updates` (older prototype) |
 

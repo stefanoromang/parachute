@@ -80,24 +80,38 @@ const row = (title, detail, right, status) =>
     right && h("span.r", null, right),
   );
 // The whole row flips the switch. If saving fails it flips back and says why.
-function toggles(title, detail, on, change, { warn, ...props } = {}) {
+function toggles(
+  title,
+  detail,
+  on,
+  change,
+  { warn, trustedOnly, ...props } = {},
+) {
   const node = h(
     "button.ln",
     { role: "switch", "aria-checked": String(!!on), ...props },
     words(title, detail, warn),
     h("span.r", null, h("span.sw")),
   );
-  node.onclick = async () => {
+  node.onclick = async (event) => {
+    if (
+      trustedOnly &&
+      (!event?.isTrusted || node.getAttribute("aria-disabled") === "true")
+    )
+      return;
     const next = node.getAttribute("aria-checked") !== "true";
     node.setAttribute("aria-checked", String(next));
-    node.disabled = true;
+    // A native disabled button loses focus before Settings can restore it after saving.
+    if (trustedOnly) node.setAttribute("aria-disabled", "true");
+    else node.disabled = true;
     try {
       await change(next);
     } catch (error) {
       node.setAttribute("aria-checked", String(!next));
       throw error;
     } finally {
-      node.disabled = false;
+      if (trustedOnly) node.setAttribute("aria-disabled", "false");
+      else node.disabled = false;
     }
   };
   return node;

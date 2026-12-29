@@ -104,10 +104,35 @@ function setup() {
       check();
       state.actions.push(steps);
     },
+    get previewRead() {
+      return state.previewRead;
+    },
   };
   state.bind = (image) => bindScreen(image, options);
   return state;
 }
+
+test("a Dry run close-up must wait for its own review, and never accepts an intervening review", async () => {
+  for (const allow of [false, true, "other"]) {
+    const s = setup();
+    await s.guard.observe(frame);
+    let asked = 0;
+    s.previewRead = async (step, run) => {
+      asked++;
+      assert.deepEqual(step, { action: "zoom", ...box });
+      assert.equal(s.captures, 0);
+      s.reviews++;
+      if (!allow) throw Error("cancelled");
+      if (allow === "other") s.reviews++;
+      return run();
+    };
+    const bound = s.bind(frame);
+    if (allow === true) await bound.zoom(box);
+    else await assert.rejects(bound.zoom(box));
+    assert.equal(asked, 1);
+    assert.equal(s.captures, allow === true ? 1 : 0);
+  }
+});
 
 test("a zoom shares one use with the original action binding", async () => {
   const state = setup();

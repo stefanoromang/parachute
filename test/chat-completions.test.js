@@ -25,6 +25,26 @@ function makeClient(request, errors, Client = CustomGateway) {
   );
 }
 
+test("a gateway pairs the final model answer with the local transcription turn only", async () => {
+  const pairs = [],
+    errors = [];
+  const client = makeClient(
+    async () =>
+      Response.json({ choices: [{ message: { content: "Answer" } }] }),
+    errors,
+  );
+  client.speech.transcript = async () => "Describe the sample";
+  client.workflow = (_, turn) => {
+    pairs.push(turn);
+  };
+  client.done = (_, turn) => pairs.push(turn);
+  await client.ask(null, "sample clip");
+  await client.ask("typed question");
+  assert.deepEqual(errors, []);
+  assert.ok(pairs[0] instanceof AbortSignal);
+  assert.deepEqual(pairs, [pairs[0], pairs[0], undefined]);
+});
+
 test("null or non-JSON gateway responses report clean provider errors", async () => {
   const errors = [];
   await makeClient(

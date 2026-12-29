@@ -116,6 +116,10 @@ jobs:
       - run: npm run check
       - name: Build the speech server, the private AI server and the screen helper, then package
         run: npm run dist:win
+      - name: Install the unsigned x64 Setup, verify its first window and uninstall
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./scripts/test-windows-install.ps1
       - name: Checksums
         shell: bash
         run: cd dist && sha256sum Parachute-*-win-* > SHA256SUMS-windows && cat SHA256SUMS-windows

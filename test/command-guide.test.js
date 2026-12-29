@@ -21,6 +21,7 @@ function guide(saved = {}) {
     ...saved,
   };
   const effects = [];
+  const uiEvents = [];
   const effect = (name) => () => effects.push(name);
   const document = {};
   function element(tag) {
@@ -92,6 +93,7 @@ function guide(saved = {}) {
   document.createElement = element;
   document.createElementNS = (_, tag) => element(tag);
   const root = element("section");
+  const modeLabel = element("small");
   const input = element("input");
   input.value = "unfinished request";
   const gear = element("button");
@@ -100,9 +102,14 @@ function guide(saved = {}) {
     document,
     input,
     panel: element("main"),
-    $: (id) => ({ settings: root, gear })[id],
+    $: (id) =>
+      ({ settings: root, gear, "control-mode": modeLabel })[id] ||
+      root.querySelector(`[id="${id}"]`),
     window: { addEventListener() {} },
     sky: {
+      on(name, fn) {
+        if (name === "ui") uiEvents.push(fn);
+      },
       invoke(name) {
         effects.push(name);
         return new Promise(() => {});
@@ -174,9 +181,34 @@ function guide(saved = {}) {
     prefs,
     context,
     effects,
+    emitUi: (...args) => uiEvents.forEach((fn) => fn(...args)),
     input,
   };
 }
+
+test("an open Instructions editor follows a remembered line but never replaces an unsaved draft", async () => {
+  const { context, root, prefs, open, button } = guide({
+    preferences: "Original",
+  });
+  open("instructions");
+  const area = root.querySelector("textarea");
+  context.applyPrefs({ ...prefs, preferences: "Original\nApproved" });
+  assert.equal(area.value, "Original\nApproved");
+  area.value = "My edit";
+  context.applyPrefs({ ...prefs, preferences: "Original\nApproved\nLater" });
+  assert.equal(area.value, "My edit");
+  const writes = [];
+  context.sky.invoke = (...args) => {
+    writes.push(args);
+    return new Promise(() => {});
+  };
+  await button("Save").onclick({ isTrusted: false });
+  assert.deepEqual(writes, []);
+  button("Save").onclick({ isTrusted: true });
+  assert.deepEqual(writes, [
+    ["set", "preferences", "My edit", "Original\nApproved"],
+  ]);
+});
 
 test("main Settings opens the guide; Back returns to the row that opened it", () => {
   const { open, root, button, document, context } = guide();
@@ -210,6 +242,407 @@ test("main Settings opens the guide; Back returns to the row that opened it", ()
       "A new visit starts unfiltered",
     );
   }
+});
+
+test("the control selector waits for main to accept a mode, and keeps the draft and keyboard focus", async () => {
+  const { open, root, input, context, document, prefs } = guide();
+  const calls = [];
+  const decision = Promise.withResolvers();
+  context.sky.invoke = (...args) => (calls.push(args), decision.promise);
+  open();
+  const selector = () => root.querySelector("select");
+  const field = selector();
+  assert.ok(field, "Settings has a native mode selector");
+  assert.equal(
+    root.querySelector(`[for="${field.getAttribute("id")}"]`).textContent,
+    "Control mode",
+  );
+  assert.deepEqual(
+    field.children.map((n) => [n.getAttribute("value"), n.textContent]),
+    [
+      ["drive", "Drive"],
+      ["guide", "Guide"],
+      ["dry-run", "Dry run"],
+    ],
+  );
+  assert.equal(field.value, "drive");
+  field.focus();
+  field.value = "guide";
+  const saving = field.onchange({ isTrusted: true });
+  assert.deepEqual(calls, [["set", "controlMode", "guide"]]);
+  assert.equal(
+    selector().value,
+    "drive",
+    "unconfirmed Guide is not protection",
+  );
+  decision.resolve({ ...prefs, controlMode: "guide" });
+  await saving;
+  assert.equal(document.activeElement, selector());
+  assert.equal(selector().value, "guide");
+  const detail = () =>
+    root.querySelector(`[id="${selector().getAttribute("aria-describedby")}"]`)
+      .textContent;
+  assert.match(detail(), /can’t click or type/i);
+  context.sky.invoke = async () => {
+    throw Error("That setting couldn’t be changed.");
+  };
+  selector().value = "dry-run";
+  await selector().onchange({ isTrusted: true });
+  assert.equal(selector().value, "guide");
+  assert.ok(root.querySelector('[role="alert"]').textContent);
+  context.applyPrefs({ ...prefs, controlMode: "dry-run" });
+  assert.match(detail(), /waits.*Run/);
+  assert.match(detail(), /sensitive.*approval/i);
+  assert.equal(input.value, "unfinished request");
+});
+
+test("the existing command guide explains the active control mode without resetting search or running an example", () => {
+  const { open, root, button, preview, prefs, context, effects, document } =
+    guide({ controlMode: "guide" });
+  open("commands");
+  assert.match(preview("Type Hello"), /can’t click or type/i);
+  assert.match(preview("Point to the Search button"), /Search button/);
+  const field = root.querySelector("input.find");
+  field.value = "Type Hello";
+  field.oninput();
+  button("Type Hello").focus();
+  for (const mode of ["dry-run", "drive"]) {
+    context.applyPrefs({ ...prefs, controlMode: mode });
+    const row = button("Type Hello");
+    assert.equal(document.activeElement, row);
+    assert.equal(field.value, "Type Hello");
+    const note = root.querySelector(
+      `[id="${row.getAttribute("aria-controls")}"]`,
+    ).textContent;
+    assert.match(note, mode === "dry-run" ? /waits.*Run/ : /focused field/);
+  }
+  assert.deepEqual(effects, []);
+});
+
+test("How to use opens as help from the last Settings row without executing the draft", async () => {
+  const { open, root, button, context, input, effects } = guide();
+  open();
+  const help = button("How to use");
+  assert.ok(help, "The main Settings page has How to use");
+  assert.equal(root.querySelectorAll("button").at(-1), help);
+  const calls = [];
+  context.sky.invoke = async (...args) => {
+    calls.push(args);
+    return "commands";
+  };
+  await help.click();
+  assert.deepEqual(calls, [["openSetup", "help"]]);
+  assert.equal(
+    context.document.activeElement,
+    root.querySelector("input.find"),
+  );
+  assert.deepEqual(effects, []);
+  assert.equal(input.value, "unfinished request");
+});
+
+test("Settings → Activity opens without exporting, shows real outcomes, keeps Cancel, reports failures and restores focus", async () => {
+  const g = guide({ sound: false });
+  Object.assign(g.context, { setTimeout, clearTimeout });
+  let rows = [],
+    failRead = false,
+    failSet = true,
+    answer = "cancelled";
+  const calls = [];
+  g.context.sky.invoke = async (channel, op, value) => {
+    calls.push([channel, op, value]);
+    if (channel === "set") {
+      if (failSet) throw Error("private path");
+      return { ...g.prefs, activityHistory: value };
+    }
+    assert.equal(channel, "activity");
+    if (op === "list") {
+      if (failRead) throw Error("private path");
+      return { rows, missed: false };
+    }
+    if (op === "clear" && answer === "cleared") rows = [];
+    return { status: answer };
+  };
+  g.open();
+  const origin = g.button("Activity");
+  assert.ok(origin, "a real Settings entrypoint");
+  origin.click();
+  await new Promise(setImmediate);
+  assert.match(g.root.textContent, /No saved activity/);
+  assert.equal(
+    g.button("Keep activity on this device").getAttribute("aria-checked"),
+    "false",
+  );
+  await g.button("Keep activity on this device").click();
+  assert.equal(
+    g.button("Keep activity on this device").getAttribute("aria-checked"),
+    "false",
+  );
+  assert.match(g.root.textContent, /Activity is unavailable/);
+  assert.doesNotMatch(g.root.textContent, /private path/);
+  failSet = false;
+  await g.button("Keep activity on this device").click();
+  assert.ok(
+    calls.some(
+      ([name, key, on]) =>
+        name === "set" && key === "activityHistory" && on === true,
+    ),
+  );
+  assert.ok(!g.button("Export CSV"));
+  g.context.settingsBack();
+  assert.equal(g.document.activeElement, g.button("Activity"));
+  rows = [
+    {
+      timestamp: Date.now(),
+      category: "Browser",
+      action: "Click",
+      outcome: "Declined",
+      reviewed: true,
+    },
+  ];
+  g.button("Activity").click();
+  await new Promise(setImmediate);
+  assert.match(g.root.textContent, /Declined/);
+  assert.match(g.root.textContent, /Review shown/);
+  assert.match(g.root.textContent, /original app/);
+  const click = (name, trusted = true) =>
+    g.button(name).onclick({ isTrusted: trusted });
+  await click("Export CSV", false);
+  assert.ok(!calls.some(([, op]) => op === "csv"));
+  await click("Export CSV");
+  assert.equal(calls.filter(([, op]) => op === "csv").length, 1);
+  assert.match(g.root.textContent, /Cancelled/);
+  await click("Clear activity");
+  assert.match(g.root.textContent, /Declined/);
+  answer = "saved";
+  await click("Export PDF");
+  assert.match(g.root.textContent, /Export saved/);
+  answer = "cleared";
+  await click("Clear activity");
+  assert.match(g.root.textContent, /No saved activity/);
+  failRead = true;
+  g.context.settingsBack();
+  g.button("Activity").click();
+  await new Promise(setImmediate);
+  assert.match(g.root.textContent, /Activity is unavailable/);
+  assert.doesNotMatch(g.root.textContent, /private path/);
+  assert.ok(g.button("Clear activity"));
+  failRead = false;
+  await click("Try again");
+  assert.match(g.root.textContent, /No saved activity/);
+});
+
+function activityReadFixture() {
+  const g = guide({ sound: false });
+  let response, timer;
+  g.context.setTimeout = (fn) => (timer = fn);
+  g.context.clearTimeout = () => (timer = null);
+  g.context.sky.invoke = async (channel, op) => {
+    assert.deepEqual([channel, op], ["activity", "list"]);
+    if (!response) throw Error("private fixture");
+    return response;
+  };
+  g.open("activity");
+  return {
+    ...g,
+    list: (value) => (response = value),
+    expire: () => timer(),
+    status: () => g.root.querySelector('[role="status"]').textContent,
+  };
+}
+
+test("Activity retry keeps keyboard focus and announces failure, empty recovery and populated recovery", async () => {
+  for (const populated of [false, true]) {
+    const g = activityReadFixture();
+    await new Promise(setImmediate);
+    const retry = () => g.button("Try again");
+    retry().focus();
+    await retry().click();
+    assert.equal(
+      g.document.activeElement === retry(),
+      true,
+      "another failure leaves focus on the visible retry",
+    );
+    assert.equal(g.status(), "Activity is unavailable.");
+    g.list({
+      rows: populated
+        ? [
+            {
+              timestamp: Date.now(),
+              category: "Desktop",
+              action: "Scroll",
+              outcome: "Sent",
+              reviewed: false,
+            },
+          ]
+        : [],
+    });
+    await retry().click();
+    assert.equal(
+      g.document.activeElement ===
+        g.button(populated ? "Export CSV" : "Keep activity on this device"),
+      true,
+      "focus recovers to an available action",
+    );
+    assert.equal(
+      g.status(),
+      populated ? "Saved entries: 1" : "No saved activity.",
+    );
+    g.context.settingsBack();
+  }
+});
+
+test("Activity refresh preserves the current action and an in-flight retry respects later navigation", async () => {
+  const g = activityReadFixture();
+  await new Promise(setImmediate);
+  const retry = g.button("Try again");
+  retry.focus();
+  const read = Promise.withResolvers();
+  g.list(read.promise);
+  const retrying = retry.click();
+  const back = g.button("Back");
+  back.focus();
+  const row = {
+    timestamp: Date.now(),
+    category: "Desktop",
+    action: "Scroll",
+    outcome: "Sent",
+    reviewed: false,
+  };
+  read.resolve({ rows: [row] });
+  await retrying;
+  assert.equal(
+    g.document.activeElement === back,
+    true,
+    "retry must not take focus after the person tabs away",
+  );
+  const pdf = g.button("Export PDF");
+  pdf.focus();
+  g.list({ rows: [row, row] });
+  g.expire();
+  await new Promise(setImmediate);
+  assert.equal(
+    g.document.activeElement === g.button("Export PDF"),
+    true,
+    "idle refresh preserves the same visible control",
+  );
+  assert.equal(g.status(), "Saved entries: 2");
+  back.focus();
+  g.list(null);
+  g.expire();
+  await new Promise(setImmediate);
+  assert.equal(
+    g.document.activeElement === back,
+    true,
+    "passive errors never move outside focus",
+  );
+  const late = Promise.withResolvers();
+  g.list(late.promise);
+  g.button("Try again").focus();
+  const leaving = g.button("Try again").click();
+  g.context.settingsBack();
+  const opener = g.document.activeElement;
+  late.resolve({ rows: [row] });
+  await leaving;
+  assert.equal(
+    g.document.activeElement === opener,
+    true,
+    "a late reply cannot bring the Activity page back",
+  );
+});
+
+test("only a deliberate activation can opt in to reading potentially private replies", async () => {
+  const g = guide({ sound: true, hears: "here" });
+  const writes = [];
+  const saving = Promise.withResolvers();
+  g.context.sky.invoke = async (...args) => {
+    writes.push(args);
+    await saving.promise;
+    return { ...g.prefs, spokenAnswers: args[2] };
+  };
+  g.open("voice");
+  const switchRow = () => g.button("Spoken answers");
+  assert.equal(switchRow().getAttribute("aria-checked"), "false");
+  await switchRow().onclick({ isTrusted: false });
+  assert.deepEqual(writes, []);
+  assert.equal(switchRow().getAttribute("aria-checked"), "false");
+  switchRow().focus();
+  const pending = switchRow().onclick({ isTrusted: true });
+  assert.equal(switchRow().getAttribute("aria-disabled"), "true");
+  await switchRow().onclick({ isTrusted: true });
+  saving.resolve();
+  await pending;
+  assert.deepEqual(writes, [["set", "spokenAnswers", true]]);
+  assert.equal(switchRow().getAttribute("aria-checked"), "true");
+  assert.equal(g.document.activeElement, switchRow());
+});
+
+test("the two download recordings follow only their active, authorized export, and obey mute", async () => {
+  const g = guide({ sound: true });
+  const played = [];
+  g.document.hasFocus = () => true;
+  g.document.querySelectorAll = () => [];
+  Object.assign(g.context, {
+    setTimeout,
+    clearTimeout,
+    voice: false,
+    busy: false,
+    mode: "idle",
+    starting: undefined,
+    version: 0,
+    stream: null,
+    opening: null,
+    display: null,
+    recorder: null,
+    Audio: class {
+      constructor(src) {
+        this.src = src;
+      }
+      async play() {
+        played.push(this.src);
+      }
+      pause() {}
+    },
+  });
+  let cue = true;
+  g.context.sky.invoke = async (channel, op) => {
+    if (op === "list")
+      return {
+        rows: [
+          {
+            timestamp: Date.now(),
+            category: "Desktop",
+            action: "Scroll",
+            outcome: "Sent",
+            reviewed: false,
+          },
+        ],
+      };
+    g.emitUi("activityExport", { format: op, cue });
+    assert.match(g.root.textContent, /Downloading Data/);
+    return { status: "saved" };
+  };
+  g.open();
+  g.button("Activity").click();
+  await new Promise(setImmediate);
+  g.emitUi("activityExport", { format: "pdf", cue: true });
+  assert.deepEqual(played, []);
+  for (const format of ["csv", "pdf"])
+    await g
+      .button("Export " + format.toUpperCase())
+      .onclick({ isTrusted: true });
+  assert.deepEqual(played, [
+    "brand/download-csv.mp3",
+    "brand/download-pdf.mp3",
+  ]);
+  for (const src of played)
+    assert.ok(readFileSync(require.resolve("../app/" + src)).length > 0);
+  cue = false;
+  await g.button("Export PDF").onclick({ isTrusted: true });
+  cue = true;
+  g.prefs.sound = false;
+  await g.button("Export CSV").onclick({ isTrusted: true });
+  assert.equal(played.length, 2);
+  g.context.settingsBack();
 });
 
 test("search matches phrases and their effects; clearing an empty result restores focus and examples", () => {

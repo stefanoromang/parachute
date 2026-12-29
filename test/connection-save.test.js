@@ -445,7 +445,7 @@ test("an earlier check cannot undo a newer model, key or setup progress", async 
   checks[1].resolve();
   await second;
   invoke("set", "setupStep", "practice");
-  invoke("set", "preferences", "Current instructions");
+  invoke("set", "preferences", "Current instructions", "");
   checks[0].resolve();
   const stale = await first;
   assert.equal(writes.length, 3);
@@ -463,7 +463,7 @@ test("an earlier check cannot undo a newer model, key or setup progress", async 
 test("the latest key check keeps settings changed while it ran", async () => {
   const { checks, writes, invoke, connect } = session();
   const pending = connect("vision");
-  invoke("set", "preferences", "Updated while checking");
+  invoke("set", "preferences", "Updated while checking", "");
   invoke("set", "reviewMode", "all");
   invoke("set", "autoListen", true);
   invoke("set", "shareControls", true);
