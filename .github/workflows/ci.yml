@@ -17,6 +17,10 @@ on:
         description: Run only the Intel Mac speech diagnostic (everyday takes precedence)
         type: boolean
         default: false
+      intel_cpu_first:
+        description: In the Intel speech diagnostic, run the optional CPU comparison before the ordinary test
+        type: boolean
+        default: false
       arm_mac_only:
         description: Run only the Apple silicon checks on the standard macOS 15 ARM64 image
         type: boolean
@@ -275,6 +279,7 @@ jobs:
         id: pack
         run: npm run pack
       - name: Cold CPU-only Whisper probe
+        if: inputs.intel_cpu_first
         timeout-minutes: 5
         run: node scripts/check-whisper.js dist/mac/Parachute.app/Contents/Resources/whisper --intel-cpu-probe
       - name: Ordinary packaged Whisper test
