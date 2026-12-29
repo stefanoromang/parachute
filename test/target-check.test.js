@@ -1398,6 +1398,14 @@ test("a control that its page put there anew is clicked once", async () => {
     assert.match(error.message, changed);
     return desk.guard.lookAgain(error);
   };
+  // The helper reports that the old button changed before it sent anything.
+  // A fresh attempt on its replacement must still satisfy the workflow wait.
+  const conditioned = await start();
+  conditioned.guard.observation.beforeInput = () => {
+    if (conditioned.sent.length) throw Error("Loading control returned");
+  };
+  await assert.rejects(go(conditioned), /Loading control returned/);
+  assert.deepEqual(conditioned.sent, ["old"]);
   for (const link of [false, true]) {
     const desk = await start({ link });
     assert.equal(!!(await go(desk)).pressed, !link);

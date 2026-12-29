@@ -1074,10 +1074,13 @@ class Guard {
       }, 35);
       let ok;
       const hands = this.hands();
-      const press = (target) =>
-        this.access.run("press", { ...target, check: verify });
-      try {
+      const press = async (target) => {
         if (observation?.beforeInput) await observation.beforeInput();
+        signal.throwIfAborted();
+        if (paused) throw paused;
+        return this.access.run("press", { ...target, check: verify });
+      };
+      try {
         ok = await press(item.target);
         if (ok === "changed" && !paused) {
           const again = await this.sameControl(before, step);
