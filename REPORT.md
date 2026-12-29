@@ -4,7 +4,16 @@
 
 Parachute’s desktop now calls a shared Rust core for Guide actions, workflow conditions, local phrases, speech energy and image comparisons. A native Rust program provides offline practice, summarizes exported Activity CSVs and can launch the Electron app from the same installation. The bar, permissions, approvals, provider sessions and native input still belong to the desktop host. The [migration record](docs/rust-migration.md) maps all seven reference crates and records the remaining gaps.
 
-**Latest Intel scroll result:** On a [hosted Intel Mac running Electron](https://github.com/stefanoromang/parachute/actions/runs/52634125747/job/162879550284), the complete 232-frame matrix detected **335/336 real scrolls (99.7%)**, with **0/1,098 false positives**. The one miss was a pictures case. This is independent of the packaged speech check and of the enclosing desktop job.
+### Verification at a glance
+
+| Scope | Result |
+|---|---|
+| Clean checkout, no upstream SDK or submodule | On `a264270`, **2,295 Node tests passed, 13 skipped, none failed**. All **25 Rust tests passed**. The rebuilt 10,114-byte Wasm matched the bundled copy exactly and imported no host functions. |
+| Intel Mac scroll detection | On a [hosted Intel Mac running Electron](https://github.com/stefanoromang/parachute/actions/runs/52634125747/job/162879550284), **335/336 real scrolls (99.7%)** were detected, with **0/1,098 false positives** across the full 232-frame matrix. The one miss was in the pictures case. [Packaged Intel Whisper](https://github.com/stefanoromang/parachute/actions/runs/52628258067/job/162859787983) independently passed recording, startup and restart checks. |
+| Windows and Linux | The full [Windows](https://github.com/stefanoromang/parachute/actions/runs/52626453122/job/162853695104) and [Ubuntu](https://github.com/stefanoromang/parachute/actions/runs/52626453122/job/162853695539) desktop jobs passed. The [Windows, Ubuntu and Debian 13 installer job at `a264270`](https://github.com/stefanoromang/parachute/actions/runs/52635877735) built downloadable artifacts, ran the installed Windows companion, and verified on Debian that the installed Rust launcher opened a window owned by the correct desktop executable. |
+| Apple silicon | All 167 app/asset files in the unsigned local ARM64 **Parachute Dev** bundle matched the source, and the packaged Rust and speech programs ran. The [hosted ARM64 desktop passed at `9c44d72`](https://github.com/stefanoromang/parachute/actions/runs/52619503669/job/162830115509). Later jobs that did not receive a runner are listed separately below. |
+
+The comparisons below measure individual tasks, not overall superiority. No in-place Mac permission upgrade, physical microphone/VoiceOver session or new live Anthropic call was performed.
 
 | Check | What was observed locally |
 |---|---|
