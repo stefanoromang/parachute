@@ -1,10 +1,10 @@
 # Parachute: product verification
 
-**Everyday controls and first use. Provisional product score: 8.25/10, up from 7.5/10.** Speed is excluded. Both selected models completed the practice task. Guide, Dry run, local Activity, Remember and opt-in spoken answers have been exercised with synthetic inputs. Verification of a permission-preserving Mac upgrade and complete first-use journeys on installed devices is still outstanding.
+**Provisional product score: 8.50/10**, up from 7.50 after first-use improvements and 8.25 after the everyday-controls review. The latest quarter-point is for successful installation and verified first windows on Windows and Debian 13. Speed is excluded. Both selected models completed the isolated practice task. A permission-preserving Mac upgrade and complete multi-step journeys with an installed app are still unverified.
 
 | Criterion (2 points each) | First use | Everyday controls | What earns the current score |
 |---|---:|---:|---|
-| Installation readiness | 1.50 | 1.50 | Windows and Debian installed and opened a verified first window; Ubuntu installed and started the same `.deb`. The Intel signing fixture preserved identity, but a real Mac permission-preserving upgrade is outstanding. |
+| Installation readiness | 1.50 | 1.75 | Windows and Debian installed and opened a verified first window; Ubuntu installed and started the same `.deb`. The Intel signing fixture preserved identity, but a real Mac permission-preserving upgrade is outstanding. |
 | Real-AI task reliability | 1.00 | 1.50 | GPT-6.1 Terra and local Qwen4 each clicked once and read the correct random receipt. One independently checked task per model does not establish long-task reliability. |
 | User control and privacy | 1.75 | 1.75 | Guide blocks input; Dry run rechecks the approved target and retains separate sensitive-action reviews. Stop retires a pending retry. Native focus return still needs wider coverage. |
 | First use and accessibility | 1.75 | 1.75 | Keyboard, contrast, Help and reduced-motion checks passed on the tested pages. A coordinate-only approval can still lack a control name a screen reader could announce. |
