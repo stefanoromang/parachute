@@ -90,7 +90,9 @@ class Setup {
       if (event.sender === this.window?.webContents) this.moved(step);
     });
     on("close", (_, event) => {
-      if (event.sender === this.window?.webContents) this.window.close();
+      if (event.sender !== this.window?.webContents) return;
+      this.visit = null;
+      this.window.close();
     });
     on("minimize", () => this.window?.minimize());
     on("coach", (action, event) => {
