@@ -42,27 +42,26 @@ module.exports = async function checkControls(bar) {
     workArea: { ...primary.workArea, width: primary.workArea.width - 80 },
   };
   const display = portalDisplay([primary, selected], selected.bounds);
-  for (const allow of [false, true]) {
+  for (const decision of ["abort", "cancel", "allow"]) {
+    const allow = decision === "allow";
+    const localKeys = decision !== "abort";
     const controller = new AbortController();
     const signal = AbortSignal.any([
       controller.signal,
       AbortSignal.timeout(10000),
     ]);
-    const painted = once(ipcMain, "parachute:painted", { signal });
+    const ready = Promise.all([
+      once(ipcMain, "parachute:painted", { signal }),
+      allow && once(ipcMain, "parachute:read", { signal }),
+    ]);
     const press = ({ sender }) =>
       ipcMain.emit(
         "parachute:review",
         { sender, senderFrame: sender.mainFrame },
         true,
       );
-    // A click already on its way when the question appeared doesn't count. Send
-    // it as soon as the question can be answered. A slow machine can take longer
-    // than that to get to the end of these checks.
-    const early =
-      allow &&
-      once(ipcMain, "parachute:read", { signal }).then(([event]) =>
-        press(event),
-      );
+    let stage = "preview readiness",
+      ended;
     const visibility = [];
     const created = once(app, "browser-window-created", { signal });
     const approval = approve(
@@ -71,8 +70,10 @@ module.exports = async function checkControls(bar) {
       {
         // The only target in this fixture is a static image in memory.
         bindFocus: async () => () => !signal.aborted,
-        ...(allow ? { display, globalKeys: false, locale: "zh-Hans" } : {}),
+        globalKeys: !localKeys,
+        ...(allow ? { display, locale: "zh-Hans" } : {}),
         onVisible: (visible) => visibility.push(visible),
+        onEnd: (reason) => (ended = reason),
         // What the app passes while it isn't listening.
         listen: false,
       },
@@ -90,7 +91,7 @@ module.exports = async function checkControls(bar) {
       // Wait for the same ready message as the app. A closed panel should
       // fail immediately, even when the renderer never sent that message.
       const result = await Promise.race([
-        painted,
+        ready,
         approval.then(() => null),
       ]).catch((error) => {
         throw Error("Approval preview did not finish rendering", {
@@ -98,19 +99,33 @@ module.exports = async function checkControls(bar) {
         });
       });
       assert(result, "Approval panel closed before rendering");
-      const panel = BrowserWindow.fromWebContents(result[0].sender);
+      const [[{ sender }], read] = result;
+      const panel = BrowserWindow.fromWebContents(sender);
       assert(panel?.webContents.getURL().endsWith("/review.html"));
+      stage = "native show/focus";
+      const awaitPanel = async (event, reached) => {
+        if (!reached())
+          await Promise.race([once(panel, event, { signal }), approval]);
+        assert(!panel.isDestroyed() && reached(), `Review did not ${event}`);
+      };
+      await awaitPanel("show", () => panel.isVisible());
+      if (localKeys) await awaitPanel("focus", () => panel.isFocused());
+      if (allow) {
+        // Read can arrive before X11 focuses the panel. An affirmative then
+        // correctly *cancels*; only a focused early press tests the 400 ms gate.
+        assert.equal(read[0].sender, sender);
+        assert.equal(read[0].senderFrame, sender.mainFrame);
+        press(read[0]);
+        assert(
+          reviewing() && !panel.isDestroyed(),
+          "Early answer closed review",
+        );
+      }
+      stage = "rendered preview";
       assert(
         await isolated(panel),
         "The review must not expose Node or raw IPC",
       );
-      if (!panel.isVisible()) {
-        await once(panel, "show", { signal }).catch((error) => {
-          throw Error("Approval panel rendered but stayed hidden", {
-            cause: error,
-          });
-        });
-      }
       assert(panel.isVisible());
       assert.deepEqual(visibility, [true]);
       if (allow) {
@@ -145,6 +160,8 @@ module.exports = async function checkControls(bar) {
         false,
       );
       // Renderer script clicks and IPC from a different window cannot approve.
+      stage = "rejecting untrusted answers";
+      if (allow) await wait(400, null, { signal });
       await panel.webContents.executeJavaScript(
         'document.getElementById("allow").click()',
       );
@@ -160,15 +177,32 @@ module.exports = async function checkControls(bar) {
       );
       await wait(30);
       assert(reviewing());
-      if (allow) {
-        await early;
-        assert(reviewing());
-        await wait(400);
-        press({ sender: panel.webContents });
+      stage = "final decision";
+      if (allow) press({ sender });
+      else if (decision === "cancel") {
+        // Cancel already has DOM focus. Send to this WebContents only; its
+        // preload closes the frame, so await the decision, not a renderer reply.
+        assert(
+          await sender.executeJavaScript(
+            'document.activeElement.id === "cancel"',
+          ),
+        );
+        sender.sendInputEvent({ type: "keyDown", keyCode: "Space" });
+        sender.sendInputEvent({ type: "keyUp", keyCode: "Space" });
       } else controller.abort();
       assert.equal(await approval, allow);
+      assert.equal(
+        ended,
+        allow ? "allow" : decision === "cancel" ? "no" : "gone",
+      );
+      assert(panel.isDestroyed());
       assert.equal(reviewing(), false);
       assert.deepEqual(visibility, [true, false]);
+    } catch (error) {
+      throw Error(
+        `Review smoke: ${decision}, ${stage}, end=${ended ?? "pending"}`,
+        { cause: error },
+      );
     } finally {
       controller.abort();
     }
