@@ -31,6 +31,30 @@ const folder = path.resolve(
     ),
 );
 
+// CI observations only. Never serialize a native error, argument, endpoint,
+// recording or transcript into a hosted log. All stage names are fixed here.
+const ci = process.env.GITHUB_ACTIONS === "true";
+let stage = "recording";
+function passed(name) {
+  if (ci) console.log(`whisper.${name}=true`);
+}
+class CheckedWhisper extends WhisperServer {
+  async warm(url, options) {
+    // Production calls warm only after parsing a successful health response.
+    const startup = stage === "health";
+    if (startup) {
+      passed("health");
+      stage = "warm";
+    }
+    await super.warm(url, options);
+    if (startup) passed("warm");
+  }
+  async check(url, stopped) {
+    if (stage === "warm") stage = "health"; // A subsequent startup attempt.
+    return super.check(url, stopped);
+  }
+}
+
 // Only the pinned bytes are ever used, whoever sends them.
 async function recording() {
   for (let attempt = 1; ; attempt++)
@@ -135,6 +159,8 @@ async function checkSilence(url, speech, limit) {
 
 async function main() {
   const data = await recording();
+  passed("recording"); // Includes the pinned digest, not just HTTP success.
+  stage = "package-files";
   const clip = "data:audio/wav;base64," + data.toString("base64");
   const pcm = readFileSync(
     path.join(__dirname, "../test/fixtures/stop-listening.pcm"),
@@ -142,25 +168,35 @@ async function main() {
   const stop = wave(pcm, 16000);
   const [first] = programs(process.platform);
   for (const program of programs(process.platform)) {
-    const server = new WhisperServer(folder, { list: [program] });
-    assert(server.available(), "Incomplete speech files in " + folder);
-    usePackagedWhisper(server);
+    stage = "package-files";
+    const Server = ci ? CheckedWhisper : WhisperServer;
+    const server = new Server(folder, { list: [program] });
     try {
+      assert(server.available(), "Incomplete speech files in " + folder);
+      passed("package-files");
+      usePackagedWhisper(server);
       const { signal } = new AbortController();
       let start = performance.now();
+      stage = "health";
       const url = await server.start();
       const startup = Math.round(performance.now() - start);
       // Anything that doesn't know the address must not reach the server.
+      stage = "route-isolation";
       const root = new URL("/", url);
       for (const name of ["health", "inference", "load"])
         assert.equal((await fetch(new URL(name, root))).status, 404);
+      passed("route-isolation");
+      stage = "first-transcript";
       start = performance.now();
       const text = await transcribe(clip, fetch, signal, "en");
       const elapsed = Math.round(performance.now() - start);
       assert.match(text, /ask not what your country can do for you/i);
-      console.log(
-        `${program} started in ${startup} ms and transcribed 11 s in ${elapsed} ms`,
-      );
+      passed("first-transcript");
+      if (!ci)
+        console.log(
+          `${program} started in ${startup} ms and transcribed 11 s in ${elapsed} ms`,
+        );
+      stage = "remaining-checks";
       const child = server.child;
       child.kill();
       while (server.url) await delay(20);
@@ -176,7 +212,8 @@ async function main() {
       // is what people notice, and every program shows its own.
       if (program === first) await checkLanguages(server.url, pcm, limit);
       await checkSilence(server.url, pcm, limit);
-      console.log(`${program} reports its own silence figure for every clip`);
+      if (!ci)
+        console.log(`${program} reports its own silence figure for every clip`);
       // Both commands fit Small's shorter window even on a busy machine.
       for (const slow of [false, true]) {
         const expected = server.smallModel ? "512" : slow ? "1024" : null;
@@ -188,16 +225,17 @@ async function main() {
         server.inferenceMs = slow ? 15000 : 50;
         const words = await transcribe(stop, read, signal, "en");
         assert.ok(spokenStop(words), "Missed the spoken Stop command");
-        console.log(`${program} recognized “${words}” as Stop`);
+        if (!ci) console.log(`${program} recognized “${words}” as Stop`);
         server.inferenceMs = slow ? 15000 : 50;
         const command = await spokenWorkflow(server, (text) => text, read);
-        console.log(`${program} recognized “${command}” as a local workflow`);
+        if (!ci)
+          console.log(`${program} recognized “${command}” as a local workflow`);
       }
     } finally {
       server.close();
     }
   }
-  console.log("A stopped server restarts on the next request");
+  if (!ci) console.log("A stopped server restarts on the next request");
 
   // Simulate a crash. The parent gets no chance to clean up after itself.
   const parent = fork(__filename, [folder], {
@@ -215,7 +253,8 @@ async function main() {
     }
     await delay(50);
   }
-  console.log("The server exits when Parachute is force quit");
+  if (ci) passed("remaining-checks");
+  else console.log("The server exits when Parachute is force quit");
 }
 function alive(pid) {
   try {
@@ -225,12 +264,13 @@ function alive(pid) {
   }
 }
 async function parent() {
+  stage = "remaining-checks";
   const server = new WhisperServer(folder);
   await server.start();
   process.send(server.child.pid);
   setInterval(() => {}, 1000);
 }
 (process.env.PARACHUTE_WHISPER_PARENT ? parent() : main()).catch((e) => {
-  console.error(e);
+  console.error(ci ? `whisper.${stage}=false` : e);
   process.exit(1);
 });
