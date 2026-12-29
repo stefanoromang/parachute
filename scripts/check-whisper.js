@@ -2,7 +2,7 @@
 // public recording and synthetic commands and never opens the microphone.
 //   npm run test:whisper -- [path to the whisper folder]
 const assert = require("node:assert/strict");
-const { fork } = require("node:child_process");
+const { fork, spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
@@ -34,6 +34,14 @@ const folder = path.resolve(
 // CI observations only. Never serialize a native error, argument, endpoint,
 // recording or transcript into a hosted log. All stage names are fixed here.
 const ci = process.env.GITHUB_ACTIONS === "true";
+const intel =
+  ci &&
+  process.platform === "darwin" &&
+  process.arch === "x64" &&
+  process.env.RUNNER_OS === "macOS" &&
+  process.env.RUNNER_ARCH === "X64" &&
+  process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
+  process.env.GITHUB_REPOSITORY === "stefanoromang/parachute";
 let stage = "recording";
 function passed(name) {
   if (ci) console.log(`whisper.${name}=true`);
@@ -41,7 +49,7 @@ function passed(name) {
 class CheckedWhisper extends WhisperServer {
   async warm(url, options) {
     // Production calls warm only after parsing a successful health response.
-    const startup = stage === "health";
+    const startup = !this.cpu && stage === "health";
     if (startup) {
       passed("health");
       stage = "warm";
@@ -49,9 +57,196 @@ class CheckedWhisper extends WhisperServer {
     await super.warm(url, options);
     if (startup) passed("warm");
   }
-  async check(url, stopped) {
-    if (stage === "warm") stage = "health"; // A subsequent startup attempt.
-    return super.check(url, stopped);
+  async open(program) {
+    if (!this.cpu && stage === "warm") stage = "health"; // Before spawn, including a failed retry.
+    return super.open(program);
+  }
+}
+
+// Fixed messages from the pinned whisper.cpp server. A missing marker means
+// "not observed" (notably stdout can be buffered), not "hardware absent".
+const nativeMarkers = {
+  modelFile:
+    /^whisper_init_from_file_with_params_no_state: loading model from '/,
+  modelLoading: /^whisper_model_load: loading model$/,
+  devicesFound: /^whisper_init_with_params_no_state: devices\s*= [1-9]\d*$/,
+  cpuBuffer: /^whisper_model_load:\s+CPU total size =\s+[\d.]+ MB$/,
+  cpuDevice: /^whisper_backend_init_gpu: device \d+: CPU \(type: \d+\)$/,
+  metalDevice:
+    /^whisper_backend_init_gpu: found GPU device \d+: MTL\d+ \(type: \d+, cnt: \d+\)$/,
+  noGpu: /^whisper_backend_init_gpu: no GPU found$/,
+  listening: /^whisper server listening at http:\/\/127\.0\.0\.1:\d+$/,
+};
+function observeLines(stream, flags) {
+  let carry = "",
+    overlong = false,
+    remaining = 128 * 1024;
+  stream.on("error", () => {});
+  stream.on("data", (bytes) => {
+    if (!remaining) return; // Keep draining the pipe, never keep a raw log.
+    const text = bytes.subarray(0, remaining).toString("latin1");
+    remaining -= text.length;
+    let from = 0;
+    for (;;) {
+      const end = text.indexOf("\n", from),
+        part = text.slice(from, end < 0 ? undefined : end);
+      if (!overlong && carry.length + part.length > 1024) {
+        overlong = true;
+        carry = "";
+      }
+      if (!overlong) carry += part;
+      if (end < 0) return;
+      if (!overlong)
+        for (const [name, pattern] of Object.entries(nativeMarkers))
+          if (pattern.test(carry.trimEnd())) flags[name] = true;
+      carry = "";
+      overlong = false;
+      from = end + 1;
+    }
+  });
+}
+// Observe the response *as production consumes it*. No extra health request,
+// body copy, raw error, redirect, or independent interpretation of readiness.
+async function observeHealth(flags, url, options) {
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch (error) {
+    if (options.signal.aborted) flags.requestAborted = true;
+    else {
+      const cause = error.cause;
+      const refused = [
+        error,
+        cause,
+        ...(Array.isArray(cause?.errors) ? cause.errors : []),
+      ].some((e) => e?.code === "ECONNREFUSED");
+      flags[refused ? "refused" : "transportError"] = true;
+    }
+    throw error;
+  }
+  flags[
+    response.status === 200
+      ? "http200"
+      : response.status === 404
+        ? "http404"
+        : "otherStatus"
+  ] = true;
+  if (response.status !== 200) return response;
+  return {
+    ok: response.ok,
+    json: async () => {
+      try {
+        const body = await response.json();
+        flags[body?.status === "ok" ? "valid200" : "invalidBody"] = true;
+        return body;
+      } catch (error) {
+        flags[options.signal.aborted ? "requestAborted" : "invalidBody"] = true;
+        throw error;
+      }
+    },
+  };
+}
+
+class IntelWhisper extends CheckedWhisper {
+  constructor(dir, list, cpu = false) {
+    super(dir, { list });
+    this.attempts = [];
+    this.cpu = cpu;
+  }
+  async open(program) {
+    if (!this.cpu && stage !== "health" && stage !== "warm")
+      return super.open(program);
+    const entry = { flags: {} };
+    this.attempts.push(entry);
+    const originalSpawn = this.spawn,
+      originalRequest = this.request;
+    this.spawn = (file, args, options) => {
+      const child = spawn(file, this.cpu ? [...args, "--no-gpu"] : args, {
+        ...options,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      entry.child = child;
+      entry.closed = new Promise((resolve) =>
+        child.once("close", () => {
+          entry.flags.closed = true;
+          resolve();
+        }),
+      );
+      observeLines(child.stderr, entry.flags);
+      observeLines(child.stdout, entry.flags);
+      return child;
+    };
+    this.request = (url, opts) =>
+      url.endsWith("/health")
+        ? observeHealth(entry.flags, url, opts)
+        : originalRequest(url, opts);
+    try {
+      return await super.open(program);
+    } finally {
+      this.spawn = originalSpawn;
+      this.request = originalRequest;
+    }
+  }
+  async finishDiagnostic() {
+    this.close(); // Includes the parent pipe. Never start the comparison on top of a hung default child.
+    const stopWait = new AbortController();
+    try {
+      await Promise.race([
+        Promise.all(this.attempts.map((e) => e.closed)),
+        delay(2000, undefined, { signal: stopWait.signal }),
+      ]);
+    } finally {
+      stopWait.abort();
+    }
+    let clean = true;
+    for (const [i, { child, flags }] of this.attempts.entries()) {
+      if (child && !flags.closed) {
+        clean = false;
+        child.kill("SIGKILL");
+        child.stdin?.destroy();
+        child.stdout.destroy();
+        child.stderr.destroy();
+        child.unref();
+      }
+      for (const key of [
+        "refused",
+        "http404",
+        "otherStatus",
+        "http200",
+        "invalidBody",
+        "valid200",
+        "transportError",
+        "requestAborted",
+        ...Object.keys(nativeMarkers),
+        "closed",
+      ])
+        console.log(
+          `whisper.${this.cpu ? "cpu" : "default"}.attempt${i + 1}.${key}=${flags[key] === true}`,
+        );
+    }
+    return clean;
+  }
+}
+async function compareCpu(program) {
+  const server = new IntelWhisper(folder, [program], true);
+  let ok = false,
+    timer;
+  try {
+    // Pinned examples/server/server.cpp maps --no-gpu to use_gpu=false.
+    // One fresh child, no retries. Bound port selection and spawn too, not
+    // just the production health + warm-up check which starts after them.
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(Error("CPU startup timed out")),
+        server.timeout,
+      );
+    });
+    await Promise.race([server.open(program), deadline]);
+    ok = true;
+  } finally {
+    clearTimeout(timer);
+    const closed = await server.finishDiagnostic();
+    console.log(`whisper.cpu-startup=${ok && closed}`);
   }
 }
 
@@ -170,7 +365,9 @@ async function main() {
   for (const program of programs(process.platform)) {
     stage = "package-files";
     const Server = ci ? CheckedWhisper : WhisperServer;
-    const server = new Server(folder, { list: [program] });
+    const server = intel
+      ? new IntelWhisper(folder, [program])
+      : new Server(folder, { list: [program] });
     try {
       assert(server.available(), "Incomplete speech files in " + folder);
       passed("package-files");
@@ -231,6 +428,23 @@ async function main() {
         if (!ci)
           console.log(`${program} recognized “${command}” as a local workflow`);
       }
+    } catch (error) {
+      if (intel && ["health", "warm"].includes(stage)) {
+        const clean = await server.finishDiagnostic();
+        if (
+          clean &&
+          stage === "health" &&
+          error.name === "TimeoutError" &&
+          server.attempts.some((e) => e.child)
+        ) {
+          try {
+            await compareCpu(program);
+          } catch {
+            /* Diagnostic only: the original failure wins. */
+          }
+        }
+      }
+      throw error;
     } finally {
       server.close();
     }
