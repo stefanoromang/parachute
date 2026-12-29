@@ -886,6 +886,129 @@ test("a workflow's final Mac recheck catches the original AX object returning un
   assert.equal(ax.refs.size, 0);
 });
 
+test("wait gone and a Mac checkbox share one verified identity, not a state inferred from the strict walk", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "parachute-ax-checked-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  await workflow(
+    'save workflow review ["wait gone Loading","expect checked Preview","click Preview"]',
+    { directory },
+  );
+  await workflow('save workflow toggle ["wait gone Loading","click Preview"]', {
+    directory,
+  });
+  for (const scenario of [
+    "checked",
+    "toggle",
+    "wrong",
+    "missing",
+    "replacement",
+    "between reads",
+    "reappeared",
+    "reappeared between reads",
+    "moved window",
+    "ignored",
+  ]) {
+    const { ax, access, jobs } = screenOf(t);
+    ax.win.AXMinimized = false;
+    Object.assign(ax.button, { AXTitle: "Loading", AXChildren: [] });
+    const box = ax.add({
+      AXRole: "AXCheckBox",
+      AXTitle: "Preview",
+      AXChildren: [],
+      AXValue: scenario === "missing" ? undefined : scenario !== "wrong",
+    });
+    let gone = false,
+      clicks = 0,
+      afterGone = 0,
+      injected = false;
+    ax.after = () => {
+      if (!gone && jobs.at(-1) === "matches") {
+        gone = true;
+        ax.win.AXChildren = [box];
+      } else if (
+        gone &&
+        jobs.at(-1) === "snapshot" &&
+        ++afterGone === 2 &&
+        scenario === "reappeared between reads"
+      ) {
+        ax.win.AXChildren = [ax.button, box];
+      } else if (
+        gone &&
+        !injected &&
+        jobs.at(-1) === "snapshot" &&
+        ax.reads.some(({ el, keys }) => el === box && keys.includes("AXValue"))
+      ) {
+        injected = true;
+        if (scenario === "between reads") ax.win.AXChildren = [{ ...box }];
+        if (scenario === "reappeared") ax.win.AXChildren = [ax.button, box];
+        if (scenario === "reappeared between reads") ax.win.AXChildren = [box];
+        if (scenario === "moved window")
+          ax.win.AXSize = { kind: 2, pair: [799, 600] };
+      }
+    };
+    const guard = new Guard({
+      access,
+      bounds: () => ({ x: -800, y: 0, width: 800, height: 600 }),
+      read: async () => (clicks ? "changed picture" : "before"),
+      patchMatches: (a, b) => a === b,
+      delay: async () => {},
+      clicks: () => 0,
+      strokes: () => 0,
+      approve: async () => {
+        if (scenario === "replacement") ax.win.AXChildren = [{ ...box }];
+        return true;
+      },
+    });
+    const run = workflow(
+      "run workflow " +
+        (["toggle", "ignored"].includes(scenario) ? "toggle" : "review"),
+      {
+        directory,
+        guard,
+        async run(steps, resolve) {
+          const check = async () => {};
+          for (const step of steps) {
+            const action = await resolve(step, check);
+            if (!action) continue;
+            const before = await guard.before(action, check, {
+              requireReview: true,
+            });
+            await guard.observation.beforeInput();
+            await guard.recheck(before, action);
+            assert.equal(
+              before.target.control.state,
+              true,
+              "click keeps the actual positive state",
+            );
+            clicks++;
+            if (scenario !== "ignored") box.AXValue = false;
+            await guard.after(action, null, {
+              target: before.target,
+              arrived: true,
+            });
+          }
+        },
+      },
+    );
+    if (!["checked", "toggle", "ignored"].includes(scenario)) {
+      await assert.rejects(
+        run,
+        /matching control|target changed|window changed|all controls/,
+      );
+      assert.equal(clicks, 0);
+    } else {
+      assert.equal(
+        await run,
+        scenario === "ignored"
+          ? "Couldn’t confirm the result. Workflow paused."
+          : "Workflow complete",
+      );
+      assert.equal(clicks, 1);
+    }
+    guard.reset();
+  }
+});
+
 test("a Mac window or node must explicitly report not busy both during and after the strict walk", (t) => {
   const ax = fixture(t);
   ax.win.AXMinimized = false;
@@ -978,6 +1101,104 @@ test("strict Mac observations and live matches never request AXValue or a field'
   delete ax.button.AXSubrole;
   ax.button.AXValue = true;
   assert.equal(ax.snapshot({ named: true }).controls[0].state, true);
+});
+
+test("a strict Mac map can recheck a boolean only on an ordinarily observed stateful native control", (t) => {
+  const ax = fixture(t);
+  ax.win.AXMinimized = false;
+  Object.assign(ax.button, {
+    AXRole: "AXCheckBox",
+    AXChildren: [],
+    AXValue: false,
+  });
+  const values = () =>
+    ax.reads.filter(({ keys }) => keys.includes("AXValue")).length;
+  const strict = () => ax.snapshot({ named: true, strict: true });
+  const ordinary = ax.snapshot({ named: true });
+  const original = { window: ordinary.window, control: ordinary.controls[0] };
+  assert.equal(original.control.state, false);
+  ax.reads.length = 0;
+  strict();
+  const again = strict();
+  assert.equal(again.complete, true);
+  const plain = { window: again.window, control: again.controls[0] };
+  assert.equal(plain.control.state, undefined);
+  assert.equal(ax.matches(plain), true);
+  assert.equal(values(), 0, "strict rows and plain matches stay value-free");
+  assert.equal(
+    ax.matches({ ...plain, control: { ...plain.control, state: true } }),
+    false,
+  );
+  assert.equal(ax.matches(original), true);
+  ax.button.AXValue = true;
+  assert.equal(
+    ax.matches({ ...plain, control: { ...plain.control, state: true } }),
+    true,
+    "a post-click expectation needs fresh evidence too",
+  );
+  for (const changed of [true, 2, undefined, "private fixture"]) {
+    ax.button.AXValue = changed;
+    assert.equal(
+      ax.matches(original),
+      false,
+      "a missing or changed live value cannot satisfy false",
+    );
+  }
+  ax.button.AXValue = false;
+  ax.reads.length = 0;
+  ax.button.AXRole = "AXRadioButton";
+  assert.equal(ax.matches(original), false);
+  ax.button.AXRole = "AXTextField";
+  ax.button.AXSubrole = "AXSecureTextField";
+  assert.equal(ax.matches(original), false);
+  assert.equal(values(), 0, "role changes do not authorize any state read");
+  ax.button.AXRole = "AXCheckBox";
+  delete ax.button.AXSubrole;
+  const hits = ax.hits.length;
+  Object.defineProperty(ax.button, "AXRole", {
+    configurable: true,
+    get: () => (ax.hits.length === hits ? "AXCheckBox" : "AXTextField"),
+  });
+  assert.equal(
+    ax.matches(original),
+    false,
+    "a role change during the native hit test cancels the read",
+  );
+  assert.equal(values(), 0);
+  Object.defineProperty(ax.button, "AXRole", {
+    configurable: true,
+    writable: true,
+    value: "AXCheckBox",
+  });
+  ax.win.AXChildren = [{ ...ax.button }];
+  const replacement = strict().controls[0];
+  assert.notEqual(replacement.id, original.control.id);
+  assert.equal(
+    ax.matches({
+      window: plain.window,
+      control: { ...replacement, state: false },
+    }),
+    false,
+  );
+  assert.equal(values(), 0);
+  ax.win.AXChildren[0].AXValue = 2;
+  assert.equal(ax.snapshot({ named: true }).controls[0].state, undefined);
+  strict();
+  ax.win.AXChildren[0].AXValue = true;
+  ax.reads.length = 0;
+  assert.equal(
+    ax.matches({
+      window: plain.window,
+      control: { ...replacement, state: true },
+    }),
+    false,
+  );
+  assert.equal(
+    values(),
+    0,
+    "an indeterminate ordinary observation does not establish eligibility",
+  );
+  assert.deepEqual(ax.performed, []);
 });
 
 test("Mac strict identities stay in one window and fail closed rather than evicting a missing reference", (t) => {

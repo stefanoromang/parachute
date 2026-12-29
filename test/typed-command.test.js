@@ -1372,6 +1372,7 @@ function watchedInput(
     x11 = false,
     unknown = false,
     driver = {},
+    options = {},
     mode = "drive",
     onRead,
     onReview,
@@ -1433,6 +1434,7 @@ function watchedInput(
         options.onEnd("allow");
         return true;
       },
+      ...options,
     },
   });
   fs.writeFileSync(
@@ -1540,6 +1542,67 @@ test("X11 uses idle history across wait gone and refuses a physical review it ca
     await s.run();
     assert.deepEqual(s.calls, reviewed ? [] : ["tab"]);
     if (reviewed) assert.match(s.submit.last().text, /took over/);
+  }
+});
+
+test("a wait-conditioned X11 wheel is verified once and is not mistaken for the person's input", async (t) => {
+  const width = 240,
+    height = 170;
+  const pixels = (offset) => {
+    const bytes = Buffer.alloc(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      const shade =
+        Math.abs(
+          Math.floor(
+            Math.sin((((i / width) | 0) + offset) * 45 + (i % width) * 113) *
+              100000,
+          ),
+        ) % 180;
+      bytes.fill(shade, i * 4, i * 4 + 3);
+    }
+    return {
+      isEmpty: () => false,
+      getSize: () => ({ width, height }),
+      toBitmap: () => bytes,
+    };
+  };
+  const pictures = { before: pixels(0), scrolled: pixels(37) };
+  for (const scenario of ["quiet", "no effect", "takeover", "stop"]) {
+    let wheels = 0;
+    const s = watchedInput(t, {
+      key: "scroll down",
+      x11: true,
+      onRead(state) {
+        if (state.reads === 5 && scenario === "takeover")
+          state.lastUse = performance.now();
+        if (state.reads === 5 && scenario === "stop") s.submit.stop();
+      },
+      driver: {
+        scroll(dy) {
+          assert.equal(dy, 600);
+          wheels++;
+          s.state.lastUse = performance.now();
+        },
+      },
+      options: {
+        media: () =>
+          wheels && scenario !== "no effect" ? "scrolled" : "before",
+        nativeImage: { createFromDataURL: (key) => pictures[key] },
+      },
+    });
+    await s.run();
+    assert.equal(
+      wheels,
+      ["quiet", "no effect"].includes(scenario) ? 1 : 0,
+      scenario,
+    );
+    if (scenario === "quiet")
+      assert.equal(s.submit.last().text, "Workflow complete");
+    if (scenario === "no effect")
+      assert.doesNotMatch(
+        JSON.stringify(s.submit.last()),
+        /Workflow complete|took over/,
+      );
   }
 });
 

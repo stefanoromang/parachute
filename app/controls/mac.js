@@ -389,7 +389,7 @@ function createAdapter(lib) {
         );
       }
 
-      function inspect(el, enqueue) {
+      function inspect(el, enqueue, stateRole) {
         const processId = pid(el);
         if (processId && processId !== owner) return null;
         if (!processId || timeout(el, 0.04)) {
@@ -456,10 +456,18 @@ function createAdapter(lib) {
             : subrole === "AXTabButton"
               ? "tab"
               : roles.get(role);
-        // A strict sighting needs no value. Ordinary state checks accept only
-        // a boolean choice from supported non-editable roles.
+        // A strict sighting needs no value. Only re-open the ordinary state
+        // path for a positive match on the same independently observed role.
         let state;
-        if (!literal) {
+        if (stateRole) {
+          if (canonical !== stateRole) return null;
+          // The hit test itself called the provider. Check again immediately
+          // before requesting a value; the object may now be an editable field.
+          const [kindNow, subNow] = read(el, "AXRole", "AXSubrole");
+          if (string(kindNow) !== role || string(subNow) !== subrole)
+            return null;
+        }
+        if (!literal || stateRole) {
           if (canonical === "menuitem") state = flag(read(el, "AXExpanded")[0]);
           else if (canonical === "tab") {
             const [selected, value] = read(el, "AXSelected", "AXValue");
@@ -496,8 +504,13 @@ function createAdapter(lib) {
         const { el, control } = item;
         if (press && (control.role !== "button" || control.pointer))
           return false;
+        let stateRole;
+        if (literal && typeof target.control.state === "boolean") {
+          if (!item.stateful) return false;
+          stateRole = control.role;
+        }
         const action = key("AXPress");
-        const live = inspect(el);
+        const live = inspect(el, undefined, stateRole);
         if (!stillFocused()) return false;
         // Nothing was pressed, so the caller can look for it again.
         if (
@@ -582,6 +595,11 @@ function createAdapter(lib) {
         items.push({
           el,
           control: { id, ...data },
+          // Worker-only provenance, not the state and never part of the reply.
+          // Losing sight of this object or changing its role breaks the chain.
+          stateful: strict
+            ? previous?.stateful === true && previous.control.role === data.role
+            : typeof data.state === "boolean",
         });
       }
       if (strict && (truncated || !queue.every(idle))) return null;

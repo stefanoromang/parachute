@@ -1716,15 +1716,35 @@ class Guard {
     const expected = expectedState(step, target?.control);
     let unconfirmed = false;
     if (expected != null) {
-      // Reuse the original window, control identity and hit test. Ask once,
-      // after settling, without sending input or sharing the result.
-      signal.throwIfAborted();
-      const matches = await this.access.run("matches", {
+      let stateTarget = {
         ...target,
         control: { ...target.control, state: expected },
-      });
+      };
+      if (observation.beforeInput) {
+        // The strict disappearance scan contains no AX values. Read the actual
+        // state from this exact control, without treating a guessed bit as proof.
+        const current = await this.controlSnapshot({ named: true });
+        signal.throwIfAborted();
+        const same =
+          current?.window === target.window &&
+          observation.waitWindowFrame &&
+          isDeepStrictEqual(current.frame, observation.waitWindowFrame)
+            ? current.items.filter(
+                (item) => item.target.control.id === target.control.id,
+              )
+            : [];
+        stateTarget =
+          same.length === 1 && isDeepStrictEqual(same[0].target, stateTarget)
+            ? same[0].target
+            : null;
+      }
       signal.throwIfAborted();
-      unconfirmed = matches !== true;
+      const matches =
+        stateTarget &&
+        this.observation === observation &&
+        (await this.access.run("matches", stateTarget));
+      signal.throwIfAborted();
+      unconfirmed = matches !== true || this.observation !== observation;
     }
     const landed = local && (arrived || (handed && !more)) && expected == null;
     let sent = same && landed;

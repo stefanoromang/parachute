@@ -33,6 +33,8 @@ Only supported [macOS](../app/controls/mac.js) and [X11](../app/controls/linux.j
 
 On macOS the window and each visited control must explicitly report that they are not busy. The request can retain up to 256 native control identities, so a renamed control returning after an empty scan is still recognized. Missing busy status or exhausting that budget prevents the wait from completing.
 
+A disappearance scan reads no `AXValue`. If the next step needs a checkbox, switch, tab, radio button or menu state, the ordinary state-aware lookup must confirm that same control in the same window and frame. The host still checks disappearance again; a guessed boolean does not count. After a dependent click, Parachute reads the actual outcome and does not repeat an ignored click.
+
 The wait also needs evidence that the user has not taken over since it began. It can use input counts or, on X11, the system’s idle time. Idle time alone cannot separate a physical **Allow** from other keyboard or mouse input during a review. If either occurs after the wait starts, the dependent action stops. A Dry run **Run** happens before the wait starts.
 
 ## Pause a task without replaying its actions

@@ -3768,6 +3768,7 @@ async function execute(
         if (a === "scroll") {
           if (waitInput) await finalPointer(place);
           signal.throwIfAborted();
+          waitInput = null;
           return driver.scroll(s.dy);
         }
         tapPointer();
@@ -3858,6 +3859,9 @@ async function execute(
         if (previewTarget) await previewTarget(step, true);
         if (waitInput) await finalPointer(last);
         signal.throwIfAborted();
+        // The X server counts this wheel as activity. Keep normal outcome and
+        // takeover checks, not the idle interval that ended at this dispatch.
+        waitInput = null;
         await driver.scroll(s.dy);
       }
       // It arrived. Where the mouse goes now makes no difference to it.

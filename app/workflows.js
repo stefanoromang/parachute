@@ -142,6 +142,15 @@ async function pause(ms, signal, check) {
 }
 
 const goneTimeout = "Couldn’t confirm that the control disappeared.";
+const stateRoles = new Set(["checkbox", "switch", "radio", "tab", "menuitem"]);
+const sameFrame = (a, b) =>
+  b && ["x", "y", "width", "height"].every((k) => a[k] === b[k]);
+const stateItem = (items, step) => {
+  if (step.condition || (step.action === "click" && step.text))
+    return findLabel(items, { label: step.text });
+  if (step.action.includes("click") && step.x != null)
+    return hit(items, step.x, step.y);
+};
 
 // A momentary keypress can start and finish between polls. Keep the original
 // counts (or X11's idle-history boundary), never a fresh baseline after a wait.
@@ -251,24 +260,102 @@ async function replay(steps, { guard, run }) {
     check,
     until = performance.now() + 4000,
     frame = expectedFrame,
+    stateSteps = [],
+    required = pending,
   ) {
-    const snapshot = await checkedRead(
-      () => guard.controlSnapshot({ named: true, strict: true }),
-      until,
-      signal,
-      check,
-    );
+    const read = (strict) =>
+      checkedRead(
+        () => guard.controlSnapshot({ named: true, strict }),
+        until,
+        signal,
+        check,
+      );
+    const snapshot = await read(true);
     if (!snapshot)
       throw Error("Couldn’t check all controls in the active window.");
     if (
       (window && window !== snapshot.window) ||
-      (frame &&
-        ["x", "y", "width", "height"].some(
-          (key) => frame[key] !== snapshot.frame[key],
-        ))
+      (frame && !sameFrame(frame, snapshot.frame))
     )
       throw Error("The active window changed.");
-    return snapshot;
+    // A complete AX walk deliberately reads no values. Ask for a state only
+    // through the existing named scan, then bind it to another complete walk.
+    const missing = new Map();
+    for (const step of stateSteps) {
+      const item = stateItem(snapshot.items, step);
+      if (
+        item &&
+        stateRoles.has(item.role) &&
+        typeof item.target.control.state !== "boolean"
+      )
+        missing.set(item, step);
+    }
+    if (!missing.size) return snapshot;
+    for (const step of stateSteps) {
+      if (step.condition && !required.some((p) => p.step === step) && !stateItem(snapshot.items, step)) return snapshot;
+    }
+    const paired = async (strict) => {
+      const scan = await read(strict);
+      if (
+        scan?.window !== snapshot.window ||
+        !sameFrame(snapshot.frame, scan.frame)
+      )
+        throw Error("The active window changed.");
+      return scan;
+    };
+    // An ordinary walk cannot prove absence. None of these observations may
+    // contradict a previous disappearance, even if the control vanishes again.
+    const absent = (scan) => {
+      for (const { step, original } of required)
+        if (
+          step.action === "wait gone" &&
+          scan.items.some(
+            (item) =>
+              item.name === step.text ||
+              item.target.control.id === original.target.control.id,
+          )
+        )
+          throw Error("The workflow target changed.");
+    };
+    absent(snapshot);
+    const named = await paired(false);
+    absent(named);
+    const latest = await paired(true);
+    const same = (a, b) =>
+      b &&
+      !b.target.at &&
+      b.target.control.name === a.name &&
+      ["id", "name", "role", "x", "y", "width", "height", "pointer"].every(
+        (k) => a.target.control[k] === b.target.control[k],
+      );
+    const states = new Map();
+    for (const [original, step] of missing) {
+      const candidate = stateItem(named.items, step);
+      const final = stateItem(latest.items, step);
+      const id = original.target.control.id;
+      if (
+        !same(original, candidate) ||
+        !same(original, final) ||
+        named.items.filter((item) => item.target.control.id === id).length !==
+          1 ||
+        typeof candidate.target.control.state !== "boolean" ||
+        (typeof final.target.control.state === "boolean" &&
+          final.target.control.state !== candidate.target.control.state)
+      )
+        throw Error("The workflow target changed.");
+      const state = candidate.target.control.state;
+      const target = {
+        ...final.target,
+        control: { ...final.target.control, state },
+      };
+      const checked = { ...final, target };
+      await confirm(checked, check, until);
+      states.set(final, checked);
+    }
+    return {
+      ...latest,
+      items: latest.items.map((item) => states.get(item) ?? item),
+    };
   }
   function sameWindow(items) {
     if (
@@ -285,12 +372,17 @@ async function replay(steps, { guard, run }) {
       typeof state === "boolean" ? state : undefined,
     );
   }
-  async function confirm(item, check) {
+  async function confirm(item, check, until) {
     signal.throwIfAborted();
-    if ((await guard.access.run("matches", item.target)) !== true)
+    const read = () => guard.access.run("matches", item.target);
+    if (
+      (until === undefined
+        ? await read()
+        : await checkedRead(read, until, signal, check)) !== true
+    )
       throw Error("The workflow target changed.");
     signal.throwIfAborted();
-    await check();
+    if (until === undefined) await check(); // checkedRead includes the final takeover check.
     signal.throwIfAborted();
   }
   async function waitGone(step, check) {
@@ -301,6 +393,8 @@ async function replay(steps, { guard, run }) {
         expectedWindow,
         check,
         until,
+        expectedFrame,
+        pending.map((p) => p.step),
       );
       expectedWindow ??= window;
       expectedFrame ??= frame;
@@ -311,13 +405,7 @@ async function replay(steps, { guard, run }) {
         return;
       }
       if (state === "seen") {
-        const live = await checkedRead(
-          () => guard.access.run("matches", item.target),
-          until,
-          signal,
-          check,
-        );
-        if (live !== true) throw Error("The workflow target changed.");
+        await confirm(item, check, until);
         seen ??= item;
       }
       await checkedRead(
@@ -376,7 +464,11 @@ async function replay(steps, { guard, run }) {
       for (;;) {
         const strict = hasGone(pending);
         const snapshot =
-          strict && (await completeWindow(expectedWindow, check, until));
+          strict &&
+          (await completeWindow(expectedWindow, check, until, expectedFrame, [
+            step,
+            ...pending.map((p) => p.step),
+          ]));
         const items = snapshot
           ? snapshot.items
           : await guard.map({ named: true });
@@ -396,7 +488,7 @@ async function replay(steps, { guard, run }) {
         requireConditions(items, pending);
         const item = findLabel(items, { label: step.text });
         if (item && (!step.condition || satisfied(item, step.condition))) {
-          await confirm(item, check);
+          await confirm(item, check, strict ? until : undefined);
           expectedWindow ??= item.target.window;
           if (step.condition) pending.push({ step, original: item });
           return;
@@ -412,7 +504,17 @@ async function replay(steps, { guard, run }) {
     if (!frame) throw Error("No current screen. Paused.");
     guard.saw?.(frame);
     const strict = hasGone(pending);
-    const snapshot = strict && (await completeWindow(expectedWindow, check));
+    const until = strict ? performance.now() + 4000 : undefined;
+    const stateSteps = [step, ...pending.map((p) => p.step)];
+    const snapshot =
+      strict &&
+      (await completeWindow(
+        expectedWindow,
+        check,
+        until,
+        expectedFrame,
+        stateSteps,
+      ));
     await guard.observe(frame, false, {
       named: !!named || pending.length > 0,
       snapshot,
@@ -437,7 +539,7 @@ async function replay(steps, { guard, run }) {
         item = findLabel(items, { label: step.text });
         if (!item || hit(items, item.x, item.y) !== item)
           throw Error("Expected one matching control in the active window.");
-        await confirm(item, check);
+        await confirm(item, check, until);
         required.push({ step, original: item });
       }
       if (required.length) {
@@ -448,17 +550,26 @@ async function replay(steps, { guard, run }) {
           signal.throwIfAborted();
           if (guard.observation !== observation)
             throw Error("The workflow target changed.");
+          const until = strict ? performance.now() + 4000 : undefined;
           const current = strict
-            ? (await completeWindow(window, check, undefined, pinnedFrame))
-                .items
+            ? (
+                await completeWindow(
+                  window,
+                  check,
+                  until,
+                  pinnedFrame,
+                  stateSteps,
+                  required,
+                )
+              ).items
             : await guard.map({ named: true });
           signal.throwIfAborted();
-          await check();
+          if (!strict) await check();
           signal.throwIfAborted();
           // A snapshot establishes uniqueness. The helper must still be
           // able to confirm the state on each of those live controls.
           for (const control of requireConditions(current, required))
-            await confirm(control, check);
+            await confirm(control, check, until);
           if (guard.observation !== observation)
             throw Error("The workflow target changed.");
         };
@@ -466,6 +577,7 @@ async function replay(steps, { guard, run }) {
         if (strict) {
           observation.beforeInput = recheck;
           observation.waitInput = watching;
+          observation.waitWindowFrame = { ...pinnedFrame };
         }
       }
       if (item) return { action: "click", x: item.x, y: item.y };
