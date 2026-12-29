@@ -227,9 +227,10 @@ class IntelWhisper extends CheckedWhisper {
     return clean;
   }
 }
-async function compareCpu(program) {
+async function compareCpu(program, clip) {
   const server = new IntelWhisper(folder, [program], true);
-  let ok = false,
+  const controller = new AbortController();
+  let started = false,
     timer;
   try {
     // Pinned examples/server/server.cpp maps --no-gpu to use_gpu=false.
@@ -242,11 +243,22 @@ async function compareCpu(program) {
       );
     });
     await Promise.race([server.open(program), deadline]);
-    ok = true;
+    started = true;
+    if (clip) {
+      passed("cpu-ready");
+      usePackagedWhisper(server);
+      const text = await Promise.race([
+        transcribe(clip, fetch, controller.signal, "en"),
+        deadline,
+      ]);
+      assert.match(text, /ask not what your country can do for you/i);
+    }
   } finally {
     clearTimeout(timer);
+    controller.abort();
     const closed = await server.finishDiagnostic();
-    console.log(`whisper.cpu-startup=${ok && closed}`);
+    console.log(`whisper.cpu-startup=${started && closed}`);
+    if (clip && !closed) throw Error("The CPU probe did not close cleanly.");
   }
 }
 
@@ -353,6 +365,18 @@ async function checkSilence(url, speech, limit) {
 }
 
 async function main() {
+  if (process.argv[3] === "--intel-cpu-probe") {
+    stage = "cpu-probe";
+    assert(intel && process.env.GITHUB_EVENT_NAME === "workflow_dispatch");
+    const data = await recording();
+    passed("cpu-recording");
+    await compareCpu(
+      programs(process.platform)[0],
+      "data:audio/wav;base64," + data.toString("base64"),
+    );
+    passed("cpu-probe");
+    return;
+  }
   const data = await recording();
   passed("recording"); // Includes the pinned digest, not just HTTP success.
   stage = "package-files";

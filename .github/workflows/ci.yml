@@ -13,6 +13,10 @@ on:
         description: Run only the Intel Mac desktop checks (not ARM64)
         type: boolean
         default: false
+      intel_speech_only:
+        description: Run only the Intel Mac speech diagnostic (everyday takes precedence)
+        type: boolean
+        default: false
       arm_mac_only:
         description: Run only the Apple silicon checks on the standard macOS 15 ARM64 image
         type: boolean
@@ -30,13 +34,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.everyday_only && '-everyday' || inputs.intel_mac_only && '-intel-only' || inputs.arm_mac_only && '-arm-only' || inputs.ubuntu_only && '-ubuntu-only' || '' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.everyday_only && '-everyday' || inputs.intel_speech_only && '-intel-speech-only' || inputs.intel_mac_only && '-intel-only' || inputs.arm_mac_only && '-arm-only' || inputs.ubuntu_only && '-ubuntu-only' || '' }}
   cancel-in-progress: true
 
 jobs:
   desktop:
     name: Desktop · ${{ matrix.os }}
-    if: ${{ !inputs.everyday_only }}
+    if: ${{ !inputs.everyday_only && !inputs.intel_speech_only }}
     # Windows compiles the speech server twice.
     timeout-minutes: 30
     strategy:
@@ -242,6 +246,40 @@ jobs:
             npm run bench:desktop:window -- "${folder[0]}"
             npm run test:llama -- "$(dirname "${folder[0]}")/llama"
           fi
+
+  intel-speech:
+    name: Intel Mac · packaged speech diagnostic
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'stefanoromang/parachute' && inputs.intel_speech_only && !inputs.everyday_only
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - name: Require a GitHub-hosted Intel Mac
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = X64
+          test "$(uname -m)" = x86_64
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify x64 Node and check the lockfile before installation
+        run: |
+          test "$(node -p process.arch)" = x64
+          node scripts/check-lockfile.js
+          npm ci --ignore-scripts
+      - name: Package and inspect the disposable app
+        id: pack
+        run: npm run pack
+      - name: Cold CPU-only Whisper probe
+        timeout-minutes: 5
+        run: node scripts/check-whisper.js dist/mac/Parachute.app/Contents/Resources/whisper --intel-cpu-probe
+      - name: Ordinary packaged Whisper test
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: npm run test:whisper -- dist/mac/Parachute.app/Contents/Resources/whisper
 
   everyday:
     name: Everyday modes and Orca · Linux X11

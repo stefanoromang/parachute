@@ -99,7 +99,7 @@ async function check(fail, fixture = {}) {
     {
       platform: "darwin",
       arch: "x64",
-      argv: ["node", "test", "PRIVATE_TEST_VALUE"],
+      argv: ["node", "test", "PRIVATE_TEST_VALUE", ...(fixture.args || [])],
       env: { GITHUB_ACTIONS: "true", ...fixture.env },
       exit: exit.resolve,
     },
@@ -110,11 +110,14 @@ async function check(fail, fixture = {}) {
           ? { status: fail === "route-isolation" ? 200 : 404 }
           : { ok: true, arrayBuffer: async () => new ArrayBuffer(1) },
     {
-      log: (...args) => logs.push(args.join(" ")),
+      log: (...args) => {
+        logs.push(args.join(" "));
+        if (args[0] === "whisper.cpu-probe=true") exit.resolve(0);
+      },
       error: (...args) => errors.push(args.join(" ")),
     },
   );
-  assert.equal(await exit.promise, 1);
+  assert.equal(await exit.promise, fixture.exitCode ?? 1);
   return { logs, errors, closed, diagnosticCalls };
 }
 
@@ -145,6 +148,42 @@ const hosted = {
   RUNNER_ENVIRONMENT: "github-hosted",
   GITHUB_REPOSITORY: "stefanoromang/parachute",
 };
+
+test("the dedicated CPU probe requires a manual Intel host and a correct transcript", async () => {
+  const args = ["--intel-cpu-probe"];
+  const env = { ...hosted, GITHUB_EVENT_NAME: "workflow_dispatch" };
+  const blocked = await check("health", { args, env: hosted });
+  assert.deepEqual(blocked.logs, []);
+  assert.equal(blocked.diagnosticCalls, 0);
+  for (const correct of [false, true]) {
+    let starts = 0;
+    const { logs, errors, closed } = await check(
+      correct ? "none" : "first-transcript",
+      {
+        args,
+        env,
+        exitCode: correct ? 0 : 1,
+        async open(server, program) {
+          assert.equal(server.cpu, true);
+          assert.equal(program, "whisper-server");
+          starts++;
+          await server.warm();
+          return "http://127.0.0.1/PRIVATE_TEST_VALUE";
+        },
+      },
+    );
+    assert.equal(starts, 1);
+    assert.equal(closed, true);
+    assert.equal(logs.includes("whisper.cpu-probe=true"), correct);
+    assert.deepEqual(errors, correct ? [] : ["whisper.cpu-probe=false"]);
+    assert.ok(
+      !logs.some(
+        (line) =>
+          line === "whisper.first-transcript=true" || line.includes("PRIVATE"),
+      ),
+    );
+  }
+});
 // All child output, health responses, deadlines and process exits are simulated.
 // Exercise the two invocations of the same binary, never a real model or socket.
 async function diagnostic(cpuPass, env = hosted, hang = false, stallCpu) {
