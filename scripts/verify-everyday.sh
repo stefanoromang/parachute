@@ -39,6 +39,8 @@ bus=(gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus)
 "${bus[@]}" --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' >/dev/null
 test "$("${bus[@]}" --method org.freedesktop.DBus.Properties.Get org.a11y.Status IsEnabled)" = '(<true>,)'
 echo '[everyday] Private accessibility bus: toolkit enabled.'
+# Use the same disposable desktop while the GTK fixture has the foreground to itself.
+node --test scripts/x11-wait-gone.js
 # Orca 42 orca_bin.py.in enables debug for --debug-file; speech._speak and
 # EventManager._processObjectEvent log at LEVEL_INFO. Flush its own stream,
 # not a script(1) PTY with a closed stdin. $reader is the actual Orca process.

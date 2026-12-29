@@ -362,7 +362,8 @@ jobs:
       - name: Install the virtual desktop and screen reader
         run: |
           sudo -n apt-get update -qq
-          sudo -n apt-get install -y --no-install-recommends xvfb xauth openbox orca speech-dispatcher speech-dispatcher-espeak-ng pulseaudio dbus-x11 fonts-noto-cjk
+          sudo -n apt-get install -y --no-install-recommends xvfb xauth openbox orca speech-dispatcher speech-dispatcher-espeak-ng pulseaudio dbus-x11 fonts-noto-cjk \
+            python3-gi gir1.2-gtk-3.0 python3-dbus python3-xlib at-spi2-core
           # Resolve Electron's verified binary before isolating HOME. This does not launch it.
           node -e 'require("electron")'
       - name: Test the real windows on a private display and session bus
