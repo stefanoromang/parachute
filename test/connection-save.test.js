@@ -162,6 +162,32 @@ test("More models checks just the chosen local model before switching", async ()
   );
 });
 
+test("More models verifies a different CollectivIQ model before replacing the current one", async () => {
+  const root = require("../app/ai").collectivIQGateway;
+  const { invoke, writes, checks } = session({
+    provider: "custom",
+    customBaseUrl: root,
+    models: { custom: "working" },
+    customSecret: Buffer.from(root + "\nsynthetic-key").toString("base64"),
+  });
+  const choose = () =>
+    invoke("connect", { connection: "custom", model: "listed" });
+  const first = choose();
+  assert.equal(checks.length, 1);
+  assert.deepEqual(checks[0].args.slice(0, 2), [root, "synthetic-key"]);
+  assert.equal(checks[0].args[3], "listed");
+  checks[0].resolve({ models: [{ id: "listed", sees: null }] });
+  await assert.rejects(first, /see pictures/);
+  assert.equal(writes.length, 0);
+  const retry = choose();
+  checks[1].resolve({ models: [{ id: "listed", sees: true }] });
+  assert.equal((await retry).model, "listed");
+  assert.deepEqual(
+    writes.map((cfg) => cfg.models.custom),
+    ["listed"],
+  );
+});
+
 test("a ChatGPT model change requires a current, available vision model", async () => {
   const { invoke, writes, catalogs } = session({
     provider: "chatgpt",

@@ -115,7 +115,7 @@ const {
 const { checkKey, inspectServer, localServer } = require("./connections");
 const { localModels } = require("./opencode-models");
 const { trouble, unanswered, unsure } = require("./trouble");
-const { serviceName, isLive } = require("./ai");
+const { serviceName, isLive, isCollectivIQ } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
 const { useConnectorFolder, installConnector } = require("./connector");
 const codex = require("./codex");
@@ -1155,16 +1155,16 @@ handle("connect", async (choice) => {
   // Setup chooses from the signed-in catalog. A ChatGPT shortcut in
   // Settings can name a model this account doesn't offer.
   const checkModel = same && connection === "chatgpt";
-  // Setup tests the selection before sending the address. More models in
-  // Settings reuses the saved address and has only fetched the catalogue.
-  const checkLocal =
+  // Setup already checked its choice. Settings lists can include untested
+  // IDs, so check the newly chosen model before replacing the working one.
+  const checkServerModel =
     connection === "custom" &&
     address === undefined &&
-    localServer(next.customBaseUrl) &&
+    (localServer(next.customBaseUrl) || isCollectivIQ(next.customBaseUrl)) &&
     model !== config.models?.custom;
   if (
     checkModel ||
-    checkLocal ||
+    checkServerModel ||
     (slots[connection] && connection !== "custom" && (key || !same))
   ) {
     try {
@@ -1176,7 +1176,7 @@ handle("connect", async (choice) => {
               ? "This model needs a newer ChatGPT connector. Press Switch, then ChatGPT, and Parachute adds it."
               : "Select an available ChatGPT vision model in Settings.",
           );
-      } else if (checkLocal) {
+      } else if (checkServerModel) {
         const { models } = await inspectServer(
           next.customBaseUrl,
           secret,

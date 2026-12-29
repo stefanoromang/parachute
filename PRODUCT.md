@@ -250,6 +250,8 @@ Parachute doesn’t have an AI of its own. Choose CollectivIQ, a local model, Ch
 
 **What the private AI does with a request.** It first decides from your words alone whether you want an answer or want something done. Then it either explains what it sees, or acts step by step. It’s a small model. It finds single buttons well and often loses its way in longer tasks. The results show how often.
 
+**Changing CollectivIQ models.** Choosing a different model in **Settings → Your AI → More models** checks that model with a sample picture. Your current model stays selected if the check fails.
+
 **Follow-up questions.** With an API key, ChatGPT or your own server, Parachute remembers the conversation while the connection is open. With a key or your own server, that’s the last four questions and answers. A request you interrupt counts too, so “No, make it green” still makes sense. If you ask in English about something it just said, it can answer from memory without another picture of your screen.
 
 **From before 0.9.** If someone connected Ollama, MonstarX Studio or MiniCPM Live in 0.8, it keeps working. New connections to Ollama and Studio go through **Connect your own server**. MiniCPM Live can’t be chosen any more.
