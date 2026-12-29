@@ -45,6 +45,8 @@ An independent reviewer closed the four targeted consent findings on pinned `19f
 
 The [three-platform Rust job at `19f5f23`](https://github.com/stefanoromang/parachute/actions/runs/52623885261) subsequently passed on Windows, Ubuntu and Intel macOS. The final local ARM64 **Parachute Dev** bundle was rebuilt at `cf4d7e0` with its separate development app ID, without release signing. All 167 packaged app and asset files matched that revision and the bundled Rust program completed offline practice. No installed Mac app was replaced.
 
+**Native smoke fixture:** at `ac46ec4` the [Windows and Ubuntu smoke jobs](https://github.com/stefanoromang/parachute/actions/runs/52622344862) tried to restart the microphone with a scripted DOM `.click()`. Both correctly stayed on the first refusal and the test timed out waiting for the next response. From `2f436e7`, the test explicitly checks that the scripted click does not start a request, then uses a Space key event on the focused button in the disposable Electron window. The app’s gesture requirement is unchanged.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
