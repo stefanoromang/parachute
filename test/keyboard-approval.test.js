@@ -291,26 +291,28 @@ function hyprland() {
   return { desk, win, releases, focus, blur, remap, down };
 }
 
-test("Hyprland waits for both a successful release and blur in either order", async () => {
-  for (const blurFirst of [false, true]) {
+for (const first of ["release", "blur"])
+  test(`Hyprland waits for both a successful release and blur (${first} first)`, async (t) => {
     const { desk, releases, blur, remap, down } = hyprland();
+    // Load the desktop before mocking time; its modules retain their imported timers.
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     await down();
     await remap();
     assert.equal(releases.length, 1);
     const pending = down();
-    if (blurFirst) blur();
+    if (first === "blur") blur();
     else releases[0].resolve();
     await turn();
+    t.mock.timers.tick(100);
     assert.deepEqual(desk.keys, [["editor", "down"]]);
-    if (blurFirst) releases[0].resolve();
+    if (first === "blur") releases[0].resolve();
     else blur();
     await pending;
     assert.deepEqual(desk.keys, [
       ["editor", "down"],
       ["editor", "down"],
     ]);
-  }
-});
+  });
 
 test("after a click on the bar, the next spoken request goes on in their app", async (t) => {
   let tick;
