@@ -162,11 +162,13 @@ const korean = {
   "Keep activity on this device": "이 기기에 활동 기록 저장",
   "Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.":
     "활동 기록은 설정에서 켜기 전까지 꺼져 있습니다. 이 기기에 결과를 최대 200개까지 30일 동안 보관하며 입력한 말이나 글, 이미지, 오디오는 저장하지 않습니다.",
-  "To keep a copy, choose Export CSV or Export PDF. Clear activity removes the local history, not your exported files or saved instructions.":
-    "사본을 보관하려면 CSV 내보내기 또는 PDF 내보내기를 선택하세요. 활동 기록을 지우면 로컬 기록만 삭제되며 내보낸 파일과 저장된 지침은 남습니다.",
+  "To keep a copy, export as CSV, JSON, Markdown or PDF. Clear activity removes the local history, not your exported files or saved instructions.":
+    "사본을 보관하려면 CSV, JSON, Markdown 또는 PDF 형식으로 내보내세요. 활동 기록을 지우면 로컬 기록만 삭제되며 내보낸 파일과 저장된 지침은 남습니다.",
   "Up to 200 entries for 30 days. No words, names or pictures.":
     "최대 200건을 30일간 저장합니다. 입력 내용, 이름, 이미지는 저장하지 않습니다.",
   "Export CSV": "CSV 내보내기",
+  "Export JSON": "JSON 내보내기",
+  "Export Markdown": "Markdown 내보내기",
   "Export PDF": "PDF 내보내기",
   "Clear activity": "활동 기록 지우기",
   "Keep activity": "기록 유지",
@@ -1593,11 +1595,13 @@ const simplifiedChinese = {
   "Keep activity on this device": "在此设备上保存活动记录",
   "Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.":
     "活动记录默认关闭，可在设置中开启。此设备仅保留最近 30 天内最多 200 条操作结果，不记录你输入或说的话、图像或音频。",
-  "To keep a copy, choose Export CSV or Export PDF. Clear activity removes the local history, not your exported files or saved instructions.":
-    "如需保留副本，请选择导出 CSV 或导出 PDF。清除活动记录只会删除本地记录，已导出的文件和已保存的指令仍会保留。",
+  "To keep a copy, export as CSV, JSON, Markdown or PDF. Clear activity removes the local history, not your exported files or saved instructions.":
+    "如需保留副本，请导出为 CSV、JSON、Markdown 或 PDF。清除活动记录只会删除本地记录，已导出的文件和已保存的指令仍会保留。",
   "Up to 200 entries for 30 days. No words, names or pictures.":
     "最多保存 200 条记录，保留 30 天。不保存文字、名称或图片。",
   "Export CSV": "导出 CSV",
+  "Export JSON": "导出 JSON",
+  "Export Markdown": "导出 Markdown",
   "Export PDF": "导出 PDF",
   "Clear activity": "清除活动记录",
   "Keep activity": "保留记录",
@@ -2967,11 +2971,13 @@ const traditionalChinese = {
   "Keep activity on this device": "在此裝置上儲存活動記錄",
   "Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.":
     "活動記錄預設為關閉，可在設定中開啟。此裝置只保留最近 30 天內最多 200 筆操作結果，不會記錄你輸入或說的話、影像或音訊。",
-  "To keep a copy, choose Export CSV or Export PDF. Clear activity removes the local history, not your exported files or saved instructions.":
-    "如需保留副本，請選擇匯出 CSV 或匯出 PDF。清除活動記錄只會刪除本機記錄，已匯出的檔案和已儲存的指示仍會保留。",
+  "To keep a copy, export as CSV, JSON, Markdown or PDF. Clear activity removes the local history, not your exported files or saved instructions.":
+    "如需保留副本，請匯出為 CSV、JSON、Markdown 或 PDF。清除活動記錄只會刪除本機記錄，已匯出的檔案和已儲存的指示仍會保留。",
   "Up to 200 entries for 30 days. No words, names or pictures.":
     "最多儲存 200 筆記錄，保留 30 天。不儲存文字、名稱或圖片。",
   "Export CSV": "匯出 CSV",
+  "Export JSON": "匯出 JSON",
+  "Export Markdown": "匯出 Markdown",
   "Export PDF": "匯出 PDF",
   "Clear activity": "清除活動記錄",
   "Keep activity": "保留記錄",

@@ -1236,6 +1236,8 @@ const pages = {
     );
     const labels = {
       csv: "Export CSV",
+      json: "Export JSON",
+      md: "Export Markdown",
       pdf: "Export PDF",
       clear: "Clear activity",
     };
@@ -1272,14 +1274,17 @@ const pages = {
     // Keep action nodes mounted across reads. Only a disappearing focused
     // action needs a new focus target; tabbing elsewhere always wins.
     const retry = opens(tr("Try again"), "", () => load(true));
-    const actions = [retry, control("csv"), control("pdf"), control("clear")];
+    const exports = ["csv", "json", "md", "pdf"].map(control);
+    const clear = control("clear");
+    const actions = [retry, ...exports, clear];
     actions.forEach((action) => (action.hidden = true));
     function showActions(hasRows, failed) {
       const focused = document.activeElement;
-      const visible = [failed, hasRows, hasRows, failed || hasRows];
-      actions.forEach((action, i) => (action.hidden = !visible[i]));
-      if (visible[actions.indexOf(focused)] === false)
-        (failed ? retry : hasRows ? actions[1] : toggle).focus();
+      retry.hidden = !failed;
+      for (const button of exports) button.hidden = !hasRows;
+      clear.hidden = !failed && !hasRows;
+      if (actions.includes(focused) && focused.hidden)
+        (failed ? retry : hasRows ? exports[0] : toggle).focus();
     }
     async function load(retried = false) {
       const read = ++latestRead;

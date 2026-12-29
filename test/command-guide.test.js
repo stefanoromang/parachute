@@ -588,7 +588,7 @@ test("a suspended Help return cannot undo an explicit bar action", async () => {
 
 test("Settings → Activity opens without exporting, shows real outcomes, keeps Cancel, reports failures and restores focus", async () => {
   const g = guide({ sound: false });
-  Object.assign(g.context, { setTimeout, clearTimeout });
+  Object.assign(g.context, { setTimeout: () => 1, clearTimeout() {} });
   let rows = [],
     failRead = false,
     failSet = true,
@@ -606,6 +606,7 @@ test("Settings → Activity opens without exporting, shows real outcomes, keeps 
       return { rows, missed: false };
     }
     if (op === "clear" && answer === "cleared") rows = [];
+    if (answer === "error") throw Error("private fixture");
     return { status: answer };
   };
   g.open();
@@ -639,6 +640,8 @@ test("Settings → Activity opens without exporting, shows real outcomes, keeps 
     ),
   );
   assert.ok(!g.button("Export CSV"));
+  for (const name of ["Export JSON", "Export Markdown"])
+    assert.ok(!g.button(name));
   g.context.settingsBack();
   assert.equal(g.document.activeElement, g.button("Activity"));
   rows = [
@@ -667,6 +670,30 @@ test("Settings → Activity opens without exporting, shows real outcomes, keeps 
   answer = "saved";
   await click("Export PDF");
   assert.match(g.root.textContent, /Export saved/);
+  for (const [name, op] of [
+    ["Export JSON", "json"],
+    ["Export Markdown", "md"],
+  ]) {
+    const button = g.button(name);
+    assert.equal(button?.type, "button", name + " is keyboard accessible");
+    button.focus();
+    await click(name, false);
+    assert.ok(!calls.some(([, sent]) => sent === op));
+    answer = "error";
+    await click(name);
+    assert.equal(
+      g.root.querySelector('[role="status"]').textContent,
+      "Couldn’t save the export.",
+    );
+    answer = "saved";
+    await click(name);
+    assert.equal(calls.filter(([, sent]) => sent === op).length, 2);
+    assert.equal(g.document.activeElement, button);
+    assert.equal(
+      g.root.querySelector('[role="status"]').textContent,
+      "Export saved.",
+    );
+  }
   answer = "cleared";
   await click("Clear activity");
   assert.match(g.root.textContent, /No saved activity/);
@@ -677,6 +704,8 @@ test("Settings → Activity opens without exporting, shows real outcomes, keeps 
   assert.match(g.root.textContent, /Activity is unavailable/);
   assert.doesNotMatch(g.root.textContent, /private path/);
   assert.ok(g.button("Clear activity"));
+  for (const name of ["Export JSON", "Export Markdown"])
+    assert.ok(!g.button(name));
   failRead = false;
   await click("Try again");
   assert.match(g.root.textContent, /No saved activity/);
@@ -766,16 +795,17 @@ test("Activity refresh preserves the current action and an in-flight retry respe
     true,
     "retry must not take focus after the person tabs away",
   );
-  const pdf = g.button("Export PDF");
-  pdf.focus();
-  g.list({ rows: [row, row] });
-  g.expire();
-  await new Promise(setImmediate);
-  assert.equal(
-    g.document.activeElement === g.button("Export PDF"),
-    true,
-    "idle refresh preserves the same visible control",
-  );
+  for (const name of ["Export JSON", "Export Markdown", "Export PDF"]) {
+    g.button(name).focus();
+    g.list({ rows: [row, row] });
+    g.expire();
+    await new Promise(setImmediate);
+    assert.equal(
+      g.document.activeElement,
+      g.button(name),
+      "idle refresh preserves the same visible control",
+    );
+  }
   assert.equal(g.status(), "Saved entries: 2");
   back.focus();
   g.list(null);
@@ -869,7 +899,11 @@ test("the two download recordings follow only their active, authorized export, a
         ],
       };
     g.emitUi("activityExport", { format: op, cue });
-    assert.match(g.root.textContent, /Downloading Data/);
+    if (op === "csv" || op === "pdf")
+      assert.equal(
+        g.root.querySelector('[role="status"]').textContent,
+        op === "csv" ? "Downloading Data File" : "Downloading Data in PDF",
+      );
     return { status: "saved" };
   };
   g.open();
@@ -892,6 +926,9 @@ test("the two download recordings follow only their active, authorized export, a
   cue = true;
   g.prefs.sound = false;
   await g.button("Export CSV").onclick({ isTrusted: true });
+  g.prefs.sound = true;
+  for (const format of ["JSON", "Markdown"])
+    await g.button("Export " + format).onclick({ isTrusted: true });
   assert.equal(played.length, 2);
   g.context.settingsBack();
 });

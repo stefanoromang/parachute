@@ -4417,7 +4417,7 @@
             .map((m) => `<p><b>${m.name}.</b> ${m.detail}</p>`)
             .join(
               "",
-            )}<p>Choose Cancel if the steps aren’t what you want. Run applies only to the group you just read.</p><h2>Appearance</h2><p>In Settings, choose Light or Dark. Choose System to follow your computer’s appearance.</p><p>Turn on Pause motion to reduce animations in Parachute. When off, Parachute follows your computer’s motion setting.</p><h2>Activity</h2><p>Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.</p><p>To keep a copy, choose Export CSV or Export PDF. Clear activity removes the local history, not your exported files or saved instructions.</p>${heading("demo-story", "The story behind it")}<div id="demo-background"></div>${heading("demo-license", "License and trademarks")}<div id="demo-credit"></div><p>The code is MIT licensed. The AI Solution logo and the CollectivIQ name are not covered by the MIT license.</p><button class="btn sec" data-a="closeHelp">Close</button></div>`;
+            )}<p>Choose Cancel if the steps aren’t what you want. Run applies only to the group you just read.</p><h2>Appearance</h2><p>In Settings, choose Light or Dark. Choose System to follow your computer’s appearance.</p><p>Turn on Pause motion to reduce animations in Parachute. When off, Parachute follows your computer’s motion setting.</p><h2>Activity</h2><p>Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.</p><p>To keep a copy, export as CSV, JSON, Markdown or PDF. Clear activity removes the local history, not your exported files or saved instructions.</p>${heading("demo-story", "The story behind it")}<div id="demo-background"></div>${heading("demo-license", "License and trademarks")}<div id="demo-credit"></div><p>The code is MIT licensed. The AI Solution logo and the CollectivIQ name are not covered by the MIT license.</p><button class="btn sec" data-a="closeHelp">Close</button></div>`;
         helpBackground($("#demo-background"), $("#demo-credit"), "en", tr);
         $("#help-heading").focus();
       }
@@ -4471,6 +4471,8 @@
             : "";
           const tools =
             link("Export CSV", "", "", 'data-activity="csv"') +
+            link("Export JSON", "", "", 'data-activity="json"') +
+            link("Export Markdown", "", "", 'data-activity="md"') +
             link("Export PDF", "", "", 'data-activity="pdf"') +
             link("Clear activity", "", "", 'data-activity="confirm"');
           const failed =
@@ -5472,8 +5474,8 @@
         }
         if (b.dataset.activity) {
           const action = b.dataset.activity;
-          if (action === "csv" || action === "pdf") {
-            const format = action.toUpperCase();
+          if (["csv", "json", "md", "pdf"].includes(action)) {
+            const format = action === "md" ? "Markdown" : action.toUpperCase();
             return dock(
               note(
                 "Export " + format,

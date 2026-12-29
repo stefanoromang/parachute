@@ -444,13 +444,17 @@ test("PDF is based on fixed, escaped, reshaped rows with a bundled logo, and inv
   assert.deepEqual(fs.readFileSync(output), samplePdf());
 });
 
-test("the native adapter parents its dialogs, keeps by default, and prints only an isolated local document", async (t) => {
+test("the native adapter parents its dialogs, isolates PDF printing and saves only the five CSV fields as JSON or Markdown", async (t) => {
   const { nativeActivityFiles } = require("../app/activity-files");
   const { log, state, dir } = fixture(t);
   state.on = true;
   await log.track("Desktop", "scroll", null, () => true);
+  const out = fs.mkdtempSync(dir + "-exports-");
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  let ext = "pdf",
+    name = "PDF";
   const parent = {},
-    target = path.join(dir, "safe.pdf"),
+    target = () => path.join(out, "safe." + ext),
     calls = [];
   const sentinels = { destroyed: 0 };
   const id = require.resolve("electron"),
@@ -472,12 +476,11 @@ test("the native adapter parents its dialogs, keeps by default, and prints only 
         },
         showSaveDialog: (owner, opts) => {
           assert.equal(owner, parent);
-          assert.deepEqual(opts.filters, [
-            { name: "PDF", extensions: ["pdf"] },
-          ]);
-          assert.equal(opts.defaultPath, "Parachute-activity.pdf");
+          assert.equal(opts.title, "Export " + name);
+          assert.deepEqual(opts.filters, [{ name, extensions: [ext] }]);
+          assert.equal(opts.defaultPath, "Parachute-activity." + ext);
           calls.push("save");
-          return { filePath: target, canceled: false };
+          return { filePath: target(), canceled: false };
         },
       },
       BrowserWindow: class {
@@ -529,5 +532,139 @@ test("the native adapter parents its dialogs, keeps by default, and prints only 
   assert.equal(await files.request("pdf"), "saved");
   assert.deepEqual(calls, ["clear", "save", "pdf", "local page", "print"]);
   assert.equal(sentinels.destroyed, 1);
-  assert.deepEqual(fs.readFileSync(target), samplePdf());
+  assert.deepEqual(fs.readFileSync(target()), samplePdf());
+
+  const [first] = log.list();
+  const second = {
+    ...first,
+    timestamp: start - 1000,
+    category: "Browser",
+    action: "Click",
+    reviewed: true,
+  };
+  const source = JSON.stringify([
+    second,
+    { ...first, prompt: "private fixture", args: { x: 24 } },
+    { ...first, action: "<tag>" },
+    { ...first, outcome: "=1+2" },
+  ]);
+  const read = (ext) => fs.readFileSync(path.join(out, "safe." + ext), "utf8");
+  for ([ext, name] of [
+    ["csv", "CSV"],
+    ["json", "JSON"],
+    ["md", "Markdown"],
+  ]) {
+    fs.writeFileSync(log.file, source);
+    calls.length = 0;
+    assert.equal(await files.request(ext), "saved");
+    assert.deepEqual(calls, ["save", ext], "no print window or clear dialog");
+    assert.deepEqual(log.list(), [first, second]);
+  }
+  const doc = JSON.parse(read("json"));
+  assert.deepEqual(Object.keys(doc), ["version", "entries"]);
+  assert.equal(doc.version, 1);
+  const [header, ...lines] = read("csv").trimEnd().split("\r\n");
+  for (const row of doc.entries) {
+    assert.equal(Object.keys(row).join(","), header);
+    assert.equal(typeof row.reviewed, "boolean");
+  }
+  assert.deepEqual(
+    doc.entries.map((row) => Object.values(row).join(",")),
+    lines,
+  );
+  assert.equal(
+    read("md"),
+    "| Time (UTC) | Category | Action | Outcome | Reviewed |\n" +
+      "| --- | --- | --- | --- | --- |\n" +
+      "| 2026-01-01T00:00:00.000Z | Desktop | Scroll | Sent | false |\n" +
+      "| 2025-12-31T23:59:59.000Z | Browser | Click | Sent | true |\n",
+  );
+});
+
+test("JSON and Markdown never replace profile data or a previous export on a rejected or failed save", async (t) => {
+  const { ActivityFiles } = require("../app/activity-files");
+  const { log, state, dir, file } = fixture(t);
+  state.on = true;
+  await log.track("Desktop", "scroll", null, () => true);
+  const history = fs.readFileSync(file);
+  const out = fs.mkdtempSync(dir + "-exports-");
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  let filePath,
+    canceled = false;
+  const files = new ActivityFiles(log, {
+    destination: () => ({ filePath, canceled }),
+  });
+  const alias = path.join(out, "profile-alias");
+  fs.symlinkSync(dir, alias, process.platform === "win32" ? "junction" : "dir");
+  for (const ext of ["json", "md"]) {
+    for (filePath of [
+      file,
+      path.join(dir, "preferences." + ext),
+      path.join(alias, "settings." + ext),
+      "relative." + ext,
+      path.join(out, "wrong.txt"),
+      path.join(out, "bad:part." + ext),
+    ])
+      await assert.rejects(files.request(ext), {
+        message: "Couldn’t save the export.",
+      });
+    filePath = path.join(out, "saved." + ext);
+    canceled = true;
+    fs.writeFileSync(filePath, "original");
+    assert.equal(await files.request(ext), "cancelled");
+    assert.equal(fs.readFileSync(filePath, "utf8"), "original");
+    canceled = false;
+    const rename = t.mock.method(fs, "renameSync", () => {
+      throw Error("private fixture");
+    });
+    await assert.rejects(files.request(ext), {
+      message: "Couldn’t save the export.",
+    });
+    rename.mock.restore();
+    assert.equal(fs.readFileSync(filePath, "utf8"), "original");
+    assert.deepEqual(fs.readFileSync(file), history);
+  }
+  assert.deepEqual(fs.readdirSync(out).sort(), [
+    "profile-alias",
+    "saved.json",
+    "saved.md",
+  ]);
+});
+
+test("timeline saves recheck the log and the current session after the dialog", async (t) => {
+  const { ActivityFiles } = require("../app/activity-files");
+  const { log, state, file, dir } = fixture(t);
+  const out = fs.mkdtempSync(dir + "-exports-");
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  let change,
+    current = true;
+  const files = new ActivityFiles(log, {
+    current: () => current,
+    destination: (ext) => {
+      change();
+      return { canceled: false, filePath: path.join(out, "save." + ext) };
+    },
+  });
+  state.on = true;
+  for (const ext of ["json", "md"]) {
+    for (const [status, alter] of [
+      ["empty", () => fs.unlinkSync(file)],
+      ["empty", () => (state.now += 30 * day)],
+      ["cancelled", () => log.clear()],
+      ["cancelled", () => log.invalidate()],
+      ["cancelled", () => (current = false)],
+      ["error", () => fs.writeFileSync(file, "invalid sample")],
+    ]) {
+      current = true;
+      await log.track("Desktop", "scroll", null, () => true);
+      change = alter;
+      if (status === "error")
+        await assert.rejects(files.request(ext), {
+          message: "Couldn’t save the export.",
+        });
+      else assert.equal(await files.request(ext), status);
+      log.clear();
+    }
+  }
+  assert.deepEqual(fs.readdirSync(out), []);
 });

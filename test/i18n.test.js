@@ -94,6 +94,8 @@ test("Activity privacy, export, failure and outcome labels are localized in all 
       "Keep activity on this device",
       "Up to 200 entries for 30 days. No words, names or pictures.",
       "Export CSV",
+      "Export JSON",
+      "Export Markdown",
       "Export PDF",
       "Clear activity",
       "Keep activity",

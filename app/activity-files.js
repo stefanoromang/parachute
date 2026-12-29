@@ -3,18 +3,29 @@ const path = require("node:path");
 const { translate } = require("./i18n");
 const { saveFile } = require("./save-file");
 
+const formats = { csv: "CSV", json: "JSON", md: "Markdown", pdf: "PDF" };
 // Rows come only from Activity.list(), never from IPC. Its field alphabet
 // has no delimiters, formula prefixes, markup, or free-form strings.
-const cells = (r) => [
-  new Date(r.timestamp).toISOString(),
-  r.category,
-  r.action,
-  r.outcome,
-  r.reviewed,
-];
-const csv = (rows) =>
-  "timestamp_utc,category,action,outcome,reviewed\r\n" +
-  rows.map((r) => cells(r).join(",") + "\r\n").join("");
+const exportRow = (r) => ({
+  timestamp_utc: new Date(r.timestamp).toISOString(),
+  category: r.category,
+  action: r.action,
+  outcome: r.outcome,
+  reviewed: r.reviewed,
+});
+const cells = (r) => Object.values(exportRow(r));
+const textExports = {
+  csv: (rows) =>
+    "timestamp_utc,category,action,outcome,reviewed\r\n" +
+    rows.map((r) => cells(r).join(",") + "\r\n").join(""),
+  json: (rows) =>
+    JSON.stringify({ version: 1, entries: rows.map(exportRow) }, null, 2) +
+    "\n",
+  md: (rows) =>
+    "| Time (UTC) | Category | Action | Outcome | Reviewed |\n" +
+    "| --- | --- | --- | --- | --- |\n" +
+    rows.map((r) => "| " + cells(r).join(" | ") + " |\n").join(""),
+};
 function reportHtml(rows, locale, date = new Date()) {
   const tr = (s) => translate(locale, s);
   const text = (s) =>
@@ -125,7 +136,8 @@ class ActivityFiles {
   }
   async request(op) {
     if (
-      !["csv", "pdf", "clear"].includes(op) ||
+      typeof op !== "string" ||
+      (op !== "clear" && !Object.hasOwn(formats, op)) ||
       this.pending ||
       !this.current()
     )
@@ -144,16 +156,32 @@ class ActivityFiles {
       const { canceled, filePath } = await this.destination(op);
       if (canceled || stale()) return "cancelled";
       if (
+        canceled !== false ||
         typeof filePath !== "string" ||
         !path.isAbsolute(filePath) ||
+        /^[\\/]{2}/.test(filePath) ||
         path.extname(filePath).toLowerCase() !== "." + op ||
         filePath.slice(path.parse(filePath).root.length).includes(":")
       )
         throw Error();
+      // A JSON export must never replace the live history, settings or workflows,
+      // even if the chosen directory is an alias for the profile.
+      if (op === "json" || op === "md") {
+        const profile = fs.realpathSync.native(path.dirname(this.log.file));
+        const folder = fs.realpathSync.native(path.dirname(filePath));
+        const relative = path.relative(profile, folder);
+        if (
+          relative !== ".." &&
+          !relative.startsWith(".." + path.sep) &&
+          !path.isAbsolute(relative)
+        )
+          throw Error();
+      }
       const rows = this.log.list();
       if (!rows.length) return "empty";
       this.starting?.(op);
-      const data = op === "csv" ? csv(rows) : await this.print(rows);
+      const data =
+        op === "pdf" ? await this.print(rows) : textExports[op](rows);
       if (stale()) return "cancelled";
       if (op === "pdf" && !completePrint(data)) throw Error();
       saveFile(filePath, data);
@@ -178,9 +206,9 @@ function nativeActivityFiles(log, parent, locale, current, starting) {
     starting,
     destination: (format) =>
       dialog.showSaveDialog(parent(), {
-        title: tr(format === "csv" ? "Export CSV" : "Export PDF"),
+        title: tr("Export " + formats[format]),
         defaultPath: "Parachute-activity." + format,
-        filters: [{ name: format.toUpperCase(), extensions: [format] }],
+        filters: [{ name: formats[format], extensions: [format] }],
       }),
     confirmClear: () =>
       dialog.showMessageBox(parent(), {
