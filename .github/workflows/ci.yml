@@ -130,6 +130,14 @@ jobs:
           npm_config_maxsockets: ${{ runner.os == 'Windows' && '1' || '15' }}
         run: npm run audit:deps
       - run: npm run check
+        if: matrix.os != 'macos-26-intel'
+      # The Intel VM has timed out even importing Python's stdlib alongside
+      # other Node workers. Keep every test and its own deadline intact.
+      - name: Check formatting and the full suite with two workers on Intel
+        if: matrix.os == 'macos-26-intel'
+        run: |
+          npm run format:check
+          node --test --test-concurrency=2 "test/**/*.test.js"
       - run: npm run bench:desktop
       - name: Install the X11 window manager for native focus checks
         if: runner.os == 'Linux'

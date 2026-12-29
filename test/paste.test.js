@@ -46,8 +46,8 @@ function place(data) {
     },
   };
 }
-const run = (places, send = async () => {}) =>
-  paste("سلام", { places, ClipboardItem, send, limit: 50 });
+const run = (places, send = async () => {}, limit) =>
+  paste("سلام", { places, ClipboardItem, send, limit });
 
 test("paste, then restore every format of both clipboards", async () => {
   const files = {
@@ -173,7 +173,7 @@ test("write nothing unless every clipboard can be saved", async () => {
       [broken, healthy],
     ])
       await assert.rejects(
-        run(places, async () => (sent = true)),
+        run(places, async () => (sent = true), 50),
         /nothing was pasted/,
         name,
       );
@@ -283,15 +283,21 @@ test(
       const clipboard = place();
       const selection = place({ "text/plain": "original" });
       await assert.rejects(
-        run([clipboard, selection], async () => {
-          clipboard.read = async () => [
-            {
-              types: [MARK],
-              getType:
-                stage === "getType" ? stalled : async () => ({ text: stalled }),
-            },
-          ];
-        }),
+        run(
+          [clipboard, selection],
+          async () => {
+            clipboard.read = async () => [
+              {
+                types: [MARK],
+                getType:
+                  stage === "getType"
+                    ? stalled
+                    : async () => ({ text: stalled }),
+              },
+            ];
+          },
+          50,
+        ),
         /put your clipboard back/,
       );
       assert.deepEqual(clipboard.log, ["write"]);
