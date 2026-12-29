@@ -55,7 +55,7 @@ In CollectivIQ, go to **Settings → Developer Access → Create API key** and c
 
 ### A model you already run
 
-If a model is running on your computer for OpenCode, Parachute offers it. Nothing is downloaded.
+If your OpenCode settings list models at a loopback address, Parachute can offer up to 50 of them without a download. Listing a model does not mean its server is running.
 
 <p align="center">
   <img src="docs/screenshots/setup-local.png" width="720" alt="Private on this Mac. From your OpenCode settings: a model that can see your screen, and a button, Use this model." />

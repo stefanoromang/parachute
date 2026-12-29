@@ -945,7 +945,7 @@ When all the page tabs stay visible, save `["expect selected Page 1","click Next
 
 `parachute-cli` runs a request from a terminal or a script, without the bar. It’s for people who automate things. For now it runs from the source code.
 
-The packaged **Rust companion** is a different program. Run it without arguments for offline practice, or pipe an exported Activity CSV into `parachute activity-summary --csv` for counts by outcome. `parachute desktop` and `parachute desktop --settings` request the Electron app in the **same installation**. No other argument starts a desktop session. [Build and check it](CONTRIBUTING.md#build-and-check-the-rust-workspace).
+The packaged **Rust companion** is a different program. Run the [companion inside the app’s resources](docs/rust-migration.md#native-practice-and-activity-exports) without arguments for offline practice. Give it `activity-summary --csv` and an exported Activity CSV on standard input for counts by outcome. On Debian, for example, use `/opt/Parachute/resources/rust/parachute activity-summary --csv < Activity.csv`; bare `parachute` opens the regular desktop. Only the companion’s `desktop` and `desktop --settings` commands request that GUI. [Build and check it](CONTRIBUTING.md#build-and-check-the-rust-workspace).
 
 ```sh
 npm run cli -- "open the downloads folder"

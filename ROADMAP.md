@@ -15,7 +15,8 @@ Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, 
 - **[Remember an instruction](docs/commands.md#remember-an-instruction).** Review one line before adding it to the instructions that accompany future requests.
 - **[Spoken answers](PRODUCT.md#voice).** Opt in to have an installed local voice read the final reply to a locally transcribed question. A desktop without a local voice stays text-only.
 - **Control modes.** Drive acts under the current approval settings; Guide only points or explains. Dry run waits for Run for each group and refuses to act if it can’t verify the target.
-- **Local Activity.** Opt in to a 30-day history of action categories and outcomes. It excludes typed text, screenshots and audio. Export CSV/PDF or clear the history from Settings.
+- **Local Activity.** Opt in to a 30-day history of action categories and outcomes. It excludes typed text, screenshots and audio. Export CSV, JSON, Markdown or PDF, or clear the history from Settings.
+- **[Direct Claude API keys](docs/anthropic.md).** Connect a workspace Developer API key to Anthropic without a gateway. Mocked protocol checks pass; a live-account check is still outstanding.
 
 ## Now
 
@@ -24,7 +25,6 @@ Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, 
 ## Later
 
 - Prefer an app's own shortcut over a click.
-- A key for Claude without a gateway.
 - The graphics card for the private AI on Windows.
 - A privacy guard that blacks out chosen apps before a picture leaves the computer.
 - A way for other agents to use Parachute, started only from Parachute's own window.
