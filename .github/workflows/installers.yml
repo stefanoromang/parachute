@@ -97,6 +97,16 @@ jobs:
               timeout 30s xdotool search --sync --onlyvisible --all --pid "$app" --name "^Parachute$"
               test "$(readlink /proc/$app/exe)" = /opt/Parachute/parachute
               echo "Debian: the installed Parachute process owns a visible first-run window."
+              kill "$app"
+              wait "$app" || :
+              trap - EXIT
+              /opt/Parachute/resources/rust/parachute desktop
+              window=$(timeout 30s xdotool search --sync --onlyvisible --name "^Parachute$" | head -1)
+              host=$(xdotool getwindowpid "$window")
+              test "$host" -ne "$app"
+              test "$(readlink /proc/$host/exe)" = /opt/Parachute/parachute
+              echo "Debian: the installed Rust companion opened a new window owned by the packaged Electron host."
+              kill "$host"
             '
           echo "Debian: podman run returned after automatic disposal."
       - name: Checksums

@@ -53,6 +53,8 @@ function Assert-InstallTarget {
 Invoke-Nsis $setup[0].FullName "/S /currentuser /D=$install"
 Assert-InstallTarget
 try {
+  $result = & (Join-Path $install 'resources/rust/parachute.exe') check-state checkbox checked true
+  if ($LASTEXITCODE -ne 0 -or $result -cne 'Matched') { throw 'Installed Rust companion failed its offline control check.' }
   & (Join-Path $PSScriptRoot 'test-windows-launch.ps1') -Root $install
 } catch {
   Write-Warning "Installed launch failed: $($_.Exception.Message)" # Keep the reason even if uninstall also fails.
