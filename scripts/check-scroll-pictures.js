@@ -1,22 +1,21 @@
 // How often does Parachute notice that a page scrolled? Made-up pages are drawn
-// in a hidden window, scrolled and compressed like the pictures it takes.
+// in a fixture window, scrolled and compressed like the pictures it takes.
 // Nothing on the desktop is captured, clicked or sent anywhere.
 //   npm run bench:scroll
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, nativeImage } = require("electron");
 const assert = require("node:assert/strict");
 const { scrollMoved } = require("../app/controls/outcome");
 
-// The hosted Intel GPU process can lose its offscreen capture surfaces.
-if (
+// Software rendering alone did not prevent Intel CI from losing an offscreen surface.
+const hostedIntel =
   process.platform === "darwin" &&
   process.arch === "x64" &&
   process.env.RUNNER_ARCH === "X64" &&
   process.env.GITHUB_ACTIONS === "true" &&
   process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
   process.env.GITHUB_REPOSITORY === "stefanoromang/parachute" &&
-  process.env.GITHUB_EVENT_NAME === "workflow_dispatch"
-)
-  app.disableHardwareAcceleration();
+  process.env.GITHUB_EVENT_NAME === "workflow_dispatch";
+if (hostedIntel) app.disableHardwareAcceleration();
 app.setPath("userData", process.argv[2]);
 app.dock?.hide();
 app.commandLine.appendSwitch("force-device-scale-factor", "1.25");
@@ -113,28 +112,66 @@ const changes = {
 
 async function main() {
   const win = new BrowserWindow({
-    show: false,
+    show: hostedIntel,
     useContentSize: true,
     width: 1152,
     height: 648,
     webPreferences: {
-      offscreen: true,
+      offscreen: !hostedIntel,
       sandbox: true,
       contextIsolation: true,
       backgroundThrottling: false,
     },
   });
+  const web = win.webContents;
+  const intel = hostedIntel && require("./scroll-frame");
+  let trial = "setup";
+  let frame = 0;
+  const stage = (name, read) =>
+    intel ? intel.bounded(`${trial} / ${name}`, read) : read();
+  if (intel) {
+    web.debugger.attach();
+    await stage("viewport", () =>
+      web.debugger.sendCommand(
+        "Emulation.setDeviceMetricsOverride",
+        intel.viewport,
+      ),
+    );
+    console.log("[scroll] Hosted Intel: page viewport 1152x648 @1.25");
+  }
+  const load = (html) =>
+    stage("navigation", () =>
+      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)),
+    );
+  // CDP requests a redraw of the target page; other platforms keep their original path.
+  const settle = intel
+    ? "void 0"
+    : "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60))))";
   const run = (code) =>
-    win.webContents.executeJavaScript(
-      `(() => { ${code} })(); new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60))))`,
+    stage("update", () =>
+      web.executeJavaScript(`(() => { ${code} })(); ${settle}`),
     );
-  const { nativeImage } = require("electron");
-  const picture = async () => {
-    const image = await win.webContents.capturePage();
-    const small = nativeImage.createFromBuffer(
-      image.resize({ width: 1440 }).toJPEG(78),
-    );
-    return { ...small.getSize(), bytes: small.toBitmap() };
+  const move = (code, position, y) => {
+    const verify = `;if (${position} !== ${y}) throw Error("Expected ${position}=${y}")`;
+    return run(intel ? code + verify : code);
+  };
+  const picture = (closedPlainList = false) =>
+    stage(`frame ${++frame}`, async () => {
+      const image = intel
+        ? await intel.screenshot(web, nativeImage)
+        : await web.capturePage();
+      const small = nativeImage.createFromBuffer(
+        image.resize({ width: 1440 }).toJPEG(78),
+      );
+      const bitmap = { ...small.getSize(), bytes: small.toBitmap() };
+      if (intel) intel.checkPixels(bitmap, closedPlainList);
+      return bitmap;
+    });
+  const scrolledPicture = async (before) => {
+    const after = await picture();
+    if (intel && before.bytes.equals(after.bytes))
+      throw Error(`${trial}: scroll pixels unchanged`);
+    return after;
   };
   const result = {};
   const count = (name, said, expected) => {
@@ -181,14 +218,15 @@ async function main() {
     }
   };
   for (const [name, html] of Object.entries(pages)) {
-    const load = () =>
-      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
-    await load();
+    trial = name;
+    if (intel) console.log(`[scroll] ${name}: frame ${frame + 1}`);
+    await load(html);
     for (const dy of [100, 240, 420, -240]) {
-      await run("scrollTo(0, 900)");
+      trial = `${name} / scroll ${dy}`;
+      await move("scrollTo(0, 900)", "scrollY", 900);
       const before = await picture();
-      await run(`scrollTo(0, ${900 + dy})`);
-      const after = await picture();
+      await move(`scrollTo(0, ${900 + dy})`, "scrollY", 900 + dy);
+      const after = await scrolledPicture(before);
       for (const at of points) {
         check(before, after, { ...at, dy }, true, name);
         check(before, after, { ...at, dy: -dy }, false, "the other direction");
@@ -199,8 +237,9 @@ async function main() {
           check(before, after, { x, y: 500, dy }, false, "another pane");
     }
     for (const [change, code] of Object.entries(changes)) {
-      await load();
-      await run("scrollTo(0, 900)");
+      trial = `${name} / ${change}`;
+      await load(html);
+      await move("scrollTo(0, 900)", "scrollY", 900);
       const before = await picture();
       await run(code);
       const after = await picture();
@@ -210,24 +249,31 @@ async function main() {
     }
   }
   for (const [name, html] of Object.entries(lists)) {
-    const load = () =>
-      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
-    await load();
+    trial = name;
+    if (intel) console.log(`[scroll] ${name}: frame ${frame + 1}`);
+    await load(html);
     // Windows makes this window smaller when the screen is, so ask the page
     // where the list is.
-    const box = await win.webContents.executeJavaScript(
-      `(({ x, y, width, height }) => ({ x: x / innerWidth, y: y / innerHeight,
+    const box = await stage("list bounds", () =>
+      web.executeJavaScript(
+        `(({ x, y, width, height }) => ({ x: x / innerWidth, y: y / innerHeight,
         w: width / innerWidth, h: height / innerHeight }))(list.getBoundingClientRect())`,
+      ),
     );
     const inside = (right, down) => ({
       x: 1000 * (box.x + right * box.w),
       y: 1000 * (box.y + down * box.h),
     });
     for (const dy of [40, 90, 130, -90]) {
-      await run("scrollTo(0, 900); list.scrollTop = 600");
+      trial = `${name} / scroll ${dy}`;
+      await move(
+        "scrollTo(0, 900); list.scrollTop = 600",
+        "list.scrollTop",
+        600,
+      );
       const before = await picture();
-      await run(`list.scrollTop = ${600 + dy}`);
-      const after = await picture();
+      await move(`list.scrollTop = ${600 + dy}`, "list.scrollTop", 600 + dy);
+      const after = await scrolledPicture(before);
       for (const at of [inside(0.3, 0.5), inside(0.5, 0.3)]) {
         check(before, after, { ...at, dy }, true, name);
         check(before, after, { ...at, dy: -dy }, false, "the other direction");
@@ -248,11 +294,18 @@ async function main() {
       "a filtered list": `[...list.children].forEach((item, i) => (item.hidden = i % 3 > 0)); list.scrollTop = 200`,
       "a closed list": "list.remove()",
     })) {
-      await load();
-      await run("scrollTo(0, 900); list.scrollTop = 600");
+      trial = `${name} / ${change}`;
+      await load(html);
+      await move(
+        "scrollTo(0, 900); list.scrollTop = 600",
+        "list.scrollTop",
+        600,
+      );
       const before = await picture();
       await run(code);
-      const after = await picture();
+      const after = await picture(
+        name === "a list on a plain desktop" && change === "a closed list",
+      );
       for (const dy of [120, -120])
         check(before, after, { ...inside(0.4, 0.5), dy }, false, change);
     }
@@ -260,6 +313,8 @@ async function main() {
   for (const [name, { right, of }] of Object.entries(result))
     console.log(`${right} of ${of}`.padEnd(12), name);
   console.log(JSON.stringify(seen));
+  if (intel)
+    assert.deepEqual([frame, seen.scrolls, seen.others], [232, 336, 1098]);
   assert(seen.noticed >= seen.scrolls * 0.9, "It misses too many scrolls");
   assert.equal(seen.wrong, 0, "It sees scrolls that never were");
   win.destroy();
