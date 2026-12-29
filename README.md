@@ -42,7 +42,7 @@ Setup asks which AI should read your screen and work out the steps.
 | **Use CollectivIQ** (recommended) | Paste your CollectivIQ API key. The server, `api.prod.collectiviq.ai`, is already set. Then pick a model from your own list. |
 | **Keep it on this computer** | Use a model already running here for [OpenCode](https://opencode.ai), or download a 1.9 GB model. The bundled model processes requests locally. If you supply a server, its own privacy settings apply. |
 | **Use ChatGPT** | Sign in with the account you have. |
-| **Another key or server** | A key from OpenAI, Google, OpenRouter and others, or the address of your own server. |
+| **Another key or server** | Use [Anthropic directly](docs/anthropic.md) with a workspace Developer API key, a key from OpenAI, Google, OpenRouter or another supported service, or the address of your own server. |
 
 ### CollectivIQ, in two steps
 
@@ -69,9 +69,11 @@ Parachute reads your OpenCode settings to find model names and addresses on this
 
 **Choose how Parachute helps.** In **Settings → Control mode**, choose **Drive** to let it click and type, **Guide** to get answers and pointers without clicks or typing, or **Dry run** to review each group of steps first. The bar shows the active mode. In Dry run, only **Run** releases the group you just read. Required sensitive-action approvals still apply. **Cancel** leaves that group unexecuted.
 
+**Return to a task deliberately.** Open the bar while an eligible typed request such as `summarize this page` is working and type `pause task`. Later, return to the page and type `resume task`. Parachute asks again against the current screen; it does not replay clicks or reuse an approval. [List, resume or discard paused tasks](docs/commands.md#pause-a-task-and-come-back).
+
 **Settings → How to use** opens an offline reading window with the first steps, project story, MIT license and trademark notice. Its **What you can say** link returns to the searchable command guide.
 
-**Activity** is off by default. Turn it on to keep up to 200 action outcomes for 30 days on this device. The record shows actions such as “Type text” and “Declined”, never the text, pictures or audio themselves. Export CSV or PDF through Save, or clear the history. To undo an edit, use **Undo** in the original app; Activity can’t tell which edit that app would undo now.
+**Activity** is off by default. Turn it on to keep up to 200 action outcomes for 30 days on this device. The record shows actions such as “Type text” and “Declined”, never the text, pictures or audio themselves. Save the same five fields as CSV, JSON, Markdown or PDF, or clear the history. To undo an edit, use **Undo** in the original app; Activity can’t tell which edit that app would undo now.
 
 **Remember a preference.** Type `remember Use short paragraphs`. Guide refuses the command. In Dry run, review the line and choose **Run**, then **Allow** in the separate save question. Drive asks only for **Allow**. Saved lines accompany future requests to whichever AI you choose. Edit or remove them in **Settings → More → Instructions**; clearing Activity does not remove instructions.
 
@@ -101,7 +103,7 @@ Parachute is early, and it can click and type on your real computer. Start with 
 | **Windows**, x64 | A [hosted Windows installer check](https://github.com/stefanoromang/parachute/actions/runs/52455247269/job/162271058010) installed the unsigned x64 package, verified that the installed app opened its setup window and uninstalled it. A Windows 11 first-use session with Smart App Control hasn’t been verified. |
 | **Live AI task** | CollectivIQ (GPT-6.1 Terra) and local Qwen4 each selected the requested button in an isolated practice page and read its new receipt correctly. Each used two real requests. The page was generated for the test; this did not exercise an installed app on a personal desktop. |
 
-Parachute publishes no speed figures of its own yet.
+The current source keeps the Electron desktop and uses bundled Rust for local checks. A separate Rust terminal program lets you practice without touching the desktop and summarize an exported Activity CSV. The [Rust integration record](docs/rust-migration.md) distinguishes those features from a native GUI and explains what the offline disappearance test measures. The direct Anthropic connection has mock protocol tests, not a live account result. None of this is an app-wide speed measurement.
 
 ## Get it
 
@@ -124,10 +126,10 @@ In **Settings → More → Updates**, **Check now** asks GitHub for a newer stab
 
 ## Build it yourself
 
-Use Node.js 24 or newer, npm and CMake. This builds for the computer you are on.
+Use Node.js 24, npm and CMake for the Electron desktop. `npm start` uses the bundled Wasm; desktop users do not need Rust or the optional BUADive source checkout. To package the app, rebuild the module or build the native practice program, set up [Rust 1.99.1](CONTRIBUTING.md#build-and-check-the-rust-workspace).
 
 ```sh
-git clone https://github.com/stefanoromang/parachute.git
+git clone --branch first-use-experience https://github.com/stefanoromang/parachute.git
 cd parachute
 node scripts/check-lockfile.js
 npm ci --ignore-scripts
@@ -157,6 +159,8 @@ Parachute's code began from Opensky's. Both use the MIT license. See [LICENSE](L
 
 Copyright 2026 Saad Kamal and Opensky contributors.
 Copyright 2026 Stefano Roman and Parachute contributors.
+
+The Rust phrase aliases and visual settling code adapted from BUADive retain [Ali Sharjeel’s MIT notice](app/rust/BUADive-LICENSE.txt).
 
 The AI Solution logo and the CollectivIQ name are not covered by the MIT license. See [TRADEMARKS.md](TRADEMARKS.md). The typefaces in `app/fonts` are under the SIL Open Font License, and each has its license file beside it.
 

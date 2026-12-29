@@ -504,7 +504,7 @@ If the bar stepped aside for a screen capture, the microphone turns off as soon 
 </tr>
 </table>
 
-**Code and tests.** [audio.js](app/audio.js) reads the microphone, [speech.js](app/speech.js) notices where a sentence starts and ends, and [whisper.js](app/whisper.js) runs the speech program. [local-services.js](app/local-services.js) talks to it. Tests: [whisper](test/whisper.test.js), [early transcription](test/early-transcription.test.js), [local services](test/local-services.test.js). [check-voice.js](scripts/check-voice.js) measures how well it hears spoken requests in a quiet and a noisy room.
+**Code and tests.** [audio.js](app/audio.js) reads the microphone. [speech.js](app/speech.js) uses the [Rust PCM meter](native/parachute-core/src/audio.rs) to measure loudness; it still learns the room and decides where speech starts and ends. [whisper.js](app/whisper.js) runs the speech program and [local-services.js](app/local-services.js) talks to it. Tests: [PCM power and speech onset](test/speech-power.test.js), [whisper](test/whisper.test.js), [early transcription](test/early-transcription.test.js), [local services](test/local-services.test.js). [check-voice.js](scripts/check-voice.js) measures how well it hears spoken requests in a quiet and a noisy room.
 
 ## Built-in commands
 
@@ -945,6 +945,8 @@ When all the page tabs stay visible, save `["expect selected Page 1","click Next
 
 `parachute-cli` runs a request from a terminal or a script, without the bar. It’s for people who automate things. For now it runs from the source code.
 
+The packaged **Rust companion** is a different program. Run it without arguments for offline practice, or pipe an exported Activity CSV into `parachute activity-summary --csv` for counts by outcome. `parachute desktop` and `parachute desktop --settings` request the Electron app in the **same installation**. No other argument starts a desktop session. [Build and check it](CONTRIBUTING.md#build-and-check-the-rust-workspace).
+
 ```sh
 npm run cli -- "open the downloads folder"
 ```
@@ -979,11 +981,11 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | **Ask before** | [When Parachute asks](#asking-first) | Only when it matters |
 | **Access** | [Each permission](#permissions), and one test for all of them | |
 | **Shortcut** | The keys that open Parachute | Ctrl + Space |
-| **Activity** | Keep recent action outcomes on this device, export them as CSV or PDF, or clear the history. Turning it off stops new entries; **Clear activity** removes existing ones. | Off |
+| **Activity** | Keep recent action outcomes on this device, save them as CSV, JSON, Markdown or PDF, or clear the history. Turning it off stops new entries; **Clear activity** removes existing ones. | Off |
 | **Show Parachute in** | Menu bar or tray, Dock or taskbar, or both | Both |
 | **Appearance** | Light, Dark or System for Parachute’s windows, without changing sites or the computer | System |
 | **Pause motion** | Hold Parachute’s animations still. Off follows the computer’s motion setting. Neither choice changes the computer or a website. | Off |
-| **Sound** | Play the confirmation clips for Light, Dark and Activity exports. Turning it off also mutes separately enabled Spoken answers. | On |
+| **Sound** | Play the confirmation clips for Light, Dark and CSV/PDF Activity exports. Turning it off also mutes separately enabled Spoken answers. | On |
 | **Open at login** | Whether it starts with your computer | Off |
 | **What you can say** (also in **More**) | First-use steps and offline previews. Search by phrase or effect. Where available, the four quick phrases also appear in your chosen command language, or the interface language on Automatic. Use command words such as `type` in English. | All examples, none running |
 | **More → Instructions** | Up to 3,000 characters that go with every request | Empty |
@@ -1336,7 +1338,8 @@ flowchart LR
 
 | Check | What it does | When |
 | --- | --- | --- |
-| `npm run check` | Formatting and all automated tests, with pretend desktops and pretend AIs | Every code change |
+| `npm run check` | Checks formatting and runs Parachute’s Node tests under `test/` with simulated desktops and AIs. Initializing the optional BUADive source checkout does not add its SDK tests to this command. | Every code change |
+| `npm run rust:check` | Runs the native workspace tests offline and compares the rebuilt, import-free Wasm with the copy used by Electron. | Changes to Rust or its desktop bridge |
 | `npm run smoke` | Opens real Parachute windows with simulated displays. Checks screen selection, delayed capture and Stop with [two screens](scripts/screen-fixture.js). Doesn’t contact an AI | Anything people see, or that touches the desktop |
 | `npm run smoke:browser` | Waits for the local page to render. Checks isolation, named controls, missing previews, refusal, page changes, Stop and cleanup | Each desktop CI run |
 | `npm run bench:scroll` | Scroll made-up pages in a hidden window. Real scrolls must be noticed, and nothing else may count as one. Only the manual hosted Intel Mac fixture renders in software. | Each desktop CI run |

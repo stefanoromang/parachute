@@ -20,7 +20,7 @@ Use [private reporting](SECURITY.md) for vulnerabilities. If a coding assistant 
 
 ## Run a local copy
 
-Fork the repository, clone your fork and run these commands with Node.js 24 and npm. For someone else’s PR, first review the diff, including scripts and workflow changes. Test untrusted code only in a disposable environment with no credentials or access to a personal desktop.
+From a reviewed checkout, run these commands with Node.js 24 and npm. For someone else’s PR, first review the diff, including scripts and workflow changes. Test untrusted code only in a disposable environment with no credentials or access to a personal desktop.
 
 ```sh
 node scripts/check-lockfile.js
@@ -50,6 +50,38 @@ Optional tests can contact providers. `npm run test:chatgpt` sends a fixed quest
 
 To check the custom gateway with a task, use `node scripts/provider-task.js --live collectiviq` or `--live local` on a machine with Playwright and its headless Chromium already available. Set `PARACHUTE_TEST_MODEL` to the exact ID and `PARACHUTE_CUSTOM_BASE_URL` to the matching CollectivIQ gateway or loopback address. Supply a key through `PARACHUTE_CUSTOM_API_KEY` if needed. If Playwright is installed outside this repository, `PARACHUTE_TEST_PLAYWRIGHT` may point to that installation. The check sends only generated fixture images, permits one click inside the offline test page, and compares the updated selection and a random receipt with the model’s answer. It caps each run at three model requests with a 256-token output limit per request; the regular test suite makes no such calls. Do not put real credentials in a command, test fixture or commit.
 
+## Build and check the Rust workspace
+
+Run these commands from the repository root. [`Cargo.toml`](Cargo.toml) has two members: `native/parachute-core` builds the data-only core used by Electron, and `native/parachute-app` builds the `parachute` terminal binary. Both use Rust **1.99.1**, edition 2024. The desktop loads `app/rust/parachute-core.wasm`; users install no Rust runtime. The native practice program is separate from the Node desktop-control CLI.
+
+**Set up your compiler once.** With `rustup` installed, [CI](.github/workflows/ci.yml) uses the following from the workspace root. [`rust-toolchain.toml`](rust-toolchain.toml) supplies the version and `wasm32-unknown-unknown` target. This setup may download missing components; the builds below are offline once the toolchain is present.
+
+```sh
+rustup toolchain install --no-self-update
+rustup component add rustfmt
+```
+
+**Build and verify.** The [Wasm builder](scripts/rust-core.js) compiles only `parachute-core`. Use `npm run rust:build` after changing it to refresh the bundled module; the `--check` form below rebuilds and compares bytes **without** replacing it. Both reject host imports. The Rust CI job is configured for Linux, Intel macOS and Windows; it checks the clean Wasm rebuild on Linux. Those settings do not establish a hosted pass.
+
+```sh
+cargo fmt --all -- --check
+cargo test --workspace --locked --offline
+node scripts/rust-core.js --check
+cargo build --release --locked --offline -p parachute-app
+```
+
+**Packaging the desktop also needs Rust on the build machine.** The [before-pack hook](scripts/native-companion.js) builds the companion for the current OS and CPU in a fresh Cargo target directory; it refuses a different target rather than substituting the host binary. The companion goes under `rust/` in the app’s resources, outside `app.asar`; the Wasm module and its MIT notice go inside the archive. The [package verifier](scripts/verify-package.js) checks both. None of these steps installs a toolchain on the user’s computer.
+
+**Try the native program.** `cargo run --locked --offline -p parachute-app -- practice` uses sample controls and sends no input. To summarize a real five-column CSV from **Settings → Activity**, supply the export on standard input. For example, in a POSIX shell, with the file saved as `Activity.csv`:
+
+```sh
+cargo run --locked --offline -p parachute-app -- activity-summary --csv < Activity.csv
+```
+
+The reader accepts UTF-8, at most 64 KiB and 200 data rows. It prints outcome counts, not rows or filenames. It does not open the desktop app’s history.
+
+**Optional reference source.** Neither the normal build nor the Rust CI job initializes `third_party/BUADive`. To run the pinned comparison, initialize only that [submodule](.gitmodules) during setup (`git submodule update --init -- third_party/BUADive`; the initial download may need network). With the checkout and compiler already available, [`node scripts/compare-buadive.js`](scripts/compare-buadive.js) runs offline. It compares the first observation that satisfies one disappearance rule, not two whole apps. See [the cases, results and limits](docs/rust-migration.md#offline-comparison-first-permitted-wake-not-speed).
+
 ## Find your way around
 
 New here? Start with the [product guide](PRODUCT.md). It explains every feature, the rules it follows, what it looks like and which files are behind it. If you change how something behaves, update the guide in the same pull request.
@@ -58,6 +90,7 @@ New here? Start with the [product guide](PRODUCT.md). It explains every feature,
 | --- | --- |
 | Command recognition, tool contract and batch validation | [commands.js](app/commands.js) |
 | Window lifecycle, interruption and action execution | [main.js](app/main.js) |
+| Rust/Wasm callers, native practice and function-level parity | [Rust integration record](docs/rust-migration.md), [host adapter](app/rust-core.js) and [native entry](native/parachute-app/src/main.rs) |
 | Desktop drivers | [native.js](app/native.js) and linux.js |
 | Bar, settings and trusted bridge | [bar.js](app/bar.js), [settings.js](app/settings.js) and [preload.js](app/preload.js) |
 | Tray, taskbar and Dock | [presence.js](app/presence.js) and [menu.js](app/menu.js) |
