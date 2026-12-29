@@ -41,6 +41,8 @@ At `ac46ec4`, the [real GTK/X11 and Orca job passed again](https://github.com/st
 
 **Final local consent/packaging check (`cf4d7e0`):** `npm run check` passed on Node 24.24.0 after the last production changes: **2,292 passed, 13 skipped, 0 failed** (2,305 total). This includes the valid-package fixture and every first-party Node regression under `test/`. The optional upstream reference workspace was present; its unrelated SDK tests were not installed or run.
 
+An independent reviewer closed the four targeted consent findings on pinned `19f5f23` after **31/31 offline tests**: no replay after possibly delivered input, session-bound Carry and retry, current consent for automatic microphone startup, and no late credential write after leaving setup. The full Node 24 run above also covers invalidating the visit immediately on Close. These checks used simulated providers, not a live key or a physical microphone.
+
 The [three-platform Rust job at `19f5f23`](https://github.com/stefanoromang/parachute/actions/runs/52623885261) subsequently passed on Windows, Ubuntu and Intel macOS. The final local ARM64 **Parachute Dev** bundle was rebuilt at `cf4d7e0` with its separate development app ID, without release signing. All 167 packaged app and asset files matched that revision and the bundled Rust program completed offline practice. No installed Mac app was replaced.
 
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
