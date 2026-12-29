@@ -345,30 +345,10 @@ function approve(
     // Drop down from the bar, so the question looks like part of it.
     const center = anchor?.center ?? x + workArea.width / 2;
     const top = anchor?.top ?? y + 7;
-    const panel = new BrowserWindow({
-      focusable: false,
-      frame: false,
-      transparent: true,
-      resizable: false,
-      hasShadow: mac,
-      show: false,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      width,
-      height: 200,
-      x: Math.round(
-        Math.max(x, Math.min(center - width / 2, x + workArea.width - width)),
-      ),
-      y: Math.round(top),
-      webPreferences: {
-        sandbox: true,
-        contextIsolation: true,
-        // The hidden panel must decode the preview before it can be shown.
-        backgroundThrottling: false,
-        preload: path.join(__dirname, "review-preload.js"),
-      },
-    });
-    let registered = false,
+    const owner = (pending = Symbol());
+    let panel,
+      timer,
+      registered = false,
       ready = 0,
       proposed = false,
       read = false,
@@ -380,6 +360,7 @@ function approve(
     let closing = false;
     const trusted = (event) =>
       !closing &&
+      !!panel &&
       !panel.isDestroyed() &&
       event.sender === panel.webContents &&
       event.senderFrame === panel.webContents.mainFrame;
@@ -397,13 +378,13 @@ function approve(
     const reached = (event) => {
       if (proposed && trusted(event)) read = true;
     };
-    const painted = async (event, size) => {
+    const paint = async (event, size) => {
       if (
         !proposed ||
         !trusted(event) ||
         painting ||
         ready ||
-        pending !== panel
+        pending !== owner
       )
         return;
       painting = true;
@@ -421,7 +402,7 @@ function approve(
         const ok = await Promise.resolve()
           .then(() => focusOwner(false))
           .catch(() => false);
-        if (pending !== panel || closing || signal.aborted) return;
+        if (pending !== owner || closing || signal.aborted) return;
         if (ok !== true) return unavailable();
         onFocusedReview?.();
         panel.once("blur", cancel);
@@ -447,7 +428,7 @@ function approve(
         voice = listen({
           words: { yes: words.yes, no: words.no },
           answer: (yes) => {
-            if (pending !== panel || closing) return;
+            if (pending !== owner || closing) return;
             if (!yes) finish(false, "no");
             else if (words.spoken && read) finish(true, "allow");
           },
@@ -457,7 +438,7 @@ function approve(
     };
     const shortcutPressed = () => {
       if (
-        pending !== panel ||
+        pending !== owner ||
         closing ||
         signal.aborted ||
         !ready ||
@@ -474,7 +455,7 @@ function approve(
       else if (!repeats && now - ready >= settle) finish(true, "allow");
     };
     const finish = async (answer = false, why = "gone", error) => {
-      if (pending !== panel) return;
+      if (pending !== owner) return;
       if (closing && answer) return;
       if (!closing) {
         closing = true;
@@ -482,10 +463,10 @@ function approve(
         ipcMain.off("parachute:painted", painted);
         ipcMain.off("parachute:read", reached);
         if (registered) globalShortcut.unregister(shortcut);
-        panel.off("blur", cancel);
-        panel.off("closed", cancel);
+        panel?.off("blur", cancel);
+        panel?.off("closed", cancel);
         voice?.close();
-        if (!panel.isDestroyed()) panel.destroy();
+        if (panel && !panel.isDestroyed()) panel.destroy();
         if (ready) onVisible?.(false);
         // Retain ownership, Stop and the original deadline until the exact
         // target is back. Neither this wait nor a late reply grants consent.
@@ -495,7 +476,7 @@ function approve(
           } catch {
             answer = false;
           }
-          if (pending !== panel) return;
+          if (pending !== owner) return;
           if (!answer && !signal.aborted)
             error = Error("Paused · The target changed. Ask again.");
         }
@@ -521,69 +502,99 @@ function approve(
         ),
       );
     const cancel = () => finish(false);
-    pending = panel;
+    const painted = (event, size) =>
+      paint(event, size).catch((error) => finish(false, "gone", error));
     counter++;
-    const timer = setTimeout(() => finish(false, "timeout"), wait);
-    signal.addEventListener("abort", cancel, { once: true });
-    ipcMain.on("parachute:review", respond);
-    ipcMain.on("parachute:painted", painted);
-    ipcMain.on("parachute:read", reached);
-    panel.webContents.once("preload-error", cancel);
-    panel.on("closed", cancel);
-    panel.webContents.once("render-process-gone", cancel);
-    panel.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    panel.webContents.on("will-navigate", (e) => e.preventDefault());
-    panel.setContentProtection(true);
-    onTop(panel);
-    everywhere(panel);
     try {
-      registered =
-        globalKeys && globalShortcut.register(shortcut, shortcutPressed);
-    } catch {
-      registered = false;
+      timer = setTimeout(() => finish(false, "timeout"), wait);
+      try {
+        registered =
+          globalKeys && globalShortcut.register(shortcut, shortcutPressed);
+      } catch {
+        registered = false;
+      }
+      // Linux cannot change focusability after construction. Only a reserved
+      // global shortcut lets the review leave the target window active.
+      panel = new BrowserWindow({
+        focusable: !registered,
+        frame: false,
+        transparent: true,
+        resizable: false,
+        hasShadow: mac,
+        show: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        width,
+        height: 200,
+        x: Math.round(
+          Math.max(x, Math.min(center - width / 2, x + workArea.width - width)),
+        ),
+        y: Math.round(top),
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          // The hidden panel must decode the preview before it can be shown.
+          backgroundThrottling: false,
+          preload: path.join(__dirname, "review-preload.js"),
+        },
+      });
+      if (signal.aborted) return cancel();
+      signal.addEventListener("abort", cancel, { once: true });
+      ipcMain.on("parachute:review", respond);
+      ipcMain.on("parachute:painted", painted);
+      ipcMain.on("parachute:read", reached);
+      panel.webContents.once("preload-error", cancel);
+      panel.on("closed", cancel);
+      panel.webContents.once("render-process-gone", cancel);
+      panel.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      panel.webContents.on("will-navigate", (e) => e.preventDefault());
+      panel.setContentProtection(true);
+      onTop(panel);
+      everywhere(panel);
+      // Do not take a new baseline after waiting for the panel to load.
+      const binding = registered
+        ? null
+        : Promise.resolve()
+            .then(() => bindFocus?.())
+            .catch(() => null);
+      const keys = registered
+        ? mac
+          ? "⌘ ⇧ Return"
+          : "Ctrl + Shift + Enter"
+        : "";
+      words = question(proposal, tr, {
+        voice: !!listen && registered,
+        keys,
+        localKeys: !registered,
+      });
+      panel
+        .loadFile(path.join(__dirname, "review.html"))
+        .then(async () => {
+          if (pending !== owner) return;
+          if (!registered) {
+            focusOwner = await binding;
+            if (pending !== owner || signal.aborted) return;
+            if (typeof focusOwner !== "function") return unavailable();
+          }
+          proposed = true;
+          panel.webContents.send("proposal", {
+            ...words,
+            locale,
+            picture,
+            marker,
+            localKeys: !registered,
+            platform: process.platform,
+            waiting: tr("Waiting for you"),
+            stop: tr("Stop"),
+            scroll: keys
+              ? tr("Scroll to the end first, or press {keys}", { keys })
+              : tr("Scroll to the end first"),
+          });
+        })
+        .catch(cancel);
+    } catch (error) {
+      finish(false, "gone", error);
     }
-    // Do not take a new baseline after waiting for the panel to load.
-    const binding = registered
-      ? null
-      : Promise.resolve()
-          .then(() => bindFocus?.())
-          .catch(() => null);
-    const keys = registered
-      ? mac
-        ? "⌘ ⇧ Return"
-        : "Ctrl + Shift + Enter"
-      : "";
-    words = question(proposal, tr, {
-      voice: !!listen && registered,
-      keys,
-      localKeys: !registered,
-    });
-    panel
-      .loadFile(path.join(__dirname, "review.html"))
-      .then(async () => {
-        if (pending !== panel) return;
-        if (!registered) {
-          focusOwner = await binding;
-          if (pending !== panel || signal.aborted) return;
-          if (typeof focusOwner !== "function") return unavailable();
-          panel.setFocusable(true);
-        }
-        proposed = true;
-        panel.webContents.send("proposal", {
-          ...words,
-          locale,
-          picture,
-          marker,
-          localKeys: !registered,
-          platform: process.platform,
-          waiting: tr("Waiting for you"),
-          stop: tr("Stop"),
-          scroll: keys
-            ? tr("Scroll to the end first, or press {keys}", { keys })
-            : tr("Scroll to the end first"),
-        });
-      })
-      .catch(cancel);
   });
 }
 module.exports = {

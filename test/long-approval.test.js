@@ -11,7 +11,13 @@ const tr = (text, values) => translate("en", text, values);
 // The real question with a pretend window, clock and shortcut.
 function ask(options, proposal = {}, registration = true) {
   const ipcMain = new EventEmitter();
-  const state = { now: 1000, pages: 0, presses: 0 };
+  const state = {
+    now: 1000,
+    pages: 0,
+    presses: 0,
+    registrations: 0,
+    releases: 0,
+  };
   class BrowserWindow extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), {
       mainFrame: {},
@@ -23,19 +29,22 @@ function ask(options, proposal = {}, registration = true) {
     });
     constructor(opts) {
       super();
+      state.ownedAtConstruction = state.reviewing();
+      if (options?.failConstruction) throw Error("Window creation failed");
       state.panel = this;
       this.focusable = opts.focusable;
     }
     isDestroyed = () => !!this.gone;
     destroy = () => (this.gone = true);
     getBounds = () => ({});
-    setBounds() {}
+    setBounds() {
+      if (options?.failPaint) throw Error("Window layout failed");
+    }
     showInactive() {
       state.shown = "inactive";
     }
-    setFocusable(value) {
-      this.focusable = value;
-    }
+    // Linux determines focusability when the window is created.
+    setFocusable() {}
     show() {
       state.shown = "active";
       this.focus();
@@ -46,7 +55,9 @@ function ask(options, proposal = {}, registration = true) {
     isFocused() {
       return state.focused === true;
     }
-    setContentProtection() {}
+    setContentProtection() {
+      if (options?.failSetup) throw Error("Window setup failed");
+    }
     loadFile = async () => {};
   }
   const area = { x: 0, y: 0, width: 1440, height: 900 };
@@ -55,10 +66,16 @@ function ask(options, proposal = {}, registration = true) {
     ipcMain,
     globalShortcut: {
       register: (_, pressed) => {
-        if (registration) state.press = pressed;
+        state.registrations++;
+        if (registration) {
+          state.press = pressed;
+          if (options?.earlyShortcut) pressed();
+        }
         return registration;
       },
-      unregister() {},
+      unregister() {
+        state.releases++;
+      },
     },
     screen: { getPrimaryDisplay: () => ({ workArea: area }) },
   };
@@ -67,7 +84,7 @@ function ask(options, proposal = {}, registration = true) {
   const module = { exports: {} };
   compileFunction(
     readFileSync(filename, "utf8"),
-    ["require", "module", "__dirname", "performance"],
+    ["require", "module", "__dirname", "performance", "process"],
     { filename },
   )(
     (name) =>
@@ -79,10 +96,12 @@ function ask(options, proposal = {}, registration = true) {
     module,
     "",
     { now: () => state.now },
+    { platform: "linux" },
   );
   const { signal } = new AbortController();
   const step = { action: "type", text: "A long text. ".repeat(200) };
   state.answer = "open";
+  state.reviewing = module.exports.reviewing;
   module.exports
     .approve({ step, signal, kind: "send", ...proposal }, tr, {
       onShortcut: () => state.presses++,
@@ -92,6 +111,7 @@ function ask(options, proposal = {}, registration = true) {
       (allowed) => (state.answer = allowed),
       (error) => (state.answer = error.message),
     );
+  if (!state.panel) return state;
   const { webContents } = state.panel;
   const event = { sender: webContents, senderFrame: webContents.mainFrame };
   state.tell = (name, ...args) => ipcMain.emit(name, event, ...args);
@@ -166,6 +186,7 @@ for (const globalKeys of [false, true])
     await new Promise(setImmediate);
     assert.equal(s.shown, "active");
     assert.equal(s.panel.isFocused(), true);
+    assert.equal(s.registrations, Number(globalKeys));
     assert.equal(s.words.localKeys, true);
     assert.match(s.words.how, /Tab.*Esc/);
     assert.doesNotMatch(s.words.how, /Shift|⌘/);
@@ -178,6 +199,39 @@ for (const globalKeys of [false, true])
     await new Promise(setImmediate);
     assert.notEqual(s.answer, true);
     assert.deepEqual(seen, [false, true]);
+  });
+
+test("registered shortcut reserves the review before window construction and never activates it", async (t) => {
+  const s = ask({ manualPaint: true, earlyShortcut: true });
+  t.after(() => s.tell("parachute:review", false));
+  await new Promise(setImmediate);
+  assert.equal(s.ownedAtConstruction, true);
+  assert.equal(s.panel.focusable, false);
+  assert.equal(s.presses, 0);
+  s.tell("parachute:read");
+  s.press();
+  assert.equal(s.presses, 0);
+  s.paint();
+  assert.equal(s.shown, "inactive");
+  assert.equal(s.panel.isFocused(), false);
+  assert.equal(await s.after(500), true);
+  assert.equal(s.releases, 1);
+});
+
+for (const where of ["failConstruction", "failSetup", "failPaint"])
+  test(`a ${where} exception releases the shortcut and the review slot`, async (t) => {
+    const s = ask({ [where]: true, manualPaint: true });
+    t.after(() => s.tell?.("parachute:review", false));
+    await new Promise(setImmediate);
+    if (where === "failPaint") {
+      s.paint();
+      await new Promise(setImmediate);
+    }
+    assert.match(s.answer, /Window .* failed/);
+    assert.equal(s.registrations, 1);
+    assert.equal(s.releases, 1);
+    assert.equal(s.reviewing(), false);
+    if (s.panel) assert.equal(s.panel.isDestroyed(), true);
   });
 
 test("no shortcut and no verifiable external target means no visible choice", async (t) => {
