@@ -117,6 +117,7 @@ jobs:
       - name: Build the speech server, the private AI server and the screen helper, then package
         run: npm run dist:win
       - name: Install the unsigned x64 Setup, verify its first window and uninstall
+        if: runner.os == 'Windows' && runner.arch == 'X64' && runner.environment == 'github-hosted' && github.repository == 'stefanoromang/parachute'
         shell: pwsh
         timeout-minutes: 5
         run: ./scripts/test-windows-install.ps1

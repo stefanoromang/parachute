@@ -6,29 +6,92 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { setTimeout: poll } = require("node:timers/promises");
 
+// Renderer promises may reject with a primitive. Never echo it, an assertion
+// diff, a DOM snapshot, a path or Orca's transcript into the hosted logs.
+function failureKind(reason) {
+  if (reason === null) return "null rejection";
+  if (reason?.code === "ERR_ASSERTION") return "assertion";
+  if (reason?.code === "EVERYDAY_TIMEOUT") return "condition timeout";
+  const message = typeof reason === "string" ? reason : reason?.message;
+  if (typeof message === "string") {
+    if (/could not be cloned/.test(message))
+      return "unserializable renderer result";
+    if (/Script failed to execute/.test(message)) return "renderer evaluation";
+    if (/frame (?:was disposed|was removed)/i.test(message))
+      return "renderer frame gone";
+  }
+  const text = typeof reason === "string" ? reason : reason?.name;
+  const kind =
+    typeof text === "string" &&
+    /^(?:Uncaught )?(TypeError|ReferenceError|SyntaxError|RangeError|NotAllowedError|AbortError|Error)(?:\s*:|$)/.exec(
+      text,
+    );
+  return kind ? kind[1] : `${typeof reason} rejection`;
+}
+function fixtureProfile(argv, entry) {
+  const start = argv.indexOf(entry);
+  assert(
+    start > 0 &&
+      start === argv.length - 2 &&
+      path.isAbsolute(argv[start + 1]) &&
+      /^parachute-window-test-[\w-]+$/.test(path.basename(argv[start + 1])),
+    "Expected one owned profile after the fixture entry point",
+  );
+  return argv[start + 1];
+}
+function screenReaderProof(text, offset = text.length) {
+  return {
+    backend: text.includes(
+      "SPEECH: Using speech server factory: speechdispatcherfactory",
+    ),
+    registry: text.includes("ORCA: Starting ATSPI registry."),
+    refusal:
+      /^\d\d:\d\d:\d\d\.\d+ - SPEECH OUTPUT: '[^'\n]*请先切换到直接执行模式/m.test(
+        text.slice(offset),
+      ),
+  };
+}
+let phase = "bootstrap",
+  lastCheck = "entry",
+  consoleErrors = 0;
+const state = {
+  mode: "unknown",
+  focused: false,
+  visible: false,
+  effects: 0,
+  backend: false,
+  registry: false,
+  refusal: false,
+};
+function stage(name) {
+  phase = name;
+  lastCheck = "start";
+  console.log("[everyday] " + name);
+}
 async function until(what, read) {
+  lastCheck = what;
   const end = performance.now() + 10000;
   do {
     const value = await read();
     if (value) return value;
     await poll(40);
   } while (performance.now() < end);
-  throw Error("Timed out: " + what);
+  throw Object.assign(Error("Condition timed out"), {
+    code: "EVERYDAY_TIMEOUT",
+  });
 }
 
 async function everyday() {
   require("./x11-capture").checkXvfb(process.env);
   const { app, BrowserWindow, desktopCapturer, session } = require("electron");
-  const profile = process.argv[2];
+  stage("private profile and fake desktop");
+  const profile = fixtureProfile(process.argv, __filename);
   assert.deepEqual(fs.readdirSync(profile), []);
   const file = (name) => path.join(profile, name);
   const preferences = file("preferences.json");
   const history = file("activity.json");
   const saved = () => JSON.parse(fs.readFileSync(preferences, "utf8"));
   app.setPath("userData", profile);
-  app.commandLine.appendSwitch("lang", "zh-CN");
-  app.commandLine.appendSwitch("force-renderer-accessibility");
-  app.getPreferredSystemLanguages = () => ["zh-CN"];
   fs.writeFileSync(
     preferences,
     JSON.stringify({ onboarded: true, sound: false, voice: false }),
@@ -40,34 +103,63 @@ async function everyday() {
     throw Error("Unexpected network or capture");
   };
   global.fetch = desktopCapturer.getSources = reject;
+  const input = Object.fromEntries(
+    ["click", "type", "move", "press", "scroll", "launch"].map((method) => [
+      method,
+      (value) => {
+        effects.push([method, value]);
+        state.effects++;
+      },
+    ]),
+  );
   require("../app/linux").linux = () => ({
+    ...input,
     x11: true,
     typing: () => false,
     keyboardTarget: () => "fixture-editor",
-    press: (key) => effects.push(key),
   });
+  // The real keyboard-review fallback also needs a stable field, not merely
+  // a window name. Supply OS observations, never a Guard or approval result.
   const { Access } = require("../app/controls/platform");
-  require("../app/controls/platform").platformAccess = () => new Access(null);
+  const frame = { x: 30, y: 60, width: 460, height: 300 };
+  const keys = new Access({
+    focus: () => ({
+      window: "fixture-editor",
+      frame,
+      field: { id: "sample-field", ...frame },
+    }),
+  });
+  require("../app/controls/platform").platformAccess = () =>
+    new Access(null, undefined, keys);
   const log = path.join(process.env.HOME, "orca.log");
   const transcript = () =>
     fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
-  await until("Orca attached to AT-SPI with Speech Dispatcher", () => {
-    const text = transcript();
-    return (
-      text.includes(
-        "SPEECH: Using speech server factory: speechdispatcherfactory",
-      ) && text.includes("ORCA: Starting ATSPI registry.")
+  stage("Electron and application initialization");
+  app.on("web-contents-created", (_, contents) => {
+    contents.on("console-message", ({ level, lineNumber }) => {
+      if (level === "error" && ++consoleErrors <= 3)
+        console.error(
+          `[everyday] renderer console error; phase=${phase} line=${Number(lineNumber)}`,
+        );
+    });
+    contents.on("preload-error", () =>
+      console.error("[everyday] preload failed"),
+    );
+    contents.on("render-process-gone", (_, { exitCode }) =>
+      console.error("[everyday] renderer ended; exit=" + Number(exitCode)),
     );
   });
-  await app.whenReady();
-  session.defaultSession.webRequest.onBeforeRequest(
-    { urls: ["http://*/*", "https://*/*"] },
-    (_, done) => done({ cancel: true }),
-  );
-  session.defaultSession.setPermissionRequestHandler((_, __, answer) =>
-    answer(false),
-  );
+  const ready = app.whenReady().then(() => {
+    session.defaultSession.webRequest.onBeforeRequest(
+      { urls: ["http://*/*", "https://*/*"] },
+      (_, done) => done({ cancel: true }),
+    );
+    session.defaultSession.setPermissionRequestHandler((_, __, answer) =>
+      answer(false),
+    );
+  });
   require("../app/main");
+  await ready;
 
   const windowFor = (name) => {
     const url = pathToFileURL(
@@ -82,15 +174,28 @@ async function everyday() {
   const bar = await windowFor("bar");
   const web = bar.webContents;
   const run = (code) => web.executeJavaScript(code);
-  const check = (code) => until(code, () => run(code));
+  const check = (code, name = "bar DOM condition") =>
+    until(name, () => run(`Boolean(${code})`));
   const focusBar = async () => {
+    lastCheck = "focus the bar";
     bar.focus();
     web.focus();
-    await check("document.hasFocus()");
+    await check("document.hasFocus()", "bar owns focus");
+    state.focused = bar.isFocused();
+    state.visible = bar.isVisible();
   };
   const key = (contents, keyCode) => {
     for (const type of ["keyDown", "keyUp"])
       contents.sendInputEvent({ type, keyCode });
+  };
+  const click = (contents, point) => {
+    for (const type of ["mouseDown", "mouseUp"])
+      contents.sendInputEvent({
+        type,
+        ...point,
+        button: "left",
+        clickCount: 1,
+      });
   };
   const gear = async () => {
     await focusBar();
@@ -98,32 +203,46 @@ async function everyday() {
   };
   const submit = async () => {
     await focusBar();
+    lastCheck = "focus command input";
     await run('$("prompt").focus()');
+    lastCheck = "insert fixture command";
     await web.insertText("press tab");
-    await check('input.value === "press tab"');
+    await check(
+      'input.value === "press tab"',
+      "command input received fixture text",
+    );
+    lastCheck = "submit command form";
     await run('$("command").requestSubmit()');
   };
   await check(
-    'typeof settled !== "undefined" && settled && document.documentElement.lang === "zh-Hans"',
+    'document.documentElement.lang === "zh-Hans" && document.getElementById("control-mode")?.textContent === "模式：直接执行"',
+    "localized bar ready in Drive",
   );
-  await run(`navigator.mediaDevices.getDisplayMedia = async () => {
-    const canvas = document.createElement('canvas');
-    const stream = canvas.captureStream(0);
-    canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
-    stream.getVideoTracks()[0].requestFrame();
-    return stream;
-  }; void 0`);
+  state.mode = "drive";
+  stage("synthetic video source");
+  await run(`(() => {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const canvas = document.createElement('canvas');
+      const stream = canvas.captureStream(0);
+      canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
+      stream.getVideoTracks()[0].requestFrame();
+      return stream;
+    };
+    return true;
+  })()`);
 
   // Positive control: this very command reaches the same driver in Drive.
+  stage("Drive positive control");
   await submit();
-  await check('mode === "done" && !busy');
-  assert.deepEqual(effects, ["tab"]);
+  await check('mode === "done" && !busy', "Drive command completed");
+  assert.deepEqual(effects, [["press", "tab"]]);
   effects.length = 0;
   assert.equal(fs.existsSync(history), false, "Activity wrote before opt-in");
   await check('mode === "idle"');
   await gear();
   await check('$("mode-setting")?.value === "drive"');
 
+  stage("Activity empty and opt-in");
   const activity = 'document.querySelector("button[data-page=activity]")';
   const toggle = '$("settings").querySelector("[role=switch]")';
   const historySwitch = async (on) => {
@@ -142,19 +261,25 @@ async function everyday() {
   // End skips straight from Drive to Dry run. Both mode changes in this test
   // reduce authority: the fixture never synthesizes an affirmative approval.
   const choose = async (keyCode, value, label) => {
+    lastCheck = "choose native mode";
     await run('$("mode-setting").focus()');
     key(web, keyCode);
     await check(
       `$("mode-setting")?.value === '${value}' && $("control-mode").checkVisibility() && $("control-mode").innerText === '${label}'`,
+      "selected mode reflected in bar",
     );
     assert.equal(saved().controlMode, value);
+    state.mode = value;
     await gear();
     await check('$("settings").hidden');
   };
+  stage("select Dry run in Settings");
   await choose("End", "dry-run", "模式：预演");
   for (const disposition of ["cancel", "stop"]) {
+    stage("Dry run: " + disposition);
     await submit();
     const panel = await windowFor("controls/review");
+    lastCheck = "visible batch and review button";
     const point = await panel.webContents.executeJavaScript(`(() => {
       const dialog = document.querySelector('[role=alertdialog]');
       if (!dialog || document.getElementById('title').innerText !== '执行这些步骤？' || !document.getElementById('details').innerText.includes('Tab')) throw Error('Wrong batch preview');
@@ -166,13 +291,7 @@ async function everyday() {
     })()`);
     // Chromium delivers a real click only to this fixture's review renderer.
     // No ipcMain.emit, production trust changes, OS pointer or Allow/Run click.
-    for (const type of ["mouseDown", "mouseUp"])
-      panel.webContents.sendInputEvent({
-        type,
-        ...point,
-        button: "left",
-        clickCount: 1,
-      });
+    click(panel.webContents, point);
     await until(disposition + " closes the preview", () => panel.isDestroyed());
     await check(
       disposition === "cancel"
@@ -181,6 +300,7 @@ async function everyday() {
     );
     assert.deepEqual(effects, [], "A denied batch reached the desktop");
   }
+  stage("Activity outcomes and opt-out");
   await gear();
   await run(`${activity}.click()`);
   await check(
@@ -205,6 +325,7 @@ async function everyday() {
 
   const helpButton =
     '[...$("settings").querySelectorAll("button")].find(b => b.textContent.startsWith("使用指南"))';
+  stage("native Help to command guide and Back");
   await run(`${helpButton}.click()`);
   const help = await windowFor("help");
   assert.equal(help.getParentWindow(), bar);
@@ -213,15 +334,23 @@ async function everyday() {
       'document.activeElement === document.querySelector("h1") && document.activeElement.innerText === "使用指南"',
     ),
   );
-  await help.webContents.executeJavaScript(
-    "document.querySelector('a[href=\"bar.html#commands\"]').click()",
-  );
+  const link = await help.webContents.executeJavaScript(`(() => {
+    const a = document.querySelector('a[href="bar.html#commands"]');
+    a.scrollIntoView({block:'center'});
+    const r = a.getBoundingClientRect(), x = Math.round(r.x+r.width/2), y = Math.round(r.y+r.height/2);
+    if (!a.contains(document.elementFromPoint(x,y))) throw Error('Covered help link');
+    return {x,y};
+  })()`);
+  // Navigation closes the reading window; don't await an evaluation reply
+  // from a frame the app is supposed to destroy.
+  click(help.webContents, link);
   await check(
     'page === "commands" && document.activeElement.type === "search"',
   );
   await focusBar();
   key(web, "Escape");
   await check(`page === 'main' && !!${helpButton}`);
+  stage("native Help Escape");
   await run(`${helpButton}.click()`);
   const reopened = await windowFor("help");
   await until("reopened help has keyboard focus", () =>
@@ -233,7 +362,13 @@ async function everyday() {
   await until("Escape closes native help", () => reopened.isDestroyed());
   await focusBar();
   await check(`page === 'main' && !!${helpButton}`);
+  stage("Guide mode and refusal");
   await choose("Up", "guide", "模式：引导");
+  await until("Orca attached to AT-SPI with Speech Dispatcher", () => {
+    Object.assign(state, screenReaderProof(transcript()));
+    return state.backend && state.registry;
+  });
+  const beforeRefusal = transcript().length;
   await submit();
   await check(
     'input.placeholder === "请先切换到直接执行模式。" && $("live").textContent === input.placeholder',
@@ -241,21 +376,29 @@ async function everyday() {
   assert.deepEqual(effects, []);
   assert.deepEqual(JSON.parse(fs.readFileSync(history, "utf8")), rows);
   // Ignore focus dumps and DOM events; only an actual output line counts.
-  await until("Orca speech presents the Guide refusal", () =>
-    /^\d\d:\d\d:\d\d\.\d+ - SPEECH OUTPUT: '[^'\n]*请先切换到直接执行模式/m.test(
-      transcript(),
-    ),
-  );
+  stage("Orca speech output after Guide refusal");
+  await until("new spoken refusal", () => {
+    Object.assign(state, screenReaderProof(transcript(), beforeRefusal));
+    return state.refusal;
+  });
   assert.equal(unexpected, 0, "A provider or device was requested");
+  fs.writeFileSync(file("everyday-passed"), "", { flag: "wx", mode: 0o600 });
   console.log(
     "Drive reached the fake keyboard; Dry run Cancel/Stop and Guide did not. Private history, native help and Orca's localized refusal passed.",
   );
 }
 
-if (process.versions.electron)
+if (process.versions.electron && process.argv.includes(__filename)) {
+  const fail = (error) => {
+    console.error(
+      `[everyday] FAIL phase=${phase}; check=${lastCheck}; reason=${failureKind(error)}; rendererErrors=${consoleErrors}; evidence=${JSON.stringify(state)}`,
+    );
+    require("electron").app.exit(1);
+  };
+  process.once("uncaughtException", fail);
+  process.once("unhandledRejection", fail);
   everyday()
     .then(() => require("electron").app.exit(0))
-    .catch((error) => {
-      console.error(error.message);
-      require("electron").app.exit(1);
-    });
+    .catch(fail);
+}
+module.exports = { failureKind, fixtureProfile, screenReaderProof };

@@ -68,7 +68,7 @@ async function run() {
   checkXvfb(process.env);
   const { app, BrowserWindow, desktopCapturer, screen } = require("electron");
   const { createShare, WorkScreen } = require("../app/share");
-  const profile = process.argv[2];
+  const profile = process.argv[process.argv.indexOf(__filename) + 1];
   app.setPath("userData", profile);
   app.commandLine.appendSwitch("disable-background-networking");
   await app.whenReady();
@@ -127,7 +127,9 @@ async function run() {
   app.exit(0);
 }
 
-if (process.versions.electron) {
+// The everyday smoke imports checkXvfb inside Electron. Only the capture
+// launcher's explicit entry may create a capture window or terminate the app.
+if (process.versions.electron && process.argv.includes(__filename)) {
   run().catch((error) => {
     console.error(error.message);
     require("electron").app.exit(1);

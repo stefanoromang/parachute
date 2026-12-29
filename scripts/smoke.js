@@ -413,6 +413,55 @@ app
     // With ChatGPT, people choose whether it hears them. Other AIs only say so.
     const choice = row("Turn speech into text");
     await open("voice");
+    if (
+      process.platform === "darwin" &&
+      process.env.GITHUB_ACTIONS === "true" &&
+      process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
+      process.env.GITHUB_REPOSITORY === "stefanoromang/parachute"
+    ) {
+      // Separate paths: say writes a scratch file; the real renderer only lists voices.
+      const pcm = require("./synthetic-speech")(
+        16000,
+        "The blue sky is clear.",
+      );
+      assert.ok(
+        pcm.length >= 8000 && pcm.length <= 320000 && pcm.length % 2 === 0,
+        "Expected 0.25–10 seconds of mono PCM16 at 16 kHz",
+      );
+      assert.ok(
+        require("../app/speech").isLoud(pcm),
+        "Silent native speech file",
+      );
+      const probe = await run(`(async () => {
+        const synth = globalThis.speechSynthesis;
+        const voices = () => {
+          try { return (synth?.getVoices() || []).filter(v => v.localService === true); }
+          catch { return []; }
+        };
+        const deadline = performance.now() + 1500;
+        while (synth && !voices().length && performance.now() < deadline)
+          await new Promise(resolve => setTimeout(resolve, 50));
+        const local = voices(), selected = localAnswerVoice();
+        return { count: local.length, canUse: typeof SpeechSynthesisUtterance === "function", selected: !!selected,
+          listed: local.some(v => selected?.localService === true && v.voiceURI === selected.voiceURI),
+          detail: ${row("Spoken answers")}?.querySelector("small")?.innerText };
+      })()`);
+      assert.equal(probe.selected, probe.canUse && probe.count > 0);
+      assert.equal(probe.listed, probe.selected);
+      if (probe.selected)
+        assert.match(
+          probe.detail,
+          /Read replies to spoken questions|Available when speech is turned into text/,
+        );
+      else
+        assert.equal(
+          probe.detail,
+          "No local voice is available. Answers stay on screen.",
+        );
+      console.log(
+        `Mac speech: ${pcm.length / 2} decoded samples; renderer: ${probe.count} local voices, ${probe.selected ? "selected one" : "text-only"}. No playback or VoiceOver test.`,
+      );
+    }
     assert.equal(await run(`!!${choice}`), false);
     for (const hears of ["ai", "here"]) {
       // In one go, so the real settings can't redraw the page in between.
@@ -499,13 +548,17 @@ app
       const layout = () =>
         run(`(() => {
           const view = $("settings");
+          const opener = view.querySelector('button[data-page="more"]');
+          const bounds = view.getBoundingClientRect();
+          const target = opener.getBoundingClientRect();
           return {
             top: view.scrollTop,
             height: view.offsetHeight,
             content: view.scrollHeight,
             command: $("command").offsetHeight,
-            bottom: view.lastElementChild.getBoundingClientRect().bottom
-              - view.getBoundingClientRect().bottom,
+            bottom: view.lastElementChild.getBoundingClientRect().bottom - bounds.bottom,
+            openerTop: target.top - bounds.top,
+            openerBottom: target.bottom - bounds.bottom,
           };
         })()`);
       await run('$("settings").scrollTop = $("settings").scrollHeight');
@@ -564,7 +617,22 @@ app
       const shorter = await layout();
       assert.equal(shorter.height, 194);
       assert.equal(shorter.command, 42);
-      assert(shorter.top > before.top && shorter.bottom < 1);
+      // How to use follows More. Back restores the opener, not the final row.
+      // Move only as far as necessary to keep the entire opener on screen.
+      const expectedTop = Math.max(
+        before.top,
+        Math.ceil(
+          before.top + before.openerBottom + before.height - shorter.height,
+        ),
+      );
+      assert(Math.abs(shorter.top - expectedTop) <= 1, JSON.stringify(shorter));
+      assert(
+        shorter.openerTop >= -1 && shorter.openerBottom <= 1,
+        JSON.stringify(shorter),
+      );
+      // The final row must still be reachable, even when it isn't the focused row.
+      await run('$("settings").scrollTop = $("settings").scrollHeight');
+      assert((await layout()).bottom < 1);
       // Back can grow the page before the native window has caught up.
       await run(row("More") + ".click()");
       workHeight = 320;

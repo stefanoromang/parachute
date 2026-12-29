@@ -1,6 +1,6 @@
 // Chromium can hold files open on Windows until the whole process exits.
 // Own the temporary profile in Node so cleanup happens after Electron exits.
-const { mkdtempSync, rmSync } = require("node:fs");
+const { existsSync, mkdtempSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -23,6 +23,8 @@ try {
   const flags = usesX11Overlay(env, process.platform)
     ? ["--ozone-platform=x11"]
     : [];
+  if (name === "smoke-everyday")
+    flags.push("--lang=zh-CN", "--force-renderer-accessibility");
   const args = [...flags, join(__dirname, name + ".js"), profile];
   if (name === "desktop-bench-window" && process.argv[3])
     args.push(resolve(process.argv[3]));
@@ -38,7 +40,20 @@ try {
           : 75000,
     killSignal: "SIGKILL",
   });
+  if (
+    name === "smoke-everyday" &&
+    (result.error || result.signal || result.status !== 0)
+  )
+    console.error(
+      `[everyday] Electron child exit=${result.status ?? "none"} signal=${result.signal ?? "none"} spawn=${result.error?.code ?? "ok"}`,
+    );
   if (result.error) throw result.error;
+  if (
+    name === "smoke-everyday" &&
+    result.status === 0 &&
+    !existsSync(join(profile, "everyday-passed"))
+  )
+    throw Error("Electron exited without native and Orca proof.");
   process.exitCode = result.status ?? 1;
 } finally {
   rmSync(profile, {
