@@ -257,6 +257,8 @@ async function candidate(directory, c) {
       },
     },
     bounds: () => bounds,
+    clicks: () => 0,
+    strokes: () => 0,
     read: () => "fixture frame",
     patchMatches: (a, b) => a === b,
     approve: () => assert.fail("the fixture cannot approve input"),
