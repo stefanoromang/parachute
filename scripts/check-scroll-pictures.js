@@ -6,6 +6,17 @@ const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
 const { scrollMoved } = require("../app/controls/outcome");
 
+// The hosted Intel GPU process can lose its offscreen capture surfaces.
+if (
+  process.platform === "darwin" &&
+  process.arch === "x64" &&
+  process.env.RUNNER_ARCH === "X64" &&
+  process.env.GITHUB_ACTIONS === "true" &&
+  process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
+  process.env.GITHUB_REPOSITORY === "stefanoromang/parachute" &&
+  process.env.GITHUB_EVENT_NAME === "workflow_dispatch"
+)
+  app.disableHardwareAcceleration();
 app.setPath("userData", process.argv[2]);
 app.dock?.hide();
 app.commandLine.appendSwitch("force-device-scale-factor", "1.25");
