@@ -170,6 +170,25 @@ module.exports = async function firstUse({ bar, run, check, saved }) {
     ["Light", "Dark", "System"].includes(original),
     "Settings must expose its selected appearance",
   );
+  const pause = `${settings}.querySelector('button[role="switch"][aria-label="Pause motion"]')`;
+  const originalPause = saved().pauseMotion === true;
+  await check(`${pause}?.ariaChecked === '${originalPause}'`);
+  for (const on of [!originalPause, originalPause]) {
+    await run(`${pause}.focus()`);
+    key("Space");
+    await check(
+      `${pause}.ariaChecked === '${on}' && prefs.pauseMotion === ${on} && ${focused(pause)}`,
+    );
+    assert.equal(saved().pauseMotion, on);
+    const reduced =
+      on ||
+      (await run('matchMedia("(prefers-reduced-motion: reduce)").matches'));
+    await run('closeSettings(); show("working", "Reading sample")');
+    await check(`$("mark").getAnimations().length === ${reduced ? 0 : 1} &&
+      $("mark").checkVisibility() && $("words").innerText === 'Reading sample' &&
+      $("words").checkVisibility({opacityProperty:true}) && $("stop").checkVisibility()`);
+    await run('show("idle", ""); openSettings()');
+  }
   // An unset Sound preference defaults on; a profile can already be muted.
   const sound = `[...${settings}.querySelectorAll('[role=switch]')].find(b => /^Sound\\b/.test(b.ariaLabel || b.innerText))`;
   const hasSound = await run(`!!${sound}`);

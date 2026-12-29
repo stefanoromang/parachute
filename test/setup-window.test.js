@@ -85,6 +85,15 @@ test("the help page and its local command-guide destination are available offlin
   assert.match(html, /Stefano Roman and Parachute contributors/);
   const normalize = (s) => s.replace(/\s+/g, " ").trim();
   const help = normalize(html);
+  assert.match(help, /Appearance.{0,100}Light.{0,80}Dark.{0,80}System/i);
+  assert.match(help, /Pause motion.{0,90}animat.{0,140}off.{0,90}computer/i);
+  assert.match(help, /Spoken answers.{0,150}off if others can hear/i);
+  assert.match(help, /Activity is off.{0,130}200 outcomes for 30 days/i);
+  assert.ok(
+    help.indexOf('id="modes"') < help.indexOf('id="history"') &&
+      help.indexOf('id="history"') < help.indexOf('id="story"'),
+  );
+  assert.match(help, /remember.*Guide won’t save.*Dry run.*Run.*Allow/i);
   assert.match(help, /remember.*future requests.*whichever AI.*switch/i);
   assert.match(help, /edit or remove.*Settings → More → Instructions/i);
   assert.match(help, /clearing Activity doesn’t remove/i);
@@ -601,6 +610,71 @@ test("a new key for the same server keeps the model somebody chose", async () =>
   }
 });
 
+test("pausing the welcome demo shows all three requests and answers without cycling or replaying a stale timer", async () => {
+  const page = renderSetup(
+    { platform: "win32", permissions: {}, languages: [], shortcutKeys: [] },
+    () => new Promise(() => {}),
+  );
+  let paused = true,
+    stage;
+  const waits = [];
+  const content = (node) =>
+    node?.hidden
+      ? ""
+      : typeof node === "string"
+        ? node
+        : (node?.children ?? []).map(content).join(" ");
+  const element = page.h;
+  Object.assign(page, {
+    motionPaused: () => paused,
+    row: (request, result) => ({ children: [request, result] }),
+    matchMedia: () => ({ matches: paused }),
+    setTimeout: (fn) => waits.push(fn),
+    Wave: class {
+      start() {}
+      stop() {}
+      set() {}
+    },
+    h(tag, props, ...children) {
+      const node = Object.assign(element(tag, props, ...children), {
+        children,
+      });
+      if (tag.includes(".stage")) stage = node;
+      return node;
+    },
+  });
+  const change = (value) => {
+    paused = value;
+    page.window.motionchange?.(new Event("motionchange"));
+  };
+  page.emit("go", "welcome");
+  for (const text of [
+    "Put my screenshots in a folder",
+    "Moved 9 screenshots",
+    "Where did I go over budget?",
+    "Groceries and eating out",
+    "Turn on dark mode",
+    "Dark mode is on",
+  ])
+    assert.ok(content(stage).includes(text), text);
+  assert.equal(page.button.textContent, "Set up Parachute");
+  assert.equal(waits.length, 0);
+  change(false);
+  assert.equal(waits.length, 1);
+  change(true);
+  assert.ok(content(stage).includes("Moved 9 screenshots"));
+  waits.shift()();
+  await new Promise(setImmediate);
+  assert.equal(
+    waits.length,
+    0,
+    "the replaced demo must not start drawing again",
+  );
+  change(false);
+  assert.equal(waits.length, 1);
+  assert.deepEqual(page.sent, [["step", "welcome"]]);
+});
+
 // Every step that Back leads to, starting from the given one. The step itself
 // decides whether there is a Back at all.
 function backFrom(platform, onboarded, first, { fail } = {}) {
@@ -616,7 +690,8 @@ function backFrom(platform, onboarded, first, { fail } = {}) {
     examples: [],
     // The welcome page plays its sample requests. Hold it at the first one.
     setTimeout() {},
-    matchMedia: () => ({ matches: true }),
+    motionPaused: () => false,
+    row() {},
     Wave: class {
       start() {}
       stop() {}

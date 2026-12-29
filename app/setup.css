@@ -219,6 +219,11 @@ h1 {
 }
 
 /* The bar, as it looks on the desktop */
+.welcome-examples {
+  border-radius: var(--radius-sheet);
+  padding: var(--space-2) var(--space-4);
+  width: min(100%, 372px);
+}
 .sample {
   align-items: center;
   border-radius: var(--radius-sheet);

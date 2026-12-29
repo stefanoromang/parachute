@@ -98,8 +98,9 @@ function ask(options, proposal = {}, registration = true) {
   state.other = (name, ...args) =>
     ipcMain.emit(name, { ...event, senderFrame: {} }, ...args);
   state.paint = () => state.tell("parachute:painted", 300);
-  if (!options?.manualPaint) state.paint();
+  if (!options?.manualPaint) queueMicrotask(state.paint);
   state.after = async (ms) => {
+    await Promise.resolve();
     state.now += ms;
     state.press();
     await new Promise(setImmediate);
@@ -250,6 +251,7 @@ test("reaching the end after the Dry run deadline does not grant Run", async () 
       batch: [{ action: "type", text: "x".repeat(5000) }],
     },
   );
+  await new Promise(setImmediate);
   sheet.tell("parachute:read");
   assert.equal(await sheet.after(25000), false);
 });
@@ -309,6 +311,7 @@ test("keys that are held down never allow a text that nobody read", async () => 
 
 test("a short text needs only one press", async () => {
   const question = ask();
+  await new Promise(setImmediate);
   question.tell("parachute:read");
   assert.equal(await question.after(500), true);
   assert.equal(question.pages, 0);

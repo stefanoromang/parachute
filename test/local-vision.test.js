@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const Ajv = require("ajv");
 const LocalVision = require("../app/local-vision");
 const { trouble } = require("../app/trouble");
 const { longPause } = require("../app/commands");
@@ -472,6 +473,200 @@ function onDevice(replies, overrides) {
   );
   return { client, errors, done, requests, actions };
 }
+
+const label = {
+  action: "label",
+  x: 320,
+  y: 450,
+  text: "Search",
+  effect: "none",
+};
+const box = { action: "box", x: 80, y: 100, w: 200, h: 45, effect: "none" };
+const line = { ...box, action: "line", h: 1, text: "Total" };
+const click = { action: "click", x: 320, y: 450, effect: "none" };
+
+test("the bundled Guide schema accepts an answer or one bounded mark, never input", async () => {
+  const zoom = { ...box, action: "zoom" };
+  for (const closeups of [false, true]) {
+    const { client, requests } = onDevice([{ answer: "Sample" }], {
+      controlMode: "guide",
+      controlRefs: true,
+      observe: assert.fail,
+      bind: assert.fail,
+      zoom: closeups ? assert.fail : undefined,
+    });
+    await client.complete([], false, new AbortController().signal);
+    const accepts = new Ajv().compile(
+      requests[0].response_format.json_schema.schema,
+    );
+    for (const mark of [label, box, line])
+      assert.ok(accepts({ steps: [mark] }));
+    assert.ok(accepts({ steps: [{ ...label, text: "検索" }] }));
+    assert.ok(accepts({ answer: "Use Search." }));
+    assert.equal(accepts({ steps: [zoom] }), closeups);
+    assert.equal(
+      accepts({ steps: [{ action: "wait", effect: "none" }] }),
+      closeups,
+    );
+    for (const step of [
+      click,
+      { action: "click_control", ref: "c111111111111-1", effect: "none" },
+      { ...label, action: "type" },
+      { ...box, action: "copy_region" },
+      { ...label, x: -1 },
+      { ...label, y: 1001 },
+      { ...label, x: 0.5 },
+      { ...label, text: "" },
+      { ...label, text: "x".repeat(97) },
+      { ...label, effect: "send" },
+      { ...box, dy: 200 },
+      { ...box, w: 0 },
+      { ...line, h: 1001 },
+      { action: "label", x: 0, y: 0, effect: "none" },
+    ])
+      assert.equal(accepts({ steps: [step] }), false, step.action);
+    for (const reply of [
+      { answer: "" },
+      { steps: [] },
+      { steps: [label, box] },
+      { answer: "OK", steps: [line] },
+    ])
+      assert.equal(accepts(reply), false);
+  }
+});
+
+test("bundled Guide answers or draws the requested mark without sorting or asking again", async () => {
+  for (const [request, reply] of [
+    ["Read the heading", { answer: "Weekly totals" }],
+    ["Show me where to search", { steps: [label] }],
+    ["Draw a box around the heading", { steps: [box] }],
+    ["Underline the total", { steps: [line] }],
+  ]) {
+    const { client, done, actions, requests, errors } = onDevice([reply], {
+      controlMode: "guide",
+    });
+    await client.ask(request);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(actions, reply.steps ?? []);
+    assert.equal(done.length, 1);
+    if (reply.answer) assert.equal(done[0], reply.answer);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].messages.at(-1).content[0].type, "image_url");
+    const prompt = requests[0].messages[0].content;
+    assert.match(prompt, /label, box or line/);
+    assert.doesNotMatch(
+      prompt,
+      /call desktop to act immediately|click, double_click|"action":"scroll"/,
+    );
+  }
+});
+
+test("bundled Guide does not dispatch an off-schema or late reply", async () => {
+  for (const [controlMode, steps] of [
+    ["guide", [click]],
+    ["invalid mode", [click]],
+    ["guide", [label, click]],
+    ["guide", [label, box]],
+    ["guide", [{ ...line, x: 900 }]],
+    ["guide", [{ ...label, x: 0.5 }]],
+    ["guide", [{ ...box, effect: "send" }]],
+    ["guide", [{ ...label, text: "x".repeat(97) }]],
+    ["guide", [{ ...line, extra: true }]],
+  ]) {
+    const reply = { steps };
+    const { client, actions, errors, done } = onDevice([reply, reply], {
+      controlMode,
+    });
+    await client.ask("Mark the total");
+    assert.deepEqual(actions, []);
+    assert.deepEqual(done, []);
+    assert.equal(errors.length, 1);
+    assert.doesNotMatch(errors[0], /One request too many/);
+  }
+  const { client, requests, actions, done, errors } = onDevice(
+    [{ steps: [line] }],
+    { controlMode: "guide" },
+  );
+  const request = client.request;
+  client.request = (...args) => {
+    client.close();
+    return request(...args);
+  };
+  await client.ask("Underline the total");
+  assert.equal(requests.length, 1);
+  assert.deepEqual([actions, done, errors], [[], [], []]);
+
+  const stale = onDevice([{ steps: [box] }], {
+    controlMode: "guide",
+    bind: () => Object.assign(async () => "Not sent.", { unsent: () => true }),
+  });
+  await stale.client.ask("Box the total");
+  assert.deepEqual(stale.done, []);
+  assert.match(stale.errors[0], /target changed/);
+  assert.equal(stale.requests.length, 1);
+});
+
+test("Guide keeps the named-point fallback label-only and answers follow-ups without a picture", async () => {
+  const { client, actions, requests, done, errors } = onDevice(
+    ["[320,450]", { answer: "Weekly totals" }, "Weekly totals"],
+    { controlMode: "guide" },
+  );
+  await client.ask("Point to Search");
+  await client.ask("Read the heading");
+  client.frame = assert.fail;
+  await client.ask("What was your last answer?");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(actions, [
+    { action: "label", text: "Search", x: 320, y: 450 },
+  ]);
+  assert.deepEqual(done, ["Marked · Search", "Weekly totals", "Weekly totals"]);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[0].response_format, undefined);
+  assert.equal(requests[2].response_format, undefined);
+});
+
+test("bundled Guide maps a close-up mark to the bound full view", async () => {
+  const region = { x: 100, y: 200, w: 200, h: 100 };
+  const { client, actions, done, requests, errors } = onDevice(
+    [
+      { steps: [{ action: "zoom", ...region, effect: "none" }] },
+      { steps: [line] },
+    ],
+    {
+      controlMode: "guide",
+      zoom: async () => ({
+        region,
+        image: "data:image/jpeg;base64,Yw==",
+        frame: "data:image/jpeg;base64,Zg==",
+      }),
+    },
+  );
+  await client.ask("Underline the small total");
+  assert.deepEqual(errors, []);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(actions, [{ ...line, x: 116, y: 210, w: 40, h: 0.1 }]);
+  assert.equal(done.length, 1);
+});
+
+test("Drive and Dry run keep the bundled model's original one-step input schema", async () => {
+  for (const controlMode of [undefined, "drive", "dry-run"]) {
+    const { client, actions, requests, done, errors } = onDevice(
+      [{ kind: "do" }, { steps: [click] }, { answer: "Done" }],
+      { controlMode },
+    );
+    await client.ask("Select the heading");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(actions, [click]);
+    assert.deepEqual(done, ["Done"]);
+    const accepts = new Ajv().compile(
+      requests[1].response_format.json_schema.schema,
+    );
+    assert.ok(accepts({ steps: [click] }));
+    assert.equal(accepts({ steps: [box] }), false);
+    assert.equal(accepts({ steps: [click, click] }), false);
+    assert.match(requests[1].messages[0].content, /click, double_click/);
+  }
+});
 
 test("a question to the private model is answered and can never click", async () => {
   // Even a reply that looks like an action stays words on the screen.

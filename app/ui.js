@@ -56,12 +56,12 @@ const round = (kind, label, name, onclick, props) =>
     { "aria-label": label, title: label, onclick, ...props },
     draw(name),
   );
-const words = (title, detail, warn) =>
+const words = (title, detail, warn, detailId) =>
   h(
     "div",
     null,
     title,
-    detail && h("small" + (warn ? ".warn" : ""), null, detail),
+    detail && h("small" + (warn ? ".warn" : ""), { id: detailId }, detail),
   );
 // A row that opens something. It shows its current value.
 const opens = (title, detail, onclick, { value, warn, ...props } = {}) =>
@@ -85,12 +85,17 @@ function toggles(
   detail,
   on,
   change,
-  { warn, trustedOnly, ...props } = {},
+  { warn, trustedOnly, detailId, ...props } = {},
 ) {
   const node = h(
     "button.ln",
-    { role: "switch", "aria-checked": String(!!on), ...props },
-    words(title, detail, warn),
+    {
+      role: "switch",
+      "aria-checked": String(!!on),
+      "aria-describedby": detailId,
+      ...props,
+    },
+    words(title, detail, warn, detailId),
     h("span.r", null, h("span.sw")),
   );
   node.onclick = async (event) => {

@@ -49,7 +49,7 @@ function wantedWidth() {
   if (mode === "listening" && !said) return 190;
   const style = getComputedStyle(input);
   measure.font = style.font || style.fontSize + " sans-serif";
-  const extra = { listening: 180, paused: 88 + $("carry").offsetWidth };
+  const extra = { listening: 180, paused: 127 + $("carry").offsetWidth };
   return Math.min(
     400,
     Math.max(
@@ -90,6 +90,7 @@ function refresh() {
   const typed = !!input.value.trim();
   const idle = mode === "idle";
   const running =
+    !!reading ||
     voice ||
     busy ||
     ["listening", "working", "waiting", "reading"].includes(mode);
@@ -130,14 +131,13 @@ function refresh() {
   $("carry").hidden = mode !== "paused";
   $("mark").hidden = !["working", "done"].includes(mode);
   $("mark").className = "st " + (mode === "done" ? "ok" : "go");
-  $("stop").hidden = !(running || recording || lesson);
+  const taskControls = running || recording || mode === "paused";
+  $("stop").hidden = !(taskControls || retryable || lesson);
   // Typing works without a microphone. The button then sends what's written.
   const voiceOff =
     !!lesson || prefs?.oneWindow || prefs?.wayland || prefs?.voice === false;
   $("go").hidden =
-    running || recording || ["paused", "done"].includes(mode)
-      ? true
-      : voiceOff && !typed;
+    taskControls || mode === "done" || ((voiceOff || retryable) && !typed);
   $("go").classList.toggle("mic", !typed);
   $("go").classList.toggle("stop", typed);
   $("go").replaceChildren(draw(typed ? "send" : "mic"));
@@ -161,10 +161,19 @@ function show(next, text = "") {
   said = text;
   hint = "";
   if (!["idle", "listening"].includes(next)) closeSheet();
-  announce(next === "listening" ? tr("Listening") : text);
+  announce(
+    next === "listening"
+      ? tr("Listening")
+      : next === "paused"
+        ? text +
+          " " +
+          tr("Choose Carry on to continue, or Stop to end this task.")
+        : text,
+  );
   refresh();
 }
 let updateRequest,
+  retryable = false,
   // The button of a pause that Enter in the empty bar presses.
   carryOn;
 function answerUpdate(action = "dismiss") {
@@ -174,6 +183,7 @@ function answerUpdate(action = "dismiss") {
 }
 function closeSheet() {
   answerUpdate();
+  retryable = false;
   carryOn = undefined;
   $("sheet").hidden = true;
   $("sheet").dataset.kind = "";
@@ -182,6 +192,7 @@ function closeSheet() {
 function openSheet(kind, ...nodes) {
   // A replacement can arrive without first closing the old sheet.
   answerUpdate();
+  retryable = false;
   carryOn = undefined;
   if (!$("settings").hidden) closeSettings();
   $("sheet").replaceChildren(...nodes.filter(Boolean));
@@ -273,8 +284,14 @@ function showReply(text) {
 function notice({ title, text, left, right, updateRequest: request }) {
   mode = "idle";
   said = "";
-  const button = (kind, b) =>
-    btn(kind, b.label, (event) => {
+  const taskOffer =
+    request === undefined &&
+    [left, right].some((b) => b && ["carry", "retry"].includes(b.act));
+  const button = (kind, b) => {
+    const node = btn(kind, b.label, (event) => {
+      if (taskOffer && (!retryable || !node.isConnected)) return;
+      if (taskOffer && b.act === "dismiss" && b.label === tr("Stop"))
+        return $("stop").onclick();
       if (request !== undefined) {
         if (
           request !== updateRequest ||
@@ -290,6 +307,8 @@ function notice({ title, text, left, right, updateRequest: request }) {
       else if (b.act === "mic") sky.invoke("permissions", "mic").catch(fail);
       else sky.send("next", b.act);
     });
+    return node;
+  };
   const buttons = [left && button("sec", left), right && button("pri", right)];
   openSheet(
     "notice",
@@ -299,6 +318,10 @@ function notice({ title, text, left, right, updateRequest: request }) {
   );
   updateRequest = request;
   if (right?.act === "carry") carryOn = buttons[1];
+  if (taskOffer) {
+    retryable = true;
+    refresh();
+  }
   announce(title + ". " + text);
 }
 // Something to say when the bar has nothing else to show. It never covers a
@@ -328,9 +351,9 @@ function fail(e) {
 // Keep a reference to the current utterance until the OS reports completion.
 function endReading(cancel = false) {
   if (!reading) return;
-  const { id } = reading;
+  const { id, utterance } = reading;
   reading = null; // A late OS completion must not finish a replacement.
-  if (cancel) speechSynthesis.cancel();
+  if (cancel && utterance) speechSynthesis.cancel();
   sky.send("answerSpeechEnded", id);
   show("idle");
 }
@@ -344,16 +367,42 @@ function readingNote(text) {
   $("sheet").append(h("p.tip.reading-note", { role: "status" }, text));
   fit();
 }
-function readAnswer(text, id, canRead) {
-  reset(); // Invalidate queued PCM and stop every capture track before speak().
+function answerPlaybackAllowed() {
+  return (
+    prefs?.spokenAnswers === true &&
+    prefs.sound &&
+    prefs.voice &&
+    !openingMics &&
+    !lesson &&
+    !practice &&
+    $("settings").hidden &&
+    mode !== "waiting" &&
+    mode !== "recording" &&
+    recorder?.state !== "recording"
+  );
+}
+function readAnswer(id) {
+  const current = reading;
+  if (!current || id !== current.id || current.utterance) return;
+  const { text } = current;
   const failed = () =>
     readingNote(tr("Parachute couldn’t read this answer aloud."));
   try {
-    if (!canRead || document.hidden) return sky.send("answerSpeechEnded", id);
+    if (
+      !answerPlaybackAllowed() ||
+      document.hidden ||
+      voice ||
+      busy ||
+      starting === version ||
+      stream ||
+      $("sheet").hidden ||
+      $("sheet").dataset.kind !== "reply"
+    )
+      return endReading();
     const local = localAnswerVoice();
     if (!local) {
       readingNote(tr("No local voice is available. Answers stay on screen."));
-      return sky.send("answerSpeechEnded", id);
+      return endReading();
     }
     if (
       speechSynthesis.speaking ||
@@ -364,12 +413,12 @@ function readAnswer(text, id, canRead) {
         (el) => !el.paused && !el.ended,
       )
     )
-      return sky.send("answerSpeechEnded", id);
+      return endReading();
     // Some engines understand SSML, including external audio. Pass plain text only.
     const utterance = new SpeechSynthesisUtterance(text.replace(/[<>]/g, " "));
     utterance.voice = local;
     utterance.lang = local.lang;
-    const current = (reading = { utterance, id });
+    current.utterance = utterance;
     utterance.onend = () => {
       if (reading === current) endReading();
     };
@@ -383,8 +432,7 @@ function readAnswer(text, id, canRead) {
     refresh();
     speechSynthesis.speak(utterance);
   } catch {
-    if (reading) endReading();
-    else sky.send("answerSpeechEnded", id);
+    endReading();
     failed();
   }
 }
@@ -416,21 +464,16 @@ function finish({ kind, text, notice: problem, voiceSession: id }) {
     return refresh();
   }
   if (kind === "reply") {
-    const canRead =
-      prefs?.spokenAnswers === true &&
-      prefs.sound &&
-      prefs.voice &&
-      !openingMics &&
-      !lesson &&
-      !practice &&
-      $("settings").hidden &&
-      mode !== "waiting" &&
-      mode !== "recording" &&
-      recorder?.state !== "recording";
+    const canRead = id !== undefined && answerPlaybackAllowed();
+    if (id !== undefined) reset(); // Retire queued PCM and every track before rendering or waiting for a show.
     show(voice ? "listening" : "idle");
     showReply(text);
     const plain = withoutMarks(text);
-    if (Number.isSafeInteger(id)) readAnswer(plain, id, canRead);
+    if (id !== undefined) {
+      if (canRead) reading = { text: plain, id };
+      else sky.send("answerSpeechEnded", id);
+      refresh();
+    }
     return announce(plain);
   }
   show("done", text);
@@ -484,7 +527,8 @@ function reset() {
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   voice = audioReady = busy = waiting = false;
-  if (!["idle", "done", "paused"].includes(mode)) show("idle");
+  if (retryable) closeSheet();
+  if (!["idle", "done"].includes(mode)) show("idle");
   refresh();
 }
 // Opening Settings ends listening and screen sharing, also when voice is
@@ -710,11 +754,15 @@ closeReply.onclick = () => {
   sky.send("hide");
 };
 $("stop").onclick = () => {
+  const pausedTask = mode === "paused" || retryable;
   if (reading) endReading(true);
-  else if (voice || starting === version) reset();
+  else if (voice || starting === version || pausedTask) reset();
   sky.send("stop");
+  if (pausedTask) announce(tr("Stopped"));
 };
-$("carry").onclick = () => sky.send("next", "carry");
+$("carry").onclick = () => {
+  if (mode === "paused") sky.send("next", "carry");
+};
 document.onkeydown = (e) => {
   if (e.isComposing) return;
   // Sending clears the prompt and turns Send into the microphone button.
@@ -750,7 +798,14 @@ document.onkeydown = (e) => {
     return sky.send("next", e.shiftKey ? "practice:last" : "practice");
   }
   if (e.key !== "Escape") return typeInstead(e);
-  if (reading || voice || starting === version) $("stop").onclick();
+  if (
+    reading ||
+    voice ||
+    starting === version ||
+    mode === "paused" ||
+    retryable
+  )
+    $("stop").onclick();
   else if (!$("settings").hidden) settingsBack();
   else if (lesson) sky.send("stop");
   else if (!$("sheet").hidden) {
@@ -1069,6 +1124,12 @@ sky.on("ui", async (name, data) => {
       break;
     case "end":
       finish(data);
+      break;
+    case "readAnswer":
+      readAnswer(data);
+      break;
+    case "skipReading":
+      if (reading?.id === data) endReading(true);
       break;
     case "busy":
       if (data) endReading(true);

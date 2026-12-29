@@ -37,7 +37,7 @@ Type `check my computer` to open **Settings → Access**. Choose **Check my comp
 
 ## Remember an instruction
 
-Type `remember Use metric units.` in the bar, or say it when **Settings → Voice** says speech becomes text on this computer. Read the exact line in the separate question and choose **Allow** to add it to **Settings → More → Instructions**. **Cancel**, **Stop** or no answer leaves it unsaved. A replacement request or an edit to Instructions cancels the old review.
+Type `remember Use metric units.` in the bar, or say it when **Settings → Voice** says speech becomes text on this computer. **Guide** refuses this command. In **Dry run**, check the exact line and choose **Run** to open a separate question; nothing has been saved yet. **Drive** goes straight to that question. Read the line and choose **Allow** to add it to **Settings → More → Instructions**. Cancel, Stop, no answer, switching modes, a replacement request or an edit to Instructions leaves the pending line unsaved.
 
 The command ends any active sharing before review. If your AI hears you directly, **type instead**: speaking shares the audio and cannot save an instruction. The CLI and workflows cannot run this command. The limited niri/Sway mode does not support it.
 
@@ -206,7 +206,7 @@ If input goes to the wrong window, use **Stop**, refocus the app and try a singl
 Try this in a window with several buttons on your shared display. Type the commands or say them. Stop a live conversation first. Typed commands work without a model.
 
 1. Enter `show numbers`. Parachute numbers up to 48 named controls in the active window for 20 seconds. It skips ambiguous targets and badges that would overlap.
-2. Enter `click 2` or say “click number two”. Check the number, name and picture in the question. Press or say **Allow**, or use the keys shown there. **Cancel** dismisses it.
+2. In **Guide**, click the marked control yourself. Parachute won’t click a number for you. In **Drive** or **Dry run**, enter `click 2` or say “click number two”. In Dry run, **Run** releases only the previewed step. Check the number, name and picture in the separate approval question before choosing **Allow**. **Cancel** dismisses it.
 3. Use `hide numbers` to dismiss the badges without selecting anything. A selection uses up the list. If the window changes or a number expires, use `show numbers` again.
 
 With **Language** set to Automatic or Chinese, try `显示编号`, then `点击编号 2` or `隐藏编号`. In Traditional Chinese, use `顯示編號`, then `點擊編號二` or `隱藏編號`. Include `编号` or `編號` when selecting a control. Both scripts accept digits or Chinese numerals from 1 to 48.

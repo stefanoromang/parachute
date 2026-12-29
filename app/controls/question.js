@@ -1,6 +1,7 @@
 // Words for an approval. They come from what this computer can see: the action,
 // the control's own name, the app in front and the exact text. The AI's own
 // account of its plan never appears here.
+const { conditionLabel } = require("../workflows");
 
 // Show line breaks and hidden characters, so nothing in the text is invisible.
 function visible(text) {
@@ -96,9 +97,15 @@ function previewLine(step, tr, platform, workflow, control) {
     case "open":
     case "label":
     case "type":
+    case "remember":
+      detail = value(step.text);
+      break;
     case "expect":
     case "wait for":
-      detail = value(step.text);
+      if (!workflow) throw Error("Unsupported action");
+      detail = [tr(conditionLabel(step.condition)), value(step.text)]
+        .filter(Boolean)
+        .join(" · ");
       break;
     case "click":
       if (control)
@@ -141,6 +148,7 @@ function previewLine(step, tr, platform, workflow, control) {
     right_click: "Right-click",
     press: "Press keys",
     type: "Type text",
+    remember: "Add to Instructions",
     scroll: "Scroll",
     copy_region: "Copy screen to clipboard",
     record: "Record screen",
@@ -219,7 +227,9 @@ function question(
   }
   const click = action.includes("click");
   const name =
-    item && (item.number ? item.number + " · " : "") + visible(item.name);
+    typeof item?.name === "string" &&
+    item.name.trim() &&
+    (item.number ? item.number + " · " : "") + visible(item.name);
   const where = app?.name ? visible(app.name) : "";
   const location =
     click &&
@@ -264,7 +274,9 @@ function question(
     if (action === "press") return pressing();
     if (name) return clicking();
     return tr(
-      "Parachute can’t read what this button does. Check the picture first.",
+      location
+        ? "Check the picture first."
+        : "Parachute can’t read what this button does. Check the picture first.",
     );
   };
   if (action === "remember") {
@@ -347,16 +359,37 @@ function question(
     details += "\n" + tr("Inside “{scope}”.", { scope: visible(item.scope) });
   if (browser && (action === "type" || action === "select"))
     details += "\n“" + visible(step.text) + "”";
-  if (click && !name)
-    details = [details, location, where && tr("In {app}.", { app: where })]
+  no = tr(no);
+  if (click && !name) {
+    const roles = {
+      button: "button",
+      link: "link",
+      tab: "tab",
+      radio: "radio button",
+      checkbox: "checkbox",
+      menuitem: "menu item",
+      switch: "switch",
+      listitem: "list item",
+    };
+    details = [
+      details,
+      location &&
+        Object.hasOwn(roles, item?.role) &&
+        tr("Control type: {role}.", { role: tr(roles[item.role]) }),
+      location,
+      where && tr("In {app}.", { app: where }),
+      location &&
+        tr(
+          "No verified control name. Choose “{no}” to skip this click, then select a named control or do this step yourself.",
+          { no },
+        ),
+    ]
       .filter(Boolean)
       .join("\n");
-  no = tr(no);
-  const spoken = voice && !hand;
+  }
+  const spoken = voice && !hand && !localKeys;
   const how = localKeys
-    ? [navigate, spoken && tr("Say “Allow” or “{no}”", { no })]
-        .filter(Boolean)
-        .join(" ")
+    ? navigate
     : hand
       ? keys
         ? tr("Click Allow or press {keys}. Voice can’t approve this.", { keys })

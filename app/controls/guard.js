@@ -57,6 +57,14 @@ function needsReview(step) {
   if (step.action === "press") return !safeKey.test(step.text);
   return ["record", "copy_region", "type"].includes(step.action);
 }
+// A normally quiet navigation key can carry a model-declared consequence.
+// Other quiet verbs have no per-step consent sheet; refuse such a plan whole.
+function dryReview(step) {
+  const review = needsReview(step);
+  if (step.effect == null || step.effect === "none") return review;
+  if (!review && step.action !== "press") throw Error("Unsupported action");
+  return true;
+}
 function upToNextLook(steps) {
   const end = nextLook(steps);
   if (end === steps.length) return { steps };
@@ -352,7 +360,7 @@ class Guard {
   }
   // A local name search must be able to rule out a second match. Only the
   // kind of search, never the requested words, goes to the desktop helper.
-  map({ at = this.backgroundAnchor, named = false } = {}) {
+  map({ at = this.backgroundAnchor, named = false, previewOnly = false } = {}) {
     const bounds = this.bounds();
     const { signal } = this;
     const snapshot = (async () => {
@@ -378,7 +386,7 @@ class Guard {
       )
         return null;
       if (signal.aborted) return null;
-      if (at && found?.window) {
+      if (at && found?.window && !previewOnly) {
         this.backgroundWindow ??= found.window;
         if (this.backgroundWindow !== found.window) return null;
         this.backgroundAnchor = at;
@@ -570,7 +578,11 @@ class Guard {
   }
   // Start a read only for a command, never for idle live video. Without
   // permission to share labels, model inference starts without waiting for it.
-  async observe(frame, share = false, { named = false } = {}) {
+  async observe(
+    frame,
+    share = false,
+    { named = false, pointOnly = false } = {},
+  ) {
     this.capture = null;
     if (!frame) {
       this.observation = null;
@@ -610,7 +622,7 @@ class Guard {
       capture.used
     )
       return "";
-    capture.refs = new Map();
+    capture.refs = pointOnly ? null : new Map();
     return hints(controls, capture.refs, { buttonsOnly: this.scope?.active });
   }
   // The connector keeps this closure locally alongside the pending model
@@ -799,7 +811,7 @@ class Guard {
         throw Error("Paused · That action had no visible effect.");
       }
     }
-    const review = needsReview(step, item);
+    const review = reviewCost ? dryReview(step) : needsReview(step);
     if (step.action === "move" && step.x != null && observation) {
       const now = await this.read();
       signal.throwIfAborted();
@@ -1861,4 +1873,11 @@ class Guard {
       : changed;
   }
 }
-module.exports = { Guard, needsReview, mutates, needsFocus, upToNextLook };
+module.exports = {
+  Guard,
+  needsReview,
+  dryReview,
+  mutates,
+  needsFocus,
+  upToNextLook,
+};

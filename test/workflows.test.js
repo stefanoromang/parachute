@@ -102,6 +102,63 @@ test("Dry run shows the validated lines being saved and the full bound arguments
   assert.ok(replaying.includes(answer));
 });
 
+test("Dry run distinguishes workflow state predicates from each other and from literal names", async (t) => {
+  const { options, run } = setup(t);
+  const lines = [
+    "expect checked Preview",
+    "expect unchecked Preview",
+    "wait for selected {{choice}}",
+    "wait for unselected {{choice}}",
+    "wait for expanded Options",
+    "wait for collapsed Options",
+    "expect named checked Preview",
+  ];
+  await run("save workflow states " + JSON.stringify(lines));
+  const choice = "selected " + "ㅤ".repeat(35) + "<final choice>";
+  const label = "selected " + "[U+3164]".repeat(35) + "<final choice>";
+  options.run = async (batch) => {
+    const { details } = question(
+      { step: { action: "preview" }, workflow: true, batch },
+      (s) => s,
+    );
+    assert.deepEqual(details.split("\n"), [
+      "1. Check for control · Checked · Preview",
+      "2. Check for control · Unchecked · Preview",
+      "3. Wait for control · Selected · " + label,
+      "4. Wait for control · Unselected · " + label,
+      "5. Wait for control · Expanded · Options",
+      "6. Wait for control · Collapsed · Options",
+      "7. Check for control · checked Preview",
+    ]);
+  };
+  await run("run workflow states " + JSON.stringify({ choice }));
+});
+
+test("a model cannot supply a workflow predicate or make it part of a desktop preview", () => {
+  const forged = {
+    action: "expect",
+    text: "Preview",
+    condition: { roles: ["checkbox"], value: true, label: "model claim" },
+  };
+  for (const workflow of [false, true])
+    assert.throws(
+      () =>
+        question(
+          { step: { action: "preview" }, workflow, batch: [forged] },
+          (s) => s,
+        ),
+      /Unsupported action/,
+    );
+  const { details } = question(
+    {
+      step: { action: "preview" },
+      batch: [{ ...forged, action: "type", text: "actual text" }],
+    },
+    (s) => s,
+  );
+  assert.equal(details, "1. Type text · actual text");
+});
+
 test("learning, editing and discarding need the bar, even on a typo", async (t) => {
   const { run, actions, file } = setup(t);
   for (const input of [

@@ -453,6 +453,17 @@ const pages = {
         ),
       ),
       toggles(
+        tr("Pause motion"),
+        tr("When off, Parachute follows your computer’s motion setting."),
+        prefs.pauseMotion === true,
+        attempt((on) => set("pauseMotion", on)),
+        {
+          trustedOnly: true,
+          "aria-label": tr("Pause motion"),
+          detailId: "pause-motion-detail",
+        },
+      ),
+      toggles(
         tr("Sound"),
         tr("Confirmations and any spoken answers you enable"),
         prefs.sound !== false,
@@ -783,7 +794,7 @@ const pages = {
         tr(
           never
             ? "A wrong click could send, buy or delete something. Stop still works at any time."
-            : "You can always say or press Stop.",
+            : "Press Stop to end the task. You can also say “Stop” while Parachute is listening and transcribing on this computer.",
         ),
         never && "warn",
       ),
@@ -955,15 +966,18 @@ const pages = {
       ],
       [
         "Show numbers",
-        [
-          tr(
-            "Numbers the available controls in the active window. Choosing a number asks for approval.",
-          ),
-          prefs.platform === "linux" &&
-            tr("On Linux, numbering needs X11 at 100% scale."),
-        ]
-          .filter(Boolean)
-          .join(" "),
+        () =>
+          [
+            tr(
+              prefs.controlMode === "guide"
+                ? "Numbers the available controls in the active window. Click the control yourself; Guide won’t click a number for you."
+                : "Numbers the available controls in the active window. Choosing a number asks for approval.",
+            ),
+            prefs.platform === "linux" &&
+              tr("On Linux, numbering needs X11 at 100% scale."),
+          ]
+            .filter(Boolean)
+            .join(" "),
       ],
       [
         "Point to the Search button",
@@ -1011,7 +1025,7 @@ const pages = {
         .normalize("NFD")
         .replace(/(\p{Script=Latin})\p{M}+/gu, "$1");
     const entry = h("li");
-    const rows = examples.map(([phrase, effect, hint, restriction], i) => {
+    const rows = examples.map(([phrase, preview, hint, restriction], i) => {
       const alias = own?.[i];
       const id = "command-effect-" + i;
       const note = h("p.tip", { id, hidden: true });
@@ -1028,6 +1042,7 @@ const pages = {
       const row = h(".guide-example", null, button, note);
       list.append(row);
       return (terms) => {
+        const effect = typeof preview === "function" ? preview() : preview;
         const blocked = prefs.oneWindow && restriction;
         const guideOnly =
           prefs.controlMode === "guide" &&
@@ -1047,7 +1062,9 @@ const pages = {
         note.textContent = description;
         hintText.textContent = (alias && label ? " · " : "") + label;
         const searchable = fold(
-          [alias, phrase, description, label].filter(Boolean).join(" "),
+          [alias, phrase, hint, effect, description, label]
+            .filter(Boolean)
+            .join(" "),
         );
         const shown = terms.every((term) => searchable.includes(term));
         if (!shown) {
@@ -1127,7 +1144,7 @@ const pages = {
       area,
       tip(
         tr(
-          "In the bar, type “remember” followed by a line to review it before saving.",
+          "Type “remember” followed by one line. Guide won’t save it. In Dry run, choose Run to see the separate Allow question. Drive goes straight to Allow.",
         ),
       ),
       tip(
@@ -1182,6 +1199,7 @@ const pages = {
       tr("Up to 200 entries for 30 days. No words, names or pictures."),
       prefs.activityHistory === true,
       setHistory,
+      { trustedOnly: true },
     );
     const undo = tip(
       tr(

@@ -1,10 +1,27 @@
 const korean = {
+  Checked: "체크됨",
+  Unchecked: "체크 해제됨",
+  Selected: "선택됨",
+  Unselected: "선택되지 않음",
+  Expanded: "펼쳐짐",
+  Collapsed: "접힘",
   "Tab to a button. Enter or Space chooses it. Esc cancels.":
     "Tab으로 버튼을 이동하고 Enter 또는 스페이스바로 선택하세요. Esc를 누르면 취소합니다.",
   "Parachute can’t verify where input would return. Complete this step yourself.":
     "입력이 돌아갈 창을 확인할 수 없습니다. 이 단계는 직접 진행하세요.",
   "Marked position: {x}% across and {y}% down the shared view.":
     "표시 위치: 공유 화면 왼쪽에서 {x}%, 위에서 {y}% 지점입니다.",
+  "No verified control name. Choose “{no}” to skip this click, then select a named control or do this step yourself.":
+    "대상의 이름을 확인할 수 없습니다. ‘{no}’ 버튼을 눌러 이 클릭을 건너뛴 뒤, 이름이 있는 항목을 선택하거나 이 단계를 직접 진행하세요.",
+  "Control type: {role}.": "대상 유형: {role}.",
+  button: "버튼",
+  link: "링크",
+  tab: "탭",
+  "radio button": "라디오 버튼",
+  checkbox: "체크박스",
+  "menu item": "메뉴 항목",
+  switch: "스위치",
+  "list item": "목록 항목",
   "Screen crop around “{name}”.": "“{name}” 주변의 화면 일부입니다.",
   "Screen crop around the proposed click.":
     "클릭 예정 위치 주변의 화면 일부입니다.",
@@ -23,6 +40,13 @@ const korean = {
   "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.":
     "각 단계 묶음은 사용자가 ‘실행’을 선택해야 시작됩니다. 민감한 단계는 별도로 승인해야 할 수 있습니다.",
   "How to use": "사용 방법",
+  "In Settings, choose Light or Dark. Choose System to follow your computer’s appearance.":
+    "설정에서 라이트나 다크를 선택하세요. 컴퓨터의 화면 모드를 따르려면 시스템을 선택하세요.",
+  "Turn on Pause motion to reduce animations in Parachute.":
+    "Parachute에서 애니메이션을 줄이려면 ‘움직임 일시 정지’를 켜세요.",
+  "Pause motion": "움직임 일시 정지",
+  "When off, Parachute follows your computer’s motion setting.":
+    "끄면 Parachute는 컴퓨터의 동작 설정을 따릅니다.",
   "First steps, story and license": "시작 방법, 개발 배경과 라이선스",
   "The story behind it": "개발 배경",
   "License and trademarks": "라이선스와 상표",
@@ -114,6 +138,10 @@ const korean = {
     "음성으로 질문하면 이 컴퓨터에 설치된 음성으로 답변을 읽어 줍니다.",
   "On this device": "이 기기에 저장",
   "Keep activity on this device": "이 기기에 활동 기록 저장",
+  "Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.":
+    "활동 기록은 설정에서 켜기 전까지 꺼져 있습니다. 이 기기에 결과를 최대 200개까지 30일 동안 보관하며 입력한 말이나 글, 이미지, 오디오는 저장하지 않습니다.",
+  "To keep a copy, choose Export CSV or Export PDF. Clear activity removes the local history, not your exported files or saved instructions.":
+    "사본을 보관하려면 CSV 내보내기 또는 PDF 내보내기를 선택하세요. 활동 기록을 지우면 로컬 기록만 삭제되며 내보낸 파일과 저장된 지침은 남습니다.",
   "Up to 200 entries for 30 days. No words, names or pictures.":
     "최대 200건을 30일간 저장합니다. 입력 내용, 이름, 이미지는 저장하지 않습니다.",
   "Export CSV": "CSV 내보내기",
@@ -787,8 +815,12 @@ const korean = {
     "Parachute가 확인 없이 작업합니다.",
   "A wrong click could send, buy or delete something. Stop still works at any time.":
     "잘못 클릭하면 전송, 구매 또는 삭제될 수 있습니다. 언제든지 중지할 수 있습니다.",
-  "You can always say or press Stop.":
-    "언제든지 ‘중지’라고 말하거나 누를 수 있습니다.",
+  "Press Stop to end the task. You can also say “Stop” while Parachute is listening and transcribing on this computer.":
+    "작업을 끝내려면 ‘중지’를 누르세요. Parachute가 듣고 있고 이 컴퓨터에서 음성을 텍스트로 변환하는 중이라면 ‘중지’라고 말해도 됩니다.",
+  "Numbers the available controls in the active window. Click the control yourself; Guide won’t click a number for you.":
+    "활성 창에서 사용할 수 있는 항목에 번호를 표시합니다. 안내 모드에서는 번호를 대신 클릭하지 않으므로 원하는 항목을 직접 클릭하세요.",
+  "Choose Carry on to continue, or Stop to end this task.":
+    "이어서 하려면 ‘계속하기’를, 이 작업을 끝내려면 ‘중지’를 선택하세요.",
   "The test stays on {computer}.": "테스트는 {computer}에서만 이루어집니다.",
   "Check my computer": "내 컴퓨터 확인",
   "Computer check": "컴퓨터 확인",
@@ -888,8 +920,11 @@ const korean = {
   Instructions: "지침",
   "Add this to Instructions?": "지침에 이 내용을 추가할까요?",
   "Current AI: {service}": "현재 AI: {service}",
-  "Type “remember” followed by one line. Read it before choosing Allow.":
-    "“remember” 뒤에 한 줄을 입력하세요. 허용을 누르기 전에 내용을 확인하세요.",
+  "Add to Instructions": "지침에 추가",
+  "To save an instruction, switch from Guide to Dry run or Drive.":
+    "지침을 저장하려면 안내 모드에서 미리보기 또는 직접 실행 모드로 바꾸세요.",
+  "Type “remember” followed by one line. Guide won’t save it. In Dry run, choose Run to see the separate Allow question. Drive goes straight to Allow.":
+    "“remember” 뒤에 한 줄을 입력하세요. 안내 모드에서는 저장할 수 없습니다. 미리보기 모드에서 실행을 선택하면 허용 여부를 따로 묻습니다. 직접 실행 모드에서는 바로 허용 여부를 묻습니다.",
   "Saved instructions go with future requests to whichever AI you choose, even after you switch.":
     "저장한 지침은 앞으로 요청할 때마다 선택한 AI에 전송됩니다. 다른 AI로 바꿔도 마찬가지입니다.",
   "Edit or remove saved lines in Settings → More → Instructions. Clearing Activity doesn’t remove them.":
@@ -907,8 +942,6 @@ const korean = {
     "지침을 저장하지 못했습니다. 다시 시도하세요.",
   "Instructions changed. Reopen Instructions before saving.":
     "지침이 변경되었습니다. 저장하기 전에 지침을 다시 여세요.",
-  "In the bar, type “remember” followed by a line to review it before saving.":
-    "입력창에 “remember”와 지침 한 줄을 입력하면 저장하기 전에 내용을 확인할 수 있습니다.",
   "How Parachute should work with you": "Parachute가 작업하는 방식",
   "Pause when I move the mouse": "마우스를 움직이면 일시 정지",
   Easily: "민감하게",
@@ -992,6 +1025,7 @@ const korean = {
   "Parachute will click “{name}” in {app}.":
     "Parachute가 {app}에서 “{name}”을(를) 클릭합니다.",
   "Parachute will click “{name}”.": "Parachute가 “{name}”을(를) 클릭합니다.",
+  "Check the picture first.": "먼저 그림을 확인하세요.",
   "Parachute can’t read what this button does. Check the picture first.":
     "Parachute가 이 버튼의 기능을 읽을 수 없습니다. 먼저 그림을 확인하세요.",
   "Pay for this?": "결제할까요?",
@@ -1370,12 +1404,29 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  Checked: "已勾选",
+  Unchecked: "未勾选",
+  Selected: "已选中",
+  Unselected: "未选中",
+  Expanded: "已展开",
+  Collapsed: "已折叠",
   "Tab to a button. Enter or Space chooses it. Esc cancels.":
     "按 Tab 切换按钮，按 Enter 或空格选择，按 Esc 取消。",
   "Parachute can’t verify where input would return. Complete this step yourself.":
     "无法确认输入会返回哪个窗口。请手动完成此步骤。",
   "Marked position: {x}% across and {y}% down the shared view.":
     "标记位置：距共享画面左边 {x}%，距上方 {y}%。",
+  "No verified control name. Choose “{no}” to skip this click, then select a named control or do this step yourself.":
+    "无法确认控件名称。选择“{no}”跳过这次点击，然后选择有名称的控件，或手动完成这一步。",
+  "Control type: {role}.": "控件类型：{role}。",
+  button: "按钮",
+  link: "链接",
+  tab: "选项卡",
+  "radio button": "单选按钮",
+  checkbox: "复选框",
+  "menu item": "菜单项",
+  switch: "开关",
+  "list item": "列表项",
   "Screen crop around “{name}”.": "“{name}”周围的屏幕截图。",
   "Screen crop around the proposed click.": "拟点击位置周围的屏幕截图。",
   "Screen region to copy to the clipboard.": "要复制到剪贴板的屏幕区域。",
@@ -1392,6 +1443,13 @@ const simplifiedChinese = {
   "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.":
     "每组步骤都会等你选择“执行”才开始。敏感步骤可能仍需单独批准。",
   "How to use": "使用指南",
+  "In Settings, choose Light or Dark. Choose System to follow your computer’s appearance.":
+    "在设置中选择浅色或深色。要与电脑的外观保持一致，请选择“跟随系统”。",
+  "Turn on Pause motion to reduce animations in Parachute.":
+    "打开“暂停动画”可减少 Parachute 中的动画效果。",
+  "Pause motion": "暂停动画",
+  "When off, Parachute follows your computer’s motion setting.":
+    "关闭后，Parachute 会遵循电脑的动态效果设置。",
   "First steps, story and license": "入门步骤、开发缘起和许可说明",
   "The story behind it": "开发缘起",
   "License and trademarks": "许可证和商标",
@@ -1479,6 +1537,10 @@ const simplifiedChinese = {
     "用这台电脑上安装的语音朗读语音提问的回答。",
   "On this device": "保存在此设备上",
   "Keep activity on this device": "在此设备上保存活动记录",
+  "Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.":
+    "活动记录默认关闭，可在设置中开启。此设备仅保留最近 30 天内最多 200 条操作结果，不记录你输入或说的话、图像或音频。",
+  "To keep a copy, choose Export CSV or Export PDF. Clear activity removes the local history, not your exported files or saved instructions.":
+    "如需保留副本，请选择导出 CSV 或导出 PDF。清除活动记录只会删除本地记录，已导出的文件和已保存的指令仍会保留。",
   "Up to 200 entries for 30 days. No words, names or pictures.":
     "最多保存 200 条记录，保留 30 天。不保存文字、名称或图片。",
   "Export CSV": "导出 CSV",
@@ -2096,7 +2158,12 @@ const simplifiedChinese = {
     "Parachute 会直接操作，不再询问。",
   "A wrong click could send, buy or delete something. Stop still works at any time.":
     "误点可能会发送、购买或删除内容。你仍可随时停止。",
-  "You can always say or press Stop.": "你随时可以说“停止”或按停止。",
+  "Press Stop to end the task. You can also say “Stop” while Parachute is listening and transcribing on this computer.":
+    "按“停止”结束任务。如果 Parachute 正在聆听并在这台电脑上将语音转成文字，你也可以说“停止”。",
+  "Numbers the available controls in the active window. Click the control yourself; Guide won’t click a number for you.":
+    "为当前窗口中可用的控件标上编号。请自己点击相应的控件；引导模式不会代你点击编号。",
+  "Choose Carry on to continue, or Stop to end this task.":
+    "选择“继续”接着操作，或选择“停止”结束此任务。",
   "The test stays on {computer}.": "测试只在{computer}上进行。",
   "Check my computer": "检查我的电脑",
   "Computer check": "电脑检查",
@@ -2191,8 +2258,11 @@ const simplifiedChinese = {
   Instructions: "指令",
   "Add this to Instructions?": "将这行文字添加到指令中？",
   "Current AI: {service}": "当前 AI：{service}",
-  "Type “remember” followed by one line. Read it before choosing Allow.":
-    "输入“remember”，后跟一行文字。核对内容后再选择“允许”。",
+  "Add to Instructions": "添加到指令",
+  "To save an instruction, switch from Guide to Dry run or Drive.":
+    "要保存指令，请从“引导”切换到“预演”或“直接执行”。",
+  "Type “remember” followed by one line. Guide won’t save it. In Dry run, choose Run to see the separate Allow question. Drive goes straight to Allow.":
+    "输入“remember”，后跟一行文字。“引导”模式不能保存指令。在“预演”模式下，先选择“执行”，然后再单独确认是否允许保存。“直接执行”模式会直接询问是否允许保存。",
   "Saved instructions go with future requests to whichever AI you choose, even after you switch.":
     "今后的请求都会把已保存的指令发给你选择的 AI。切换 AI 后，新选择的 AI 也会收到这些指令。",
   "Edit or remove saved lines in Settings → More → Instructions. Clearing Activity doesn’t remove them.":
@@ -2208,8 +2278,6 @@ const simplifiedChinese = {
   "Couldn’t save the instruction. Try again.": "无法保存指令。请重试。",
   "Instructions changed. Reopen Instructions before saving.":
     "指令已更改。请重新打开“指令”后再保存。",
-  "In the bar, type “remember” followed by a line to review it before saving.":
-    "在输入栏中输入“remember”，后跟一行文字，即可在保存前核对内容。",
   "How Parachute should work with you": "Parachute 应如何配合你",
   "Pause when I move the mouse": "移动鼠标时暂停",
   Easily: "灵敏",
@@ -2292,6 +2360,7 @@ const simplifiedChinese = {
   "Parachute will click “{name}” in {app}.":
     "Parachute 将在 {app} 中点按“{name}”。",
   "Parachute will click “{name}”.": "Parachute 将点按“{name}”。",
+  "Check the picture first.": "请先查看图片。",
   "Parachute can’t read what this button does. Check the picture first.":
     "Parachute 无法识别这个按钮的作用。请先查看图片。",
   "Pay for this?": "要付款吗？",
@@ -2680,12 +2749,29 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  Checked: "已勾選",
+  Unchecked: "未勾選",
+  Selected: "已選取",
+  Unselected: "未選取",
+  Expanded: "已展開",
+  Collapsed: "已收合",
   "Tab to a button. Enter or Space chooses it. Esc cancels.":
     "按 Tab 切換按鈕，按 Enter 或空白鍵選擇，按 Esc 取消。",
   "Parachute can’t verify where input would return. Complete this step yourself.":
     "無法確認輸入會回到哪個視窗。請手動完成這個步驟。",
   "Marked position: {x}% across and {y}% down the shared view.":
     "標記位置：距共享畫面左邊 {x}%，距上方 {y}%。",
+  "No verified control name. Choose “{no}” to skip this click, then select a named control or do this step yourself.":
+    "無法確認控制項的名稱。選擇「{no}」略過這次點按，再選擇有名稱的控制項，或手動完成這個步驟。",
+  "Control type: {role}.": "控制項類型：{role}。",
+  button: "按鈕",
+  link: "連結",
+  tab: "索引標籤",
+  "radio button": "選項按鈕",
+  checkbox: "核取方塊",
+  "menu item": "選單項目",
+  switch: "開關",
+  "list item": "清單項目",
   "Screen crop around “{name}”.": "「{name}」周圍的螢幕截圖。",
   "Screen crop around the proposed click.": "預定點按位置周圍的螢幕截圖。",
   "Screen region to copy to the clipboard.": "要複製到剪貼簿的螢幕區域。",
@@ -2702,6 +2788,13 @@ const traditionalChinese = {
   "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.":
     "每組步驟都會等你選擇「執行」才開始。敏感步驟可能仍需個別核准。",
   "How to use": "使用指南",
+  "In Settings, choose Light or Dark. Choose System to follow your computer’s appearance.":
+    "在設定中選擇淺色或深色。若要配合電腦的外觀，請選擇「跟隨系統」。",
+  "Turn on Pause motion to reduce animations in Parachute.":
+    "開啟「暫停動畫」可減少 Parachute 中的動畫效果。",
+  "Pause motion": "暫停動畫",
+  "When off, Parachute follows your computer’s motion setting.":
+    "關閉後，Parachute 會依照電腦的動態效果設定。",
   "First steps, story and license": "入門步驟、開發緣起與授權說明",
   "The story behind it": "開發緣起",
   "License and trademarks": "授權條款與商標",
@@ -2789,6 +2882,10 @@ const traditionalChinese = {
     "用這部電腦上安裝的語音朗讀語音提問的回答。",
   "On this device": "儲存在此裝置上",
   "Keep activity on this device": "在此裝置上儲存活動記錄",
+  "Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.":
+    "活動記錄預設為關閉，可在設定中開啟。此裝置只保留最近 30 天內最多 200 筆操作結果，不會記錄你輸入或說的話、影像或音訊。",
+  "To keep a copy, choose Export CSV or Export PDF. Clear activity removes the local history, not your exported files or saved instructions.":
+    "如需保留副本，請選擇匯出 CSV 或匯出 PDF。清除活動記錄只會刪除本機記錄，已匯出的檔案和已儲存的指示仍會保留。",
   "Up to 200 entries for 30 days. No words, names or pictures.":
     "最多儲存 200 筆記錄，保留 30 天。不儲存文字、名稱或圖片。",
   "Export CSV": "匯出 CSV",
@@ -3406,7 +3503,12 @@ const traditionalChinese = {
     "Parachute 會直接操作，不再詢問。",
   "A wrong click could send, buy or delete something. Stop still works at any time.":
     "誤按可能會傳送、購買或刪除內容。你仍可隨時停止。",
-  "You can always say or press Stop.": "你隨時可以說「停止」或按停止。",
+  "Press Stop to end the task. You can also say “Stop” while Parachute is listening and transcribing on this computer.":
+    "按「停止」即可結束工作。如果 Parachute 正在聆聽並於這部電腦上將語音轉成文字，你也可以說「停止」。",
+  "Numbers the available controls in the active window. Click the control yourself; Guide won’t click a number for you.":
+    "在目前視窗中可用的控制項旁標上編號。請自行點按相應的控制項；引導模式不會代你點按編號。",
+  "Choose Carry on to continue, or Stop to end this task.":
+    "選擇「繼續」接著操作，或選擇「停止」結束這項工作。",
   "The test stays on {computer}.": "測試只在{computer}上進行。",
   "Check my computer": "檢查我的電腦",
   "Computer check": "電腦檢查",
@@ -3501,8 +3603,11 @@ const traditionalChinese = {
   Instructions: "指示",
   "Add this to Instructions?": "要將這行文字加入指示嗎？",
   "Current AI: {service}": "目前的 AI：{service}",
-  "Type “remember” followed by one line. Read it before choosing Allow.":
-    "輸入「remember」，後面接一行文字。核對內容後再選擇「允許」。",
+  "Add to Instructions": "加入指示",
+  "To save an instruction, switch from Guide to Dry run or Drive.":
+    "若要儲存指示，請從「引導」切換到「預演」或「直接執行」。",
+  "Type “remember” followed by one line. Guide won’t save it. In Dry run, choose Run to see the separate Allow question. Drive goes straight to Allow.":
+    "輸入「remember」，後面接一行文字。「引導」模式不能儲存指示。在「預演」模式下，先選擇「執行」，接著再單獨確認是否允許儲存。「直接執行」模式會直接詢問是否允許儲存。",
   "Saved instructions go with future requests to whichever AI you choose, even after you switch.":
     "之後的請求都會將已儲存的指示傳給你選擇的 AI。切換 AI 後，新選擇的 AI 也會收到這些指示。",
   "Edit or remove saved lines in Settings → More → Instructions. Clearing Activity doesn’t remove them.":
@@ -3519,8 +3624,6 @@ const traditionalChinese = {
   "Couldn’t save the instruction. Try again.": "無法儲存指示。請再試一次。",
   "Instructions changed. Reopen Instructions before saving.":
     "指示已變更。請重新開啟「指示」後再儲存。",
-  "In the bar, type “remember” followed by a line to review it before saving.":
-    "在輸入列中輸入「remember」，後面接一行文字，就能在儲存前核對內容。",
   "How Parachute should work with you": "Parachute 應如何配合你",
   "Pause when I move the mouse": "移動滑鼠時暫停",
   Easily: "靈敏",
@@ -3603,6 +3706,7 @@ const traditionalChinese = {
   "Parachute will click “{name}” in {app}.":
     "Parachute 會在 {app} 中按一下「{name}」。",
   "Parachute will click “{name}”.": "Parachute 會按一下「{name}」。",
+  "Check the picture first.": "請先查看圖片。",
   "Parachute can’t read what this button does. Check the picture first.":
     "Parachute 無法辨識這個按鈕的作用。請先查看圖片。",
   "Pay for this?": "要付款嗎？",

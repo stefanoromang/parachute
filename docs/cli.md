@@ -117,7 +117,7 @@ With `--json`, every event is one JSON object per line on stdout:
 {"type":"done","text":"Saved the file."}
 ```
 
-Action events contain the steps exactly as the model proposed them, including any text it types. If the model fills in a password or a message, that text appears on stdout. Treat `--json` output, and logs made from it, as sensitive.
+Action events can include complete text from either a model-proposed step or a built-in `type` command. They go to standard output before execution, so even canceling an action doesn’t remove that text from a redirected file or log. This output is separate from the desktop app’s content-free Activity records.
 
 Each request ends with exactly one `done` or `error` event (`{"type":"error","message":"…"}`). With `--json`, provider selection errors such as a missing key also produce one `error` event on stdout. Option parsing errors and failures starting the desktop driver go to stderr.
 

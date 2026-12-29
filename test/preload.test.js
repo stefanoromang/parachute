@@ -75,6 +75,23 @@ test("the bar receives UI data without the privileged Electron event", () => {
   assert.deepEqual(received, ["status", "Ready"]);
 });
 
+test("setup’s setting bridge accepts only its voice options, not instruction writes", () => {
+  const calls = [];
+  let sky;
+  load("setup-preload.js", {
+    contextBridge: { exposeInMainWorld: (_, api) => (sky = api) },
+    ipcRenderer: { invoke: (...args) => calls.push(args) },
+  });
+  sky.invoke("set", "preferences", "Fixture", "");
+  sky.invoke("set", "reviewMode", "never");
+  sky.invoke("set", "voice", false);
+  sky.invoke("set", "localVoice", true);
+  assert.deepEqual(calls, [
+    ["set", "voice", false],
+    ["set", "localVoice", true],
+  ]);
+});
+
 function review(decode, tall = 0, proposal = {}) {
   const sent = [];
   const handlers = {};
@@ -91,6 +108,9 @@ function review(decode, tall = 0, proposal = {}) {
     },
     {
       documentElement: { classList: { add() {} } },
+      get activeElement() {
+        return elements[focused];
+      },
       addEventListener(name, cb) {
         if (name === "keydown") keydown = cb;
       },

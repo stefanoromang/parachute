@@ -146,10 +146,11 @@ class Visibility {
     this.handoff?.cancel();
     this.handoff = null;
   }
-  reveal() {
+  reveal(owner) {
     if (!this.hypr) return this.show();
     this.cancelFocus();
     this.handoff = remap(this.win, this.hypr);
+    this.handoff.owner = owner;
   }
   async returned(signal, expected) {
     const attempt = this.handoff;
@@ -205,11 +206,11 @@ class Visibility {
     } else if (this.handoff?.hidden) this.cancelFocus();
     else if (!this.win.isFocused()) this.hide();
   }
-  restore(recover = true) {
+  restore(recover = true, owner) {
     if (!this.parked) return;
     this.parked = false;
     if (!this.win.isDestroyed() && !this.win.isVisible())
-      recover ? this.reveal() : this.show();
+      recover ? this.reveal(owner) : this.show();
   }
 }
 

@@ -303,6 +303,9 @@ test("the existing command guide explains the active control mode without resett
   assert.match(preview("Type Hello"), /can’t click or type/i);
   assert.match(preview("Point to the Search button"), /Search button/);
   const field = root.querySelector("input.find");
+  field.value = "clipboard";
+  field.oninput();
+  assert.match(preview("Take a screenshot"), /can’t click or type/i);
   field.value = "Type Hello";
   field.oninput();
   button("Type Hello").focus();
@@ -317,6 +320,90 @@ test("the existing command guide explains the active control mode without resett
     assert.match(note, mode === "dry-run" ? /waits.*Run/ : /focused field/);
   }
   assert.deepEqual(effects, []);
+});
+
+test("Show numbers in Guide leaves the click to the person; an open preview follows the mode", () => {
+  const {
+    open,
+    root,
+    prefs,
+    preview,
+    search,
+    button,
+    context,
+    effects,
+    document,
+  } = guide({ platform: "linux", controlMode: "guide" });
+  open("commands");
+  const field = search("Show numbers");
+  const advice = preview("Show numbers");
+  assert.match(advice, /click.*yourself/i);
+  assert.doesNotMatch(advice, /approval/i);
+  const item = button("Show numbers");
+  const note = root.querySelector(
+    `[id="${item.getAttribute("aria-controls")}"]`,
+  );
+  for (const controlMode of ["drive", "dry-run", "guide"]) {
+    context.applyPrefs({ ...prefs, controlMode });
+    assert.equal(document.activeElement, item);
+    assert.equal(field.value, "Show numbers");
+    assert.equal(item.getAttribute("aria-expanded"), "true");
+    assert.match(note.textContent, /X11.*100%/);
+    assert.equal(/approval/.test(note.textContent), controlMode !== "guide");
+    assert.equal(
+      /waits.*Run/.test(note.textContent),
+      controlMode === "dry-run",
+    );
+  }
+  assert.deepEqual(effects, []);
+});
+
+test("Pause motion is a named native switch next to Appearance and Sound and saves only its own choice", async () => {
+  const { open, root, button, context, prefs, input } = guide();
+  let writes = 0;
+  context.sky.invoke = (channel, name, value) => {
+    assert.deepEqual([channel, name], ["set", "pauseMotion"]);
+    writes++;
+    return Promise.resolve({ ...prefs, pauseMotion: value });
+  };
+  open();
+  const toggle = () => button("Pause motion");
+  assert.ok(toggle(), "Pause motion is visible in main Settings");
+  const row = root.children.indexOf(toggle());
+  assert.match(root.children[row - 1].textContent, /Appearance/);
+  assert.match(root.children[row + 1].textContent, /Sound/);
+  assert.equal(toggle().tag, "button"); // Enter and Space activate a native button.
+  assert.equal(toggle().getAttribute("role"), "switch");
+  assert.equal(toggle().getAttribute("aria-label"), "Pause motion");
+  const note = root.querySelector(
+    `[id="${toggle().getAttribute("aria-describedby")}"]`,
+  );
+  assert.match(note?.textContent ?? "", /computer’s motion setting/);
+  assert.equal(toggle().getAttribute("aria-checked"), "false");
+  for (const next of [true, false]) {
+    toggle().focus();
+    const pending = toggle().onclick({ isTrusted: true });
+    assert.ok(
+      !toggle().disabled,
+      "disabling a focused button drops keyboard focus before the redraw",
+    );
+    await toggle().onclick({ isTrusted: true }); // Ignore repeats while saving.
+    await pending;
+    assert.equal(toggle().getAttribute("aria-checked"), String(next));
+    assert.equal(input.value, "unfinished request");
+    assert.equal(context.document.activeElement, toggle());
+  }
+  assert.equal(writes, 2);
+  context.sky.invoke = () => Promise.reject(Error("Disk unavailable"));
+  await assert.rejects(
+    toggle().onclick({ isTrusted: true }),
+    /Disk unavailable/,
+  );
+  assert.equal(toggle().getAttribute("aria-checked"), "false");
+  assert.equal(
+    root.querySelector("[role=alert]").textContent,
+    "Disk unavailable",
+  );
 });
 
 test("How to use opens as help from the last Settings row without executing the draft", async () => {
@@ -372,7 +459,12 @@ test("Settings → Activity opens without exporting, shows real outcomes, keeps 
     g.button("Keep activity on this device").getAttribute("aria-checked"),
     "false",
   );
-  await g.button("Keep activity on this device").click();
+  await g.button("Keep activity on this device").onclick({ isTrusted: false });
+  assert.ok(
+    !calls.some(([op]) => op === "set"),
+    "Opening the page or a script cannot opt in to history",
+  );
+  await g.button("Keep activity on this device").onclick({ isTrusted: true });
   assert.equal(
     g.button("Keep activity on this device").getAttribute("aria-checked"),
     "false",
@@ -380,7 +472,7 @@ test("Settings → Activity opens without exporting, shows real outcomes, keeps 
   assert.match(g.root.textContent, /Activity is unavailable/);
   assert.doesNotMatch(g.root.textContent, /private path/);
   failSet = false;
-  await g.button("Keep activity on this device").click();
+  await g.button("Keep activity on this device").onclick({ isTrusted: true });
   assert.ok(
     calls.some(
       ([name, key, on]) =>

@@ -384,6 +384,7 @@ async function page(
       querySelector: () => null,
       querySelectorAll: () => [],
       addEventListener() {},
+      removeEventListener() {},
       hasFocus: () => false,
       hidden: false,
     },

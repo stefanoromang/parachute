@@ -33,13 +33,28 @@ function json(text) {
 // States come from a native control. A label that says "checked" and an
 // absent state both tell us nothing about whether the box is ticked.
 const conditions = new Map([
-  ["selected", { roles: ["tab", "radio"], value: true }],
-  ["unselected", { roles: ["tab", "radio"], value: false }],
-  ["checked", { roles: ["checkbox", "switch"], value: true }],
-  ["unchecked", { roles: ["checkbox", "switch"], value: false }],
-  ["expanded", { roles: ["menuitem"], value: true }],
-  ["collapsed", { roles: ["menuitem"], value: false }],
+  ["selected", { roles: ["tab", "radio"], value: true, label: "Selected" }],
+  [
+    "unselected",
+    { roles: ["tab", "radio"], value: false, label: "Unselected" },
+  ],
+  ["checked", { roles: ["checkbox", "switch"], value: true, label: "Checked" }],
+  [
+    "unchecked",
+    { roles: ["checkbox", "switch"], value: false, label: "Unchecked" },
+  ],
+  ["expanded", { roles: ["menuitem"], value: true, label: "Expanded" }],
+  ["collapsed", { roles: ["menuitem"], value: false, label: "Collapsed" }],
 ]);
+
+// Only the compiler can supply one of these objects. A model-supplied label
+// or a JSON copy with matching fields is not a description of a predicate.
+function conditionLabel(condition) {
+  if (!condition) return "";
+  for (const known of conditions.values())
+    if (known === condition) return known.label;
+  throw Error("Unsupported action");
+}
 
 function compile(lines, allowStates) {
   if (!Array.isArray(lines) || !lines.length || lines.length > maxSteps)
@@ -343,4 +358,4 @@ async function workflow(text, options) {
   return replay(bind(template, argument, single), options);
 }
 
-module.exports = { isWorkflow, managesWorkflows, workflow };
+module.exports = { conditionLabel, isWorkflow, managesWorkflows, workflow };

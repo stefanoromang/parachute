@@ -535,6 +535,32 @@ test("an unnamed click describes its actual location without borrowing the model
   assert.doesNotMatch(named.alt, /25%/); // Browser coordinates are relative to its crop, not the screen.
 });
 
+test("unnamed coordinate reviews give a localized way out without guessing the control", () => {
+  const step = { ...click(), text: "Guessed name", role: "Guessed role" };
+  for (const [locale, guidance, role] of [
+    ["en", /no verified control name.*named control.*yourself/is, "checkbox"],
+    ["ko", /이름.*직접/s, "체크박스"],
+    ["zh-Hans", /名称.*手动/s, "复选框"],
+    ["zh-Hant", /名稱.*手動/s, "核取方塊"],
+  ]) {
+    const t = (text, values) => translate(locale, text, values);
+    for (const kind of ["unknown", "delete"]) {
+      const q = question({ step, kind }, t);
+      assert.match(q.details, guidance);
+      assert.ok(q.details.includes(q.no)); // “Keep it” on deletion, not “Cancel”.
+      assert.doesNotMatch(q.details + q.alt, /Guessed/);
+      assert.ok(!q.details.includes(role));
+    }
+    const local = question({ step, item: { name: " ", role: "checkbox" } }, t);
+    assert.match(local.details, guidance);
+    assert.ok(local.details.includes(role));
+    assert.doesNotMatch(local.details, /this button|이 버튼|这个按钮|這個按鈕/);
+    const named = question({ step, item: item("Archive") }, t);
+    assert.match(named.title, /Archive/);
+    assert.doesNotMatch(named.details, guidance);
+  }
+});
+
 test("the question names the action and shows the exact words", () => {
   const send = question(
     { step: click(), item: item("Send"), kind: "send", app: chat, words: "Hi" },
@@ -554,7 +580,7 @@ test("the question names the action and shows the exact words", () => {
   assert.match(pay.how, /Voice can’t approve this/);
   assert.match(
     question({ step: click(), kind: "unknown", hand: true }, tr).details,
-    /can’t read what this button does/,
+    /No verified control name/,
   );
   assert.equal(
     question({ step: press("primary+shift+k"), kind: "unknown" }, tr, {

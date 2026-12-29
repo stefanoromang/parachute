@@ -1,4 +1,5 @@
 const { conversation } = require("./conversation");
+const { controlMode, guideInstructions } = require("./control-mode");
 const { untrusted } = require("./certificates");
 const { Speech, noTranscript } = require("./speech");
 const {
@@ -175,8 +176,15 @@ class ChatCompletions {
         !audio &&
         this.history.at(-1)?.content !== interrupted &&
         conversation(text, this.history, this.preferences);
+      const rules =
+        controlMode(this.controlMode) === "guide"
+          ? guideInstructions
+          : instructions;
       const messages = dialogue || [
-        { role: "system", content: instructions + "\n" + this.preferences },
+        {
+          role: "system",
+          content: [rules, this.preferences].filter(Boolean).join("\n"),
+        },
         ...this.history,
       ];
       const prompt = audio

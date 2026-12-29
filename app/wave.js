@@ -56,26 +56,50 @@ function drawWave(canvas, level, time) {
   }
   context.globalAlpha = 1;
 }
-// Draws only while the canvas is on screen. Levels arrive with the audio.
+// The local preload combines the saved choice with the OS preference. A
+// document opened without it still respects the computer's setting.
+const motionPaused = () => {
+  const motion = document.documentElement.dataset.motion;
+  return motion
+    ? motion === "reduced"
+    : matchMedia("(prefers-reduced-motion: reduce)").matches;
+};
+
+// Draws only while the canvas is active. Levels arrive with the audio.
 class Wave {
   constructor(canvas) {
     this.canvas = canvas;
     this.level = this.target = 0;
-    this.still = matchMedia("(prefers-reduced-motion: reduce)");
+    this.paint = (time = performance.now()) => {
+      this.frame = null;
+      if (this.still) {
+        this.level = this.target;
+        drawWave(this.canvas, this.level, 0);
+      } else {
+        this.level += (this.target - this.level) * 0.22;
+        drawWave(this.canvas, this.level, time);
+        this.frame = requestAnimationFrame(this.paint);
+      }
+    };
+    this.changed = () => {
+      cancelAnimationFrame(this.frame);
+      this.still = motionPaused();
+      this.paint();
+    };
   }
   set(level) {
     this.target = Math.max(0, Math.min(1, level));
+    if (this.active && this.still) this.paint();
   }
   start() {
-    if (this.frame) return;
-    const step = (time) => {
-      this.level += (this.target - this.level) * 0.22;
-      drawWave(this.canvas, this.level, this.still.matches ? 0 : time);
-      this.frame = requestAnimationFrame(step);
-    };
-    this.frame = requestAnimationFrame(step);
+    if (this.active) return;
+    this.active = true;
+    document.addEventListener("motionchange", this.changed);
+    this.changed();
   }
   stop() {
+    if (this.active) document.removeEventListener("motionchange", this.changed);
+    this.active = false;
     cancelAnimationFrame(this.frame);
     this.frame = null;
     this.level = this.target = 0;

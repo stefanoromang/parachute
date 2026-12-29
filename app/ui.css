@@ -1,4 +1,5 @@
 /* Parts shared by every Parachute window. See design/COMPONENTS.md. */
+@import url("motion.css");
 :root {
   color-scheme: dark;
   --ui: var(--font-ui);
@@ -589,20 +590,5 @@ button.ln:disabled {
   }
   .sw::after {
     background: ButtonText;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    /* Even a tiny duration starts a transition on every property, leaving
-       the previous layout in place when Settings restores its scroll. */
-    transition: none !important;
-  }
-  /* A still spinner would look broken. Let it step slowly instead. */
-  .st.go {
-    animation: turn 2.4s steps(8) infinite !important;
   }
 }

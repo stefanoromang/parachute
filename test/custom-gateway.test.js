@@ -253,6 +253,61 @@ const gateway = (request, callbacks) =>
 const press = { action: "click", x: 30, y: 300 };
 const open = { ...press, action: "double_click", effect: "none" };
 
+test("a selected local Qwen and a cloud model get the same Guide tool and instructions", async () => {
+  const prompts = [];
+  const box = { action: "box", effect: "none", x: 50, y: 80, w: 60, h: 40 };
+  for (const [baseUrl, model] of [
+    ["http://127.0.0.1:8081/v1", "qwen3-vl:2b"],
+    [root, "cloud/vision"],
+  ]) {
+    const sent = [],
+      marks = [],
+      answers = [],
+      errors = [];
+    const client = gateway(
+      async (url, { body }) => {
+        assert.equal(url, baseUrl + "/chat/completions");
+        sent.push(JSON.parse(body));
+        if (sent.length === 1) return desktop("mark", [box]);
+        if (sent.length === 2) return chat({ content: "Choose this heading." });
+        return desktop("mixed", [box, open]);
+      },
+      {
+        baseUrl,
+        model,
+        controlMode: "guide",
+        act: (steps) => void marks.push(...steps),
+        done: (text) => answers.push(text),
+        error: (text) => errors.push(text),
+      },
+    );
+    await client.ask("Mark the heading");
+    assert.deepEqual(answers, ["Choose this heading."]);
+    const [request] = sent;
+    assert.equal(request.model, model);
+    assert.equal(request.response_format, undefined);
+    assert.equal(request.tools.length, 1);
+    const [tool] = request.tools;
+    assert.equal(tool.function.name, "desktop");
+    assert.deepEqual(
+      tool.function.parameters.properties.steps.items.properties.action.enum.toSorted(),
+      ["box", "label", "line", "wait"],
+    );
+    const prompt = request.messages[0].content;
+    assert.match(prompt, /label, box or line/);
+    assert.doesNotMatch(
+      prompt,
+      /call desktop to act immediately|scroll to it or open/,
+    );
+    prompts.push(prompt);
+    await client.ask("Mark the heading again");
+    assert.deepEqual(errors, ["Switch to Drive to do this."]);
+    assert.deepEqual(marks, [box]);
+    assert.equal(sent.length, 3);
+  }
+  assert.equal(prompts[0], prompts[1]);
+});
+
 test("your own server can correct a plan once on the original screen", async () => {
   for (const [invalid, hint] of [
     [

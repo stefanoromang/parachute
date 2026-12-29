@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { EventEmitter } = require("node:events");
+const { EventEmitter, setMaxListeners } = require("node:events");
 const vm = require("node:vm");
 const { appearance, setOption } = require("../app/options");
 
@@ -73,20 +73,21 @@ test("native hide cancels cues without showing a parked window; no cue is grante
     assert.equal(permitAppearanceCue({ ...idle, ...blocked }), false);
 });
 
-test("only local app documents receive appearance, on first paint, changes and reload", () => {
+test("only local app documents receive appearance and effective motion, on first paint, changes and reload", () => {
   const { installAppearance } = require("../app/appearance");
   const dir = path.join(__dirname, "../app");
   const ipcMain = new EventEmitter();
   let registered,
     chosen = "dark",
-    osDark = false;
+    osDark = false,
+    pauseMotion = false;
   const session = { registerPreloadScript: (spec) => (registered = spec) };
   const windows = [];
   const changed = installAppearance(
     session,
     ipcMain,
     () => windows,
-    () => chosen,
+    () => ({ appearance: chosen, pauseMotion }),
   );
   const file = (page) => pathToFileURL(path.resolve(dir, page)).href;
   const expected = [
@@ -106,6 +107,8 @@ test("only local app documents receive appearance, on first paint, changes and r
   );
   const source = fs.readFileSync(registered.filePath, "utf8");
   const media = new EventTarget();
+  const reduce = Object.assign(new EventTarget(), { matches: false });
+  setMaxListeners(0, media, reduce); // Each simulated window subscribes independently.
   Object.defineProperty(media, "matches", { get: () => osDark });
   function window(url, partition = session) {
     const ipc = new EventEmitter();
@@ -124,7 +127,7 @@ test("only local app documents receive appearance, on first paint, changes and r
       ipcMain.emit(channel, event);
       return event.returnValue;
     };
-    const doc = { documentElement: { dataset: {} } };
+    const doc = new EventTarget();
     function load() {
       ipc.removeAllListeners();
       doc.documentElement = { dataset: {} };
@@ -132,12 +135,14 @@ test("only local app documents receive appearance, on first paint, changes and r
         require: () => ({ ipcRenderer: ipc }),
         process: { isMainFrame: true },
         document: doc,
-        matchMedia: () => media,
+        Event,
+        matchMedia: (query) => (query.includes("motion") ? reduce : media),
       });
     }
     load();
     return {
       theme: () => doc.documentElement.dataset.theme,
+      motion: () => doc.documentElement.dataset.motion,
       load,
       reads: () => reads,
     };
@@ -173,6 +178,31 @@ test("only local app documents receive appearance, on first paint, changes and r
   }
   const check = (theme) =>
     app.forEach((page) => assert.equal(page.theme(), theme));
+  const motion = (expected) =>
+    app.forEach((page) => assert.equal(page.motion(), expected));
+  motion("full");
+  pauseMotion = true;
+  changed();
+  motion("reduced");
+  app[1].load();
+  motion("reduced");
+  reduce.matches = true;
+  reduce.dispatchEvent(new Event("change"));
+  pauseMotion = false;
+  changed();
+  motion("reduced"); // Unpause never overrides the computer.
+  app[2].load();
+  motion("reduced");
+  reduce.matches = false;
+  reduce.dispatchEvent(new Event("change"));
+  motion("full");
+  pauseMotion = true;
+  changed();
+  for (const os of [true, false]) {
+    reduce.matches = os;
+    reduce.dispatchEvent(new Event("change"));
+    motion("reduced"); // The OS can't clear the saved manual choice either.
+  }
   check("dark");
   chosen = "system";
   changed();

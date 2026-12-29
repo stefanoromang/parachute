@@ -23,7 +23,7 @@ function installAppearance(session, ipcMain, windows, read) {
     frame &&
     frame === wc.mainFrame &&
     (pages.has(frame.url) || frame.url?.startsWith(helpSection));
-  // The first paint (including a reload) needs only an in-memory enum. The
+  // The first paint (including a reload) needs only a theme and a boolean. The
   // page gets no bridge, filesystem access, or copy of the other preferences.
   ipcMain.on("appearance:read", (event) => {
     event.returnValue = owns(event.sender, event.senderFrame) ? read() : null;

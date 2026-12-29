@@ -37,6 +37,11 @@ function loadBar(options = {}) {
       get firstChild() {
         return this.children[0];
       },
+      get isConnected() {
+        const includes = (node) =>
+          node === this || node.children?.some(includes);
+        return [...elements.values()].some(includes);
+      },
       append(...nodes) {
         this.children.push(...nodes);
       },
@@ -244,10 +249,60 @@ function readingBar(t, overrides = {}) {
         : new Promise(() => {}),
   });
   t.after(() => bar.ui("reset"));
-  const answer = (voiceSession = 10, text = "**Sample** answer") =>
+  const handoff = (voiceSession = 10, text = "**Sample** answer") =>
     bar.ui("end", { kind: "reply", text, voiceSession });
-  return { ...bar, answer, trace, synth, local, playing };
+  const answer = async (id = 10, text) => {
+    await handoff(id, text);
+    await bar.ui("readAnswer", id);
+  };
+  return { ...bar, answer, handoff, trace, synth, local, playing };
 }
+
+test("a parked reply releases capture and drops queued PCM before the compositor returns", async (t) => {
+  for (const action of [
+    "show",
+    "reset",
+    "stop",
+    "listen",
+    "muted",
+    "media",
+    "still hidden",
+  ]) {
+    const b = readingBar(t);
+    await b.submit();
+    b.document.hidden = true;
+    await b.handoff();
+    assert.deepEqual(b.trace, [["mic on"], ["mic off"]]);
+    assert.ok(
+      !b.sent.some(([name]) => name === "answerSpeechEnded"),
+      "a parked reply awaits its own restore",
+    );
+    b.processors[0].port.onmessage({ data: new ArrayBuffer(640) });
+    assert.ok(!b.sent.some(([name]) => name === "audio"));
+    await b.ui("busy", false);
+    await b.ui("release");
+    if (action === "stop") b.get("stop").onclick();
+    if (["listen", "reset"].includes(action)) await b.ui(action);
+    if (action === "muted")
+      await b.ui("prefs", { voice: true, spokenAnswers: true, sound: false });
+    if (action === "media") b.playing.push({ paused: false, ended: false });
+    b.document.hidden = action === "still hidden";
+    await b.ui("readAnswer", 10);
+    await b.ui("readAnswer", 10);
+    assert.equal(
+      b.trace.filter(([n]) => n === "speak").length,
+      action === "show" ? 1 : 0,
+      action,
+    );
+    assert.equal(
+      b.trace.filter(([n]) => n === "mic on").length,
+      action === "listen" ? 2 : 1,
+      action,
+    );
+    if (action === "show") b.trace.at(-1)[1].onend();
+    assert.equal(b.get("stop").hidden, action !== "listen");
+  }
+});
 
 test("only a final spoken reply releases the microphone and uses an explicit local voice", async (t) => {
   const b = readingBar(t);
@@ -1783,6 +1838,69 @@ test("the bar takes a new request after someone took over", async () => {
   heard.key({ key: "h", target: {}, preventDefault() {} });
   assert.equal(heard.get("prompt").value, "h");
   assert.deepEqual(heard.sent, [["stop"]]);
+});
+
+test("typed takeover keeps Stop after busy clears; stopping removes Carry without submitting a draft", async () => {
+  for (const escape of [false, true]) {
+    const { ui, get, sent, key, text, type, submit } = loadBar({
+      prefs: { voice: false },
+    });
+    await ui("busy", true);
+    await ui("end", { kind: "paused", text: "Paused. You took over." });
+    await ui("busy", false);
+    assert.equal(
+      get("stop").hidden,
+      false,
+      "paused with no mic and no busy flag",
+    );
+    assert.equal(get("carry").hidden, false);
+    assert.match(text("live"), /Carry on.*Stop/);
+    assert.doesNotMatch(text("live"), /say .*Stop/i);
+    if (escape)
+      key({ target: get("prompt"), key: "Escape", preventDefault() {} });
+    else get("stop").onclick();
+    get("carry").onclick(); // A delayed activation cannot revive the old pause.
+    await ui("reset");
+    assert.equal(get("carry").hidden, true);
+    assert.equal(get("stop").hidden, true);
+    assert.deepEqual(sent, [["stop"]]);
+    type("A new request");
+    await submit();
+    assert.deepEqual(sent, [["stop"], ["command", "A new request"]]);
+  }
+});
+
+test("Stop clears a retryable sheet, including its old keyboard and button handlers", async () => {
+  for (const act of ["carry", "retry"]) {
+    const { ui, get, sent, buttons, submit } = loadBar({
+      prefs: { voice: false },
+    });
+    await ui("end", {
+      kind: "notice",
+      notice: {
+        title: "Paused",
+        text: "Check the window.",
+        left: { label: act === "carry" ? "Stop" : "OK", act: "dismiss" },
+        right: { label: act === "carry" ? "Carry on" : "Try again", act },
+      },
+    });
+    const [left, right] = buttons();
+    assert.equal(get("stop").hidden, false);
+    if (act === "carry") left.onclick();
+    else {
+      get("prompt").value = "Not submitted";
+      get("prompt").oninput();
+      assert.equal(get("go").hidden, false, "a new draft must still have Send");
+      assert.equal(get("stop").hidden, false);
+      get("stop").onclick();
+      assert.equal(get("prompt").value, "Not submitted");
+      get("prompt").value = "";
+    }
+    assert.equal(get("sheet").hidden, true);
+    right.onclick();
+    await submit();
+    assert.deepEqual(sent, [["stop"]]);
+  }
 });
 
 // An input method such as Korean only works in a field that has the keyboard.

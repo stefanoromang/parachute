@@ -18,7 +18,8 @@ let prefs,
   taskState = "ask",
   cardId = 0,
   download,
-  wave;
+  wave,
+  playWelcome;
 const mac = () => prefs.platform === "darwin";
 const micOff = () => ["settings", "restricted"].includes(prefs.permissions.mic);
 const here = () =>
@@ -119,6 +120,7 @@ const foot = (...right) =>
   );
 // Nodes for one screen. A canvas left on the last one must stop drawing.
 function show(...nodes) {
+  playWelcome = null;
   wave?.stop();
   wave = null;
   view.replaceChildren(...nodes.filter(Boolean));
@@ -190,6 +192,12 @@ const scrollPhrase = () =>
     : spokenLanguage()?.examples?.[0] || "Scroll down";
 const spoken = () => prefs.voice;
 
+const welcomeExamples = [
+  ["Put my screenshots in a folder", "Moved 9 screenshots"],
+  ["Where did I go over budget?", "Groceries and eating out"],
+  ["Turn on dark mode", "Dark mode is on"],
+];
+window.addEventListener("motionchange", () => playWelcome?.());
 const screens = {
   welcome() {
     const text = h("span");
@@ -205,8 +213,13 @@ const screens = {
       mark,
       stop,
     );
+    const list = h(
+      ".welcome-examples.surface",
+      null,
+      ...welcomeExamples.map(([ask, result]) => row(tr(ask), tr(result))),
+    );
     show(
-      h(".stage.in", null, bar),
+      h(".stage.in", null, bar, list),
       copy(
         tr("Your computer, by voice"),
         tr(
@@ -215,7 +228,14 @@ const screens = {
       ),
       foot(primary(tr("Set up Parachute"), after)),
     );
-    demo(text, canvas, mark, stop);
+    playWelcome = () => {
+      wave?.stop();
+      wave = null;
+      bar.hidden = motionPaused();
+      list.hidden = !bar.hidden;
+      if (!bar.hidden) demo(text, canvas, mark, stop);
+    };
+    playWelcome();
   },
   mic(ready = false) {
     if (prefs.platform === "linux" && !prefs.packagedVoice && !ready) {
@@ -1506,8 +1526,6 @@ const screens = {
 
 /* The three requests on the first screen. They stop when it is left. */
 async function demo(text, canvas, mark, stop) {
-  const mine = token;
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   wave = new Wave(canvas);
   const ridge = wave;
   const set = (state) => {
@@ -1518,28 +1536,25 @@ async function demo(text, canvas, mark, stop) {
     if (state === "talk") ridge.start();
     else ridge.stop();
   };
-  const list = [
-    ["Put my screenshots in a folder", "Moved 9 screenshots"],
-    ["Where did I go over budget?", "Groceries and eating out"],
-    ["Turn on dark mode", "Dark mode is on"],
-  ];
-  for (let i = 0; ; i++) {
-    const [ask, answer] = list[i % list.length].map((s) => tr(s));
+  for (let i = 0; ridge === wave; i++) {
+    const [ask, answer] = welcomeExamples[i % welcomeExamples.length].map((s) =>
+      tr(s),
+    );
     set("talk");
     const parts = ask.includes(" ") ? ask.split(" ") : [...ask];
     const glue = ask.includes(" ") ? " " : "";
     for (let n = 1; n <= parts.length; n++) {
-      if (mine !== token) return;
-      text.textContent = still ? ask : parts.slice(0, n).join(glue);
+      if (ridge !== wave) return;
+      text.textContent = parts.slice(0, n).join(glue);
       ridge.set(0.35 + 0.5 * Math.abs(Math.sin(n * 2.1)));
-      if (!still) await pause(glue ? 190 : 80);
+      await pause(glue ? 190 : 80);
     }
     for (const [state, words, ms] of [
       ["talk", ask, 400],
       ["work", ask, 1400],
       ["done", answer, 1800],
     ]) {
-      if (mine !== token) return;
+      if (ridge !== wave) return;
       ridge.set(0.1);
       set(state);
       text.textContent = words;

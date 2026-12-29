@@ -246,7 +246,9 @@ async function everyday() {
   const activity = 'document.querySelector("button[data-page=activity]")';
   const toggle = '$("settings").querySelector("[role=switch]")';
   const historySwitch = async (on) => {
-    await run(`${toggle}.click()`);
+    await run(`${toggle}.focus()`);
+    await check(`document.activeElement === ${toggle}`);
+    key(web, "Space");
     await check(`${toggle}.ariaChecked === "${on}" && !${toggle}.disabled`);
     assert.equal(saved().activityHistory, on);
   };

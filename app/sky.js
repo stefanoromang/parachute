@@ -53,10 +53,10 @@ class Sky {
   constructor(canvas) {
     this.canvas = canvas;
     this.height = this.target = 0;
-    this.still = matchMedia("(prefers-reduced-motion: reduce)");
     this.clouds = [puff(5), puff(23), puff(61), puff(90, true)];
     this.last = 0;
     document.addEventListener("visibilitychange", () => this.run());
+    document.addEventListener("motionchange", () => this.run());
   }
   climb(to) {
     this.from = this.height;
@@ -65,6 +65,13 @@ class Sky {
     this.run();
   }
   run() {
+    if (motionPaused()) {
+      cancelAnimationFrame(this.frame);
+      this.frame = null;
+      this.from = this.height = this.target;
+      if (!document.hidden) this.draw(52000);
+      return;
+    }
     if (this.frame || document.hidden) return;
     const step = (time) => {
       this.frame = null;
@@ -72,14 +79,11 @@ class Sky {
       // 30 frames a second is enough for mist and stars.
       if (time - this.last > 30) {
         this.last = time;
-        const t = this.still.matches
-          ? 1
-          : Math.min(1, (time - (this.began ?? 0)) / 1400);
+        const t = Math.min(1, (time - (this.began ?? 0)) / 1400);
         const ease = 1 - (1 - t) ** 3;
         this.height =
           (this.from ?? 0) + (this.target - (this.from ?? 0)) * ease;
-        this.draw(this.still.matches ? 52000 : time);
-        if (this.still.matches) return;
+        this.draw(time);
       }
       this.frame = requestAnimationFrame(step);
     };

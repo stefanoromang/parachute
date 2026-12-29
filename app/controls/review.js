@@ -370,6 +370,7 @@ function approve(
     });
     let registered = false,
       ready = 0,
+      proposed = false,
       read = false,
       painting = false,
       focusOwner,
@@ -394,10 +395,17 @@ function approve(
         finish(true, "allow");
     };
     const reached = (event) => {
-      if (trusted(event)) read = true;
+      if (proposed && trusted(event)) read = true;
     };
     const painted = async (event, size) => {
-      if (!trusted(event) || painting || ready || pending !== panel) return;
+      if (
+        !proposed ||
+        !trusted(event) ||
+        painting ||
+        ready ||
+        pending !== panel
+      )
+        return;
       painting = true;
       const tall = Math.min(
         height - 24,
@@ -534,6 +542,12 @@ function approve(
     } catch {
       registered = false;
     }
+    // Do not take a new baseline after waiting for the panel to load.
+    const binding = registered
+      ? null
+      : Promise.resolve()
+          .then(() => bindFocus?.())
+          .catch(() => null);
     const keys = registered
       ? mac
         ? "⌘ ⇧ Return"
@@ -549,11 +563,12 @@ function approve(
       .then(async () => {
         if (pending !== panel) return;
         if (!registered) {
-          focusOwner = await bindFocus?.();
+          focusOwner = await binding;
           if (pending !== panel || signal.aborted) return;
           if (typeof focusOwner !== "function") return unavailable();
           panel.setFocusable(true);
         }
+        proposed = true;
         panel.webContents.send("proposal", {
           ...words,
           locale,

@@ -1,4 +1,5 @@
 /* Marks drawn over other apps. The white edge keeps them clear on any page. */
+@import url("motion.css");
 .mark {
   animation: arrive 500ms var(--ease-out);
   box-sizing: border-box;
@@ -8,11 +9,6 @@
   from {
     opacity: 0;
     transform: scale(0.96);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mark {
-    animation: none;
   }
 }
 .number,
@@ -166,12 +162,5 @@
 @keyframes tap {
   50% {
     transform: rotate(-38deg) scale(0.78);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pointer,
-  .pointer.tap svg {
-    animation: none;
-    transition: none;
   }
 }

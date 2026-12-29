@@ -9,6 +9,7 @@ const appearance = (value) =>
   value === "light" || value === "dark" ? value : "system";
 const options = {
   appearance: (value) => value === appearance(value),
+  pauseMotion: flag,
   sound: flag,
   spokenAnswers: flag,
   voice: flag,

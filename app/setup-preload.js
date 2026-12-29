@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("sky", {
       ipc.send("setup:" + name, ...args);
   },
   invoke: (name, ...args) => {
+    if (name === "set" && !["voice", "localVoice"].includes(args[0])) return;
     if (
       [
         "settings",

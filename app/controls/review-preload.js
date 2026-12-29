@@ -67,6 +67,10 @@ ipcRenderer.once("proposal", async (_, data) => {
     };
   if (data.localKeys) {
     get("cancel").focus({ preventScroll: true });
+    if (document.activeElement !== get("cancel")) {
+      ipcRenderer.send("parachute:review", false);
+      return;
+    }
     // Native buttons handle Tab, Enter and Space. No key handler grants consent.
     document.addEventListener("keydown", (event) => {
       if (!event.isTrusted) return;

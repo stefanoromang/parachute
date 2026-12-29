@@ -1,11 +1,13 @@
 // Only request/response vision connections can return a close-up as their
 // next (and only) image. The executor never accepts a zoom action.
 const {
+  tool,
   validate,
   modelTool,
   modelSteps,
   InvalidCloseup,
 } = require("./commands");
+const { controlMode, checkMode, markInstructions } = require("./control-mode");
 
 const zoomInstructions =
   ' If a small target is unclear, inspect it first. Use zoom alone in steps, for example [{"action":"zoom","x":400,"y":300,"w":200,"h":150,"effect":"none"}]. Give the top left and size as whole numbers on the 0–1000 full screen. Keep w and h between 10 and 500 and the rectangle inside the screen. This only reads the screen. At most three close-ups per request.';
@@ -21,8 +23,38 @@ const wrongCloseup = {
     "This already is a close-up. Act at one point in it, or wait to return to the full screen.",
   used: "There are no close-ups left for this request. Decide from the full screen.",
 };
-const desktopTool = (client) =>
-  modelTool(client, typeof client.zoom === "function" ? zoomInstructions : "");
+function desktopTool(client) {
+  const zoom = typeof client.zoom === "function" ? zoomInstructions : "";
+  if (controlMode(client.controlMode) !== "guide")
+    return modelTool(client, zoom);
+  const { steps } = tool.parameters.properties;
+  const { x, y, w, h } = steps.items.properties;
+  const properties = {
+    action: {
+      type: "string",
+      enum: ["label", "box", "line", "wait", ...(zoom ? ["zoom"] : [])],
+    },
+    x,
+    y,
+    w,
+    h,
+    text: { type: "string" },
+    effect: { type: "string", enum: ["none"] },
+  };
+  return {
+    ...tool,
+    description: markInstructions + zoom,
+    parameters: {
+      ...tool.parameters,
+      properties: {
+        steps: {
+          ...steps,
+          items: { ...steps.items, additionalProperties: false, properties },
+        },
+      },
+    },
+  };
+}
 
 function validRegion(region) {
   const { x, y, w, h } = region ?? {};
@@ -182,6 +214,10 @@ class View {
   }
 
   resolve(batch) {
+    // A provider may ignore its tool schema. Refuse the entire Guide batch
+    // before a reference is resolved, a close-up is read, or a mark is drawn.
+    if (controlMode(this.#client.controlMode) === "guide")
+      checkMode("guide", batch);
     if (Array.isArray(batch) && batch.some((s) => s?.action === "zoom")) {
       const step = batch[0];
       if (this.region) throw new InvalidCloseup(wrongCloseup.nested);

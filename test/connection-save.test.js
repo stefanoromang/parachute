@@ -18,6 +18,7 @@ function session(initial = {}, env = {}, file) {
   const writes = [];
   const installs = [];
   const clients = [];
+  const barContents = { mainFrame: {}, send() {} };
   const codex = { works: true, outdated: false };
   const ipcMain = new EventEmitter();
   ipcMain.handle = (name, fn) => (handlers[name] = fn);
@@ -96,14 +97,16 @@ function session(initial = {}, env = {}, file) {
     readFileSync(filename, "utf8") +
       `\nconfigPath = file;
       config = { provider: "chatgpt", ...initial };
-      setup = { owns: () => true, send() {}, ended() {}, stopTrial() {} };
+      setup = { owns: (event) => event.sender !== barContents, send() {}, ended() {}, stopTrial() {} };
+      bar = { webContents: barContents, isDestroyed: () => false,
+        isVisible: () => barContents.visible !== false, isFocused: () => barContents.focused !== false };
       settings = () => ({
         provider: provider(),
         model: config.models?.[provider()],
         ...chatHearing(),
       });
       return () => settings();`,
-    ["require", "process", "initial", "file"],
+    ["require", "process", "initial", "file", "barContents"],
     { filename },
   );
   const settings = boot(
@@ -111,8 +114,13 @@ function session(initial = {}, env = {}, file) {
     { platform: "win32", env: { ...env }, argv: [] },
     initial,
     file,
+    barContents,
   );
-  const invoke = (name, ...args) => handlers[name]({}, ...args);
+  const invoke = (name, ...args) =>
+    handlers[name](
+      { sender: barContents, senderFrame: barContents.mainFrame },
+      ...args,
+    );
   const connect = (model) =>
     invoke("connect", {
       connection: "openai",
@@ -121,6 +129,8 @@ function session(initial = {}, env = {}, file) {
     });
   const warm = () => ipcMain.emit("warm", {});
   return {
+    barContents,
+    fromSetup: (name, ...args) => handlers[name]({}, ...args),
     checks,
     writes,
     invoke,
@@ -436,6 +446,27 @@ test("an entered key is checked and used although Windows has one too", async ()
   invoke("forgetKey");
   assert.equal(writes[1].deepseekSecret, undefined);
   assert.equal(writes[1].enteredKeys, undefined);
+});
+
+test("only the visible focused bar can save Instructions, even if setup owns the sending frame", () => {
+  const { invoke, fromSetup, writes, barContents } = session({
+    controlMode: "guide",
+  });
+  const edit = ["set", "preferences", "Manual edit", ""];
+  assert.throws(() => fromSetup(...edit));
+  barContents.focused = false;
+  assert.throws(() => invoke(...edit));
+  barContents.focused = true;
+  barContents.visible = false;
+  assert.throws(() => invoke(...edit));
+  assert.deepEqual(writes, []);
+  barContents.visible = true;
+  invoke(...edit);
+  assert.throws(() => invoke(...edit), /Instructions changed/);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].preferences, "Manual edit");
+  fromSetup("set", "localVoice", true);
+  assert.equal(writes.at(-1).localVoice, true);
 });
 
 test("an earlier check cannot undo a newer model, key or setup progress", async () => {

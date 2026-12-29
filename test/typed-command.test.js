@@ -103,7 +103,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     });
     stub("../app/controls/front", {
       ...require("../app/controls/front"),
-      frontApp: () => ({ name: "Editor", pid: 42 }),
+      frontApp: options.frontApp ?? (() => ({ name: "Editor", pid: 42 })),
       frontWindow: () => "editor:42",
       keepFront: () => ({ stop() {} }),
     });
@@ -147,6 +147,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   const webContents = {
     mainFrame: {},
     send(_channel, name, data) {
+      options.ui?.(name, data);
       if (name === "open") webContents.opened = data;
       if (name === "release") options.release?.();
       if (name === "media" && options.media) {
@@ -182,7 +183,11 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     fs.readFileSync(main, "utf8") +
       `
       bar=fakeBar;
-      visibility={park(){},restore(){},review(){}};
+      if (fakeBar.options.refreshAppearance) {
+        refreshAppearance=fakeBar.options.refreshAppearance;
+        setup={owns: (e) => e.sender === fakeBar.options.setup && e.senderFrame === e.sender.mainFrame, send() {}};
+      }
+      visibility=fakeBar.options.visibility ?? {park(){},restore(){},review(){}};
       if (fakeBar.options.directory) configPath=require('node:path').join(fakeBar.options.directory, 'preferences.json');
       if (fakeBar.options.previous) previous=fakeBar.options.previous;
       if (fakeBar.options.overlay) overlay=fakeBar.options.overlay;
@@ -309,14 +314,16 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       next({ sender: webContents }, act);
     });
   submit.stop = () => ipcMain.emit("stop", {});
+  submit.hide = () => ipcMain.emit("hide", { sender: webContents });
   return submit;
 }
 
 test("a model in Guide receives pointing instructions before it proposes an action", async (t) => {
-  let instructions;
+  let instructions, sessionMode;
   class Client {
     constructor(_, options) {
       instructions = options.preferences;
+      sessionMode = options.controlMode;
       this.done = options.done;
     }
     async ask() {
@@ -326,13 +333,51 @@ test("a model in Guide receives pointing instructions before it proposes an acti
   }
   const submit = loadCommand(t, Client, {}, undefined, {
     platform: "linux",
-    config: { provider: "chatgpt", controlMode: "guide" },
+    // A damaged explicit setting cannot grant input or enter the prompt as instructions.
+    config: { provider: "chatgpt", controlMode: "not-a-control-mode" },
   });
   t.after(submit.stop);
   await submit.listen();
+  assert.equal(sessionMode, "guide");
   assert.match(instructions, /Guide mode/);
   assert.match(instructions, /label, box or line/);
   assert.match(instructions, /user performs/);
+  assert.doesNotMatch(instructions, /not-a-control-mode/);
+});
+
+test("only a boolean from the bar's main frame saves Pause motion and notifies open windows", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-motion-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const setup = { mainFrame: {} };
+  let notifications = 0;
+  const command = loadCommand(t, class {}, {}, undefined, {
+    platform: "linux",
+    config: { appearance: "dark", sound: false },
+    refreshAppearance: () => notifications++,
+    directory,
+    setup,
+  });
+  const set = (value, event) => command.option("pauseMotion", value, event);
+  assert.equal(command.bar.settings().pauseMotion, false, "old profile");
+  for (const event of [
+    { sender: setup, senderFrame: setup.mainFrame },
+    { senderFrame: {} },
+    { sender: {} },
+  ])
+    assert.throws(() => set(true, event));
+  for (const value of ["false", 1, null, {}]) assert.throws(() => set(value));
+  const file = path.join(directory, "preferences.json");
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(notifications, 0);
+  for (const [i, value] of [true, false].entries()) {
+    assert.equal(set(value).pauseMotion, value);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), {
+      appearance: "dark",
+      sound: false,
+      pauseMotion: value,
+    });
+    assert.equal(notifications, i + 1);
+  }
 });
 
 test("only the current local speech turn authorizes one read-aloud, never typed or direct audio", async (t) => {
@@ -404,6 +449,7 @@ test("only the current local speech turn authorizes one read-aloud, never typed 
 });
 
 test("Spoken answers keeps its own saved choice and fails closed at the final handoff", async (t) => {
+  const grants = [];
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parachute-speech-"));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   let callbacks;
@@ -415,6 +461,9 @@ test("Spoken answers keeps its own saved choice and fails closed at the final ha
   }
   const command = loadCommand(t, Client, {}, undefined, {
     platform: "linux",
+    ui: (name, id) => {
+      if (name === "readAnswer") grants.push(id);
+    },
     // An upgraded installation explicitly chose Sound long before replies could be read aloud.
     config: { provider: "chatgpt", localVoice: true, sound: true },
     directory,
@@ -457,10 +506,154 @@ test("Spoken answers keeps its own saved choice and fails closed at the final ha
   assert.equal(final(), undefined);
   choose("sound", true);
   command.bar.isVisible = () => false;
-  assert.equal(final(), undefined);
+  assert.equal(
+    final(),
+    s.voiceSession,
+    "even a hidden bar must release capture",
+  );
+  assert.deepEqual(grants, []);
   command.bar.isVisible = () => true;
-  assert.equal(final(), s.voiceSession);
+  const again = await command.listen();
+  assert.equal(final(), again.voiceSession);
+  assert.deepEqual(grants, [again.voiceSession]);
 });
+
+for (const action of [
+  "show",
+  "already restoring",
+  "hide",
+  "stop",
+  "new request",
+  "new microphone",
+  "restart and answer",
+  "microphone starting",
+  "muted",
+  "opt out",
+  "other media",
+  "already hidden",
+]) {
+  test(`Hyprland fast spoken reply: ${action}`, async (t) => {
+    // Exercise the production park/remap promise, without a compositor or a device.
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const lookup = Promise.withResolvers(),
+      opening = Promise.withResolvers();
+    let visible = true,
+      shown = 0,
+      callbacks,
+      after = 0;
+    const win = Object.assign(new EventEmitter(), {
+      webContents: new EventEmitter(),
+      isDestroyed: () => false,
+      isVisible: () => visible,
+      isFocused: () => false,
+      hide: () => {
+        visible = false;
+      },
+      showInactive: () => {
+        shown++;
+        visible = true;
+      },
+    });
+    const visibility = new (require("../app/visibility").Visibility)(win, {
+      hypr: true,
+      activeWindow: () => lookup.promise,
+    });
+    const grants = [],
+      config = {
+        provider: "chatgpt",
+        localVoice: true,
+        spokenAnswers: true,
+        sound: true,
+      };
+    let media = false;
+    class Client {
+      constructor(_, c) {
+        callbacks = c;
+      }
+      voiceReady() {
+        return restart ? opening.promise : Promise.resolve();
+      }
+      audio() {
+        after++;
+      }
+      close() {}
+    }
+    const command = loadCommand(t, Client, {}, undefined, {
+      platform: "linux",
+      config,
+      visibility,
+      browser: { cancel() {}, isOpen: () => media },
+      ui: (name, id) => {
+        if (name === "readAnswer") grants.push(id);
+      },
+    });
+    command.bar.isVisible = win.isVisible;
+    command.bar.hide = win.hide;
+    t.after(command.stop);
+    let restart = false,
+      next;
+    const s = await command.listen();
+    const { signal } = new AbortController();
+    callbacks.cancel();
+    callbacks.status("Thinking…");
+    callbacks.workflow("Describe the sample", signal);
+    if (action === "already hidden") win.hide();
+    else assert.ok(visibility.park());
+    if (action === "already restoring") callbacks.preview();
+    callbacks.done("Final answer", signal);
+    command.audio(Buffer.alloc(640));
+    assert.equal(
+      after,
+      0,
+      "main rejects queued PCM before native visibility changes",
+    );
+    assert.equal(
+      command.last().voiceSession,
+      s.voiceSession,
+      "renderer must receive the mic-release handoff immediately",
+    );
+    assert.deepEqual(grants, []);
+    if (action === "hide") command.hide();
+    if (action === "stop") command.stop();
+    if (action === "new request") callbacks.cancel();
+    if (["new microphone", "restart and answer"].includes(action)) {
+      const nextId = (await command.listen()).voiceSession;
+      assert.notEqual(nextId, s.voiceSession);
+      if (action === "restart and answer") {
+        callbacks.cancel();
+        callbacks.status("Thinking…");
+        const { signal } = new AbortController();
+        callbacks.workflow("Describe the next sample", signal);
+        callbacks.done("New answer", signal);
+        assert.equal(command.last().voiceSession, nextId);
+      }
+    }
+    if (action === "microphone starting") {
+      restart = true;
+      next = command.listen();
+    }
+    if (action === "muted") config.sound = false;
+    if (action === "opt out") config.spokenAnswers = false;
+    if (action === "other media") media = true;
+    lookup.resolve({ pid: 42, address: "fixture" });
+    await tick();
+    t.mock.timers.tick(500);
+    await tick();
+    assert.deepEqual(
+      grants,
+      ["show", "already restoring"].includes(action) ? [s.voiceSession] : [],
+      "a newer reply cannot borrow the old session's remap",
+    );
+    if (next) {
+      opening.resolve();
+      assert.notEqual((await next).voiceSession, s.voiceSession);
+    }
+    if (["hide", "already hidden"].includes(action)) {
+      assert.equal(visible, false);
+      assert.equal(shown, 0);
+    }
+  });
+}
 
 // Only the OS, the provider and the physical review window are doubles. Use the
 // real command IPC, live callbacks, workflow files, Guard and settings handler.
@@ -520,12 +713,15 @@ function modeDesktop(t, mode, extra = {}) {
       if (method === "snapshot")
         return {
           window: s.window,
-          controls: [{ ...button, id: s.control ?? button.id }],
+          controls: [
+            { ...button, ...s.buttonPosition, id: s.control ?? button.id },
+          ],
         };
       if (method === "matches")
         return target.control.id === (s.control ?? button.id);
       if (method === "press") {
         s.calls.push("native press");
+        s.onNativePress?.();
         return true;
       }
       assert.fail(method);
@@ -614,8 +810,13 @@ test("Guide blocks mixed AI batches, spoken local actions, numbered presses and 
     /Switch to Drive/,
   );
   assert.deepEqual(s.marks, []);
-  await s.client.act([label]);
-  assert.deepEqual(s.marks, ["label"]);
+  const area = { x: 10, y: 20, w: 100, h: 20, effect: "none" };
+  await s.client.act([
+    label,
+    { action: "box", ...area },
+    { action: "line", ...area },
+  ]);
+  assert.deepEqual(s.marks, ["label", "box", "line"]);
   await s.send("show numbers");
   await s.send("click 1");
   assert.match(JSON.stringify(s.submit.last()), /Switch to Drive/);
@@ -632,6 +833,25 @@ test("Guide blocks mixed AI batches, spoken local actions, numbered presses and 
   }
   assert.deepEqual(s.calls, []);
   assert.deepEqual(s.reviews, []);
+});
+
+test("Guide can share opted-in control names for pointing, without offering clickable references", async (t) => {
+  const s = modeDesktop(t, "guide", {
+    options: {
+      config: {
+        provider: "chatgpt",
+        controlMode: "guide",
+        shareControls: true,
+      },
+    },
+  });
+  await s.send("Describe the page");
+  assert.equal(await s.client.observe(s.frame, false), "");
+  const hint = await s.client.observe(s.frame, true);
+  assert.match(hint, /Find/);
+  assert.doesNotMatch(hint, /click_control|c[0-9a-f]{12}-1/);
+  assert.equal(s.client.controlRefs, false);
+  assert.deepEqual(s.calls, []);
 });
 
 test("a dry-run workflow deletion needs a second, separate confirmation even after Run", async (t) => {
@@ -804,6 +1024,57 @@ test("Dry run pins a local wheel to its original point, not the place where Run 
   assert.deepEqual([seen[0].x, seen[0].y], [500, 500]);
 });
 
+test("an X11 scroll at the pointer on another monitor uses the same target in Drive and Dry run", async (t) => {
+  const bounds = { x: 1000, y: 0, width: 1000, height: 800 };
+  const display = { id: 2, bounds, workArea: bounds, scaleFactor: 1 };
+  for (const [mode, changed] of [
+    ["drive", false],
+    ["dry-run", false],
+    ["dry-run", "before Run"],
+    ["dry-run", "after Run"],
+    ["dry-run", "replacement control"],
+  ]) {
+    const wheels = [];
+    const s = modeDesktop(t, mode, {
+      options: { displays: [display] },
+      driver: {
+        x11: true,
+        frame: async () => ({ x: 0, y: 0, width: 800, height: 600 }),
+        move: (p) => {
+          s.point = p;
+          if (changed === "after Run") s.frame = "replaced while landing";
+        },
+        scroll: (dy) => wheels.push([dy, { ...s.point }]),
+      },
+    });
+    s.submit.bar.getBounds = () => ({ x: 100, y: 40, width: 240, height: 42 });
+    s.point = { x: 1400, y: 400 };
+    s.buttonPosition = { x: 1370, y: 385 };
+    s.accept = () => {
+      assert.deepEqual(wheels, []);
+      s.point = { x: 1500, y: 210 }; // The review itself was clicked elsewhere.
+      if (changed === "before Run")
+        s.frame = "different content at the previewed position";
+      if (changed === "replacement control") s.control = "other";
+      return true;
+    };
+    await s.send("scroll down");
+    assert.deepEqual(
+      wheels,
+      changed ? [] : [[600, { x: 1400, y: 400 }]],
+      JSON.stringify(s.submit.last()),
+    );
+    if (mode === "dry-run") {
+      assert.deepEqual(
+        s.reviews.map((p) => [p.step.action, p.batch[0].x, p.batch[0].y]),
+        [["preview", 400, 500]],
+      );
+      if (changed)
+        assert.match(JSON.stringify(s.submit.last()), /target changed/);
+    }
+  }
+});
+
 test("a local click cannot acquire a visually identical replacement control during the separate sensitive review", async (t) => {
   const s = modeDesktop(t, "dry-run");
   s.point = { x: 130, y: 65 };
@@ -817,6 +1088,115 @@ test("a local click cannot acquire a visually identical replacement control duri
     ["preview", "click"],
   );
   assert.deepEqual(s.calls, []);
+});
+
+for (const [first, step] of [
+  ["pointer click", { action: "click", x: 600, y: 500 }],
+  ["native button", { action: "click", x: 130, y: 81 }],
+  ["launch", { action: "open", text: "notes" }],
+  ["navigation key", { action: "press", text: "right" }],
+])
+  test(`Dry run after a ${first} continues only on the previewed target`, async (t) => {
+    for (const changed of first === "native button"
+      ? [false, "window", "used button"]
+      : [false, "window"]) {
+      const delivered = [];
+      const completed = () => {
+        delivered.push([first, s.window]);
+        s.frame = "after";
+        if (changed === "window") s.window = "other";
+        if (changed === "used button") s.control = "redrawn";
+      };
+      const s = modeDesktop(t, "dry-run", {
+        options: { reviewLevel: "never", frontApp: () => null },
+        driver: {
+          click: completed,
+          launch: completed,
+          press: (key) =>
+            key === "right" ? completed() : delivered.push([key, s.window]),
+        },
+      });
+      s.onNativePress = completed;
+      s.accept = true;
+      await s.send("Describe the test window");
+      await s.client.observe(s.frame, false);
+      const batch = s.client.bind(s.frame)([
+        { ...step, effect: "none" },
+        { action: "press", text: "tab", effect: "none" },
+      ]);
+      if (changed === "window") await assert.rejects(batch, /target changed/);
+      else await batch;
+      assert.deepEqual(
+        delivered,
+        changed === "window"
+          ? [[first, "editor"]]
+          : [
+              [first, "editor"],
+              ["tab", "editor"],
+            ],
+      );
+      assert.equal(
+        s.reviews.filter((p) => p.step.action === "preview").length,
+        1,
+      );
+    }
+  });
+
+test("Dry run reviews a navigation key's declared cost separately; Drive keeps its normal navigation policy", async (t) => {
+  for (const [mode, effect, allow, reviews, sends] of [
+    [
+      "dry-run",
+      "pay",
+      false,
+      [
+        ["preview", undefined],
+        ["press", "pay"],
+      ],
+      [],
+    ],
+    [
+      "dry-run",
+      "pay",
+      true,
+      [
+        ["preview", undefined],
+        ["press", "pay"],
+      ],
+      ["tab"],
+    ],
+    ["dry-run", "none", false, [["preview", undefined]], ["tab"]],
+    ["drive", "pay", false, [], ["tab"]],
+  ]) {
+    const s = modeDesktop(t, mode, { options: { reviewLevel: "never" } });
+    s.accept = (p) => p.step.action === "preview" || allow;
+    await s.send("Describe the test window");
+    await s.client.observe(s.frame, false);
+    const batch = s.client.bind(s.frame)([
+      { action: "press", text: "tab", effect },
+    ]);
+    if (sends.length) await batch;
+    else await assert.rejects(batch, /cancel/i);
+    assert.deepEqual(
+      s.reviews.map((p) => [p.step.action, p.kind]),
+      reviews,
+    );
+    assert.deepEqual(s.calls, sends);
+  }
+});
+
+test("a contradictory sensitive move rejects the whole Dry run batch before preview or input", async (t) => {
+  const s = modeDesktop(t, "dry-run", { options: { reviewLevel: "never" } });
+  s.accept = true;
+  await s.send("Describe the test window");
+  await s.client.observe(s.frame, false);
+  await assert.rejects(
+    s.client.bind(s.frame)([
+      { action: "label", text: "First", x: 200, y: 100, effect: "none" },
+      { action: "move", x: 500, y: 500, effect: "pay" },
+    ]),
+    /Unsupported action/,
+  );
+  assert.deepEqual([s.reviews, s.calls, s.marks], [[], [], []]);
 });
 
 test("the executor cannot transfer a dry-run grant to a different keyboard target after a wait", async (t) => {
@@ -953,9 +1333,15 @@ test("keyboard-only approval returns to the original window and field or sends n
 
 test("GNOME can review a mode change and Remember without borrowing an unidentified desktop target", async (t) => {
   const s = modeDesktop(t, "guide", {
-    driver: { gnome: true, ready: () => false },
+    driver: {
+      gnome: true,
+      ready: () => false,
+      open: async () => {},
+      release: async () => {},
+    },
   });
   s.submit.bar.isFocused = () => true;
+  s.submit.bar.hide = () => {};
   s.submit.bar.getBounds = () => ({ x: 0, y: 0, width: 240, height: 42 });
   s.accept = true;
   assert.equal((await s.submit.setMode("drive")).controlMode, "drive");
@@ -968,6 +1354,16 @@ test("GNOME can review a mode change and Remember without borrowing an unidentif
     JSON.parse(fs.readFileSync(path.join(s.directory, "preferences.json")))
       .preferences,
     "Use metric units",
+  );
+  assert.deepEqual(s.calls, []);
+  await s.submit.setMode("dry-run");
+  const count = s.reviews.length;
+  s.submit.bar.isFocused = () => false;
+  await s.send("press tab");
+  assert.equal(s.reviews.length, count);
+  assert.match(
+    JSON.stringify(s.submit.last()),
+    /verify where input would return/,
   );
   assert.deepEqual(s.calls, []);
 });
@@ -1187,6 +1583,36 @@ test("a request that takes long pauses and carries on where it was", async (t) =
   await command.next("carry");
   assert.match(asked[1], /^Carry on with this request.*Fill in the list$/);
   command.stop();
+});
+
+test("explicit Stop after a typed takeover retires both Carry and Retry; a new typed request still works", async (t) => {
+  const asked = [],
+    heard = [];
+  class Client {
+    constructor(_, callbacks) {
+      Object.assign(this, callbacks);
+    }
+    async ask(text) {
+      asked.push(text);
+      this.error("Paused · You took control");
+    }
+    close() {}
+  }
+  const command = loadCommand(t, Client, {}, () => ({ x: 0, y: 0 }), {
+    ui: (name) => {
+      if (name === "listen") heard.push(name);
+    },
+  });
+  t.after(command.stop);
+  await command({}, "Describe the fixture");
+  assert.equal(command.last().kind, "paused");
+  command.stop();
+  await command.action("carry");
+  await command.action("retry");
+  assert.deepEqual(asked, ["Describe the fixture"]);
+  assert.deepEqual(heard, [], "discarded retry cannot wake the microphone");
+  await command({}, "Read the next fixture");
+  assert.deepEqual(asked, ["Describe the fixture", "Read the next fixture"]);
 });
 
 test("a pause never looks like a finished request", async (t) => {
@@ -1683,6 +2109,7 @@ function instructionBar(t, config = {}, approve = () => true) {
     reviewing: () => open,
     approve: async (proposal, tr, options) => {
       assert.equal(options.listen, undefined);
+      assert.equal(proposal.hand, true);
       state.reviews.push(
         require("../app/controls/question").question(proposal, tr),
       );
@@ -1691,7 +2118,7 @@ function instructionBar(t, config = {}, approve = () => true) {
         once: true,
       });
       try {
-        return await approve(proposal);
+        return await approve(proposal, options);
       } finally {
         open = false;
       }
@@ -1767,6 +2194,85 @@ test("remember reserves invalid lines locally and counts the newline in the 3000
   await s.submit({}, "remember another");
   assert.equal(s.saved().length, 3000);
   assert.equal(s.reviews.length, 1);
+});
+
+test("Guide refuses typed and locally transcribed remember without a review, save or AI request", async (t) => {
+  const s = instructionBar(t, { controlMode: "guide", localVoice: true });
+  await s.submit({}, "remember Use short replies.");
+  assert.match(s.submit.last().text, /Dry run|Drive/);
+  assert.equal(s.client, undefined);
+  s.submit.bar.isFocused = () => false;
+  await s.submit({}, "Start a sample turn");
+  s.submit.bar.listening();
+  await s.client.workflow("remember Spoken sample");
+  assert.match(s.submit.last().text, /Dry run|Drive/);
+  assert.equal(s.saved(), "");
+  assert.equal(fs.existsSync(s.file), false);
+  assert.deepEqual(s.reviews, []);
+  assert.deepEqual(s.prompts, ["Start a sample turn"]);
+});
+
+test("Dry run needs Run for the full literal and then separate remember consent, even with Never", async (t) => {
+  const decisions = [];
+  const focusChecks = [];
+  const s = instructionBar(
+    t,
+    { controlMode: "dry-run", reviewMode: "never" },
+    async (_, options) => {
+      const checkFocus = await options.bindFocus();
+      focusChecks.push(await checkFocus());
+      return decisions.shift();
+    },
+  );
+  const text = "x".repeat(2950) + "\u202E  <end>";
+  const shown = "x".repeat(2950) + "[U+202E]  <end>";
+  for (const answers of [[false], [true, false], [true, true]]) {
+    s.reviews.length = 0;
+    decisions.push(...answers);
+    await s.submit({}, "remember " + text);
+    assert.deepEqual(
+      s.reviews.map((r) => r.yes),
+      answers.length === 1 ? ["Run"] : ["Run", "Allow"],
+    );
+    for (const r of s.reviews) assert.ok(r.details.endsWith(shown));
+    if (answers.length === 2)
+      assert.match(s.reviews[1].details, /future requests/);
+    assert.equal(s.saved(), answers.length === 2 && answers[1] ? text : "");
+    assert.deepEqual(decisions, []);
+    assert.deepEqual(
+      focusChecks.splice(0),
+      answers.map(() => true),
+    );
+  }
+  assert.equal(s.client, undefined);
+  assert.deepEqual(s.history, []);
+});
+
+test("Stop, a mode switch or a saved edit invalidates either Dry run remember decision", async (t) => {
+  for (const stage of ["preview", "remember"]) {
+    for (const interrupt of ["stop", "mode", "edit"]) {
+      const gate = Promise.withResolvers();
+      const s = instructionBar(t, { controlMode: "dry-run" }, (p) =>
+        p.step.action === stage ? gate.promise : true,
+      );
+      const work = s.submit({}, "remember Pending line");
+      await tick();
+      try {
+        assert.equal(
+          s.reviews.at(-1)?.yes,
+          stage === "preview" ? "Run" : "Allow",
+        );
+        if (interrupt === "stop") s.submit.stop();
+        if (interrupt === "mode") await s.submit.setMode("guide");
+        if (interrupt === "edit") await s.submit.editInstructions("Edited", "");
+      } finally {
+        gate.resolve(true);
+        await work;
+      }
+      assert.equal(s.saved(), interrupt === "edit" ? "Edited" : "");
+      assert.equal(s.reviews.length, stage === "preview" ? 1 : 2);
+    }
+  }
 });
 
 test("remember discloses future AI switches and how to remove the line before a local user decides", async (t) => {
