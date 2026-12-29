@@ -328,9 +328,37 @@ async function everyday() {
   const helpButton =
     '[...$("settings").querySelectorAll("button")].find(b => b.textContent.startsWith("使用指南"))';
   stage("native Help to command guide and Back");
+  const trace = (state.help = {
+    navigationSeen: false,
+    anchorMatched: false,
+    helpClosed: false,
+    nativeBarEscape: false,
+  });
+  // Observe only this trip. Export fixed labels/booleans, never a URL, DOM
+  // text, arbitrary key, field value or an accessibility transcript.
+  await run(`window.parachuteHelpProbe = { escape: false, visit: navigation };
+    document.addEventListener('keydown', function escaped(e) {
+      if (e.isTrusted && e.key === 'Escape') {
+        window.parachuteHelpProbe.escape = true;
+        document.removeEventListener('keydown', escaped, true);
+      }
+    }, true); true`);
   await run(`${helpButton}.click()`);
   const help = await windowFor("help");
   assert.equal(help.getParentWindow(), bar);
+  const expectedGuide =
+    pathToFileURL(path.join(__dirname, "../app/bar.html")).href + "#commands";
+  help.webContents.prependOnceListener("will-navigate", (event) => {
+    trace.navigationSeen = true;
+    trace.anchorMatched = event.url === expectedGuide;
+  });
+  help.once("closed", () => {
+    trace.helpClosed = true;
+  });
+  await help.webContents
+    .executeJavaScript(`document.querySelector('a[href="bar.html#commands"]').addEventListener('click', e => {
+    window.parachuteGuideLinkClicked = e.isTrusted;
+  }, {once:true}); true`);
   await until("focused help heading", () =>
     help.webContents.executeJavaScript(
       'document.activeElement === document.querySelector("h1") && document.activeElement.innerText === "使用指南"',
@@ -343,18 +371,59 @@ async function everyday() {
     if (!a.contains(document.elementFromPoint(x,y))) throw Error('Covered help link');
     return {x,y};
   })()`);
+  trace.helpFocusedAtClick = help.isFocused();
   // Navigation closes the reading window; don't await an evaluation reply
   // from a frame the app is supposed to destroy.
   click(help.webContents, link);
-  await check(
+  const helpCheck = async (name, condition) => {
+    try {
+      await check(condition, name);
+    } catch (error) {
+      trace.barFocused = bar.isFocused();
+      trace.helpAlive = !help.isDestroyed();
+      if (trace.helpAlive)
+        trace.trustedLinkClick = await help.webContents
+          .executeJavaScript("window.parachuteGuideLinkClicked === true")
+          .catch(() => null);
+      trace.bar = await run(`(() => {
+        const at = document.activeElement;
+        return { page: ['main','commands',''].includes(page) ? (page || 'closed') : 'other',
+          focus: at?.type === 'search' ? 'search' : at === input ? 'prompt' : at === document.body ? 'body' : 'other',
+          docFocused: document.hasFocus(), helpPending: readingHelp,
+          visitChanged: navigation !== window.parachuteHelpProbe.visit,
+          escape: window.parachuteHelpProbe.escape, helpRow: !!${helpButton} };
+      })()`).catch(() => null);
+      throw error;
+    }
+  };
+  await helpCheck(
+    "help anchor: guide search focused",
     'page === "commands" && document.activeElement.type === "search"',
   );
   await focusBar();
+  stage("command guide Escape to main Settings");
+  const escapeInput = (_, event) => {
+    if (event.type === "keyDown" && event.key === "Escape")
+      trace.nativeBarEscape = true;
+  };
+  web.on("before-input-event", escapeInput);
   key(web, "Escape");
-  await check(`page === 'main' && !!${helpButton}`);
+  try {
+    await helpCheck(
+      "guide Escape: back to Settings",
+      `page === 'main' && !!${helpButton}`,
+    );
+  } finally {
+    web.off("before-input-event", escapeInput);
+  }
   stage("native Help Escape");
   await run(`${helpButton}.click()`);
   const reopened = await windowFor("help");
+  trace.nativeHelpEscape = false;
+  reopened.webContents.on("before-input-event", (_, event) => {
+    if (event.type === "keyDown" && event.key === "Escape")
+      trace.nativeHelpEscape = true;
+  });
   await until("reopened help has keyboard focus", () =>
     reopened.webContents.executeJavaScript(
       'document.hasFocus() && document.activeElement.id === "start"',
@@ -363,7 +432,10 @@ async function everyday() {
   key(reopened.webContents, "Escape");
   await until("Escape closes native help", () => reopened.isDestroyed());
   await focusBar();
-  await check(`page === 'main' && !!${helpButton}`);
+  await check(
+    `page === 'main' && !!${helpButton}`,
+    "native Help Escape: main Settings restored",
+  );
   stage("Guide mode and refusal");
   await choose("Up", "guide", "模式：引导");
   await until("Orca attached to AT-SPI with Speech Dispatcher", () => {
