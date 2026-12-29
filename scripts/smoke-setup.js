@@ -261,7 +261,8 @@ module.exports = async function checkSetup({
     () => guide('$("title").textContent.includes("make text bigger")'),
     "retry to restore the same prompt",
   );
-  await ask('sky.send("command","label Ready")');
+  // Simulate the next reply; only the separate coach button records the result.
+  win.webContents.send("setup", "ended", "reply");
   await until(
     () => guide('$("title").textContent === "Found the text size control?"'),
     "the next result to wait for confirmation",

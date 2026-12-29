@@ -406,7 +406,10 @@ async function page(
   const scripts = [
     ...read(`app/${entry}.html`).matchAll(/<script[^>]*src="([^"]+)"/g),
   ];
-  assert.ok(scripts.length >= 3, "The page loads its scripts");
+  assert.ok(
+    scripts.length >= (entry === "coach" ? 3 : 4),
+    "The page loads its scripts",
+  );
   for (const [, file] of scripts)
     runInNewContext(read("app/" + file), context, { filename: "app/" + file });
   // The page asks for its settings, then draws the first screen.

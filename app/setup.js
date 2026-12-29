@@ -149,9 +149,10 @@ function go(next, problem = "") {
   rail();
   sky.send("step", next);
   screens[next]();
-  // Keyboard and screen reader start at the heading, then the main button.
+  // Start at the first usable field, or at the heading when there is none.
   const field = [...view.querySelectorAll("input")].find(
-    (node) => !node.disabled && node.checkVisibility(),
+    (node) =>
+      !node.disabled && node.checkVisibility({ visibilityProperty: true }),
   );
   (field || view.querySelector("h1"))?.focus();
 }
