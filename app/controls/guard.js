@@ -423,8 +423,10 @@ class Guard {
         !Array.isArray(found.controls) ||
         items.length !== found.controls.length ||
         !items.every(
-          ({ target: { control } }) =>
-            control.id.trim() && wholeFrame(control, found.frame),
+          ({ name, target: { control } }) =>
+            name === control.name &&
+            control.id.trim() &&
+            wholeFrame(control, found.frame),
         ) ||
         new Set(items.map((item) => item.target.control.id)).size !==
           items.length)

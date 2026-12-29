@@ -592,6 +592,15 @@ test("wait gone never substitutes a rename, replacement, duplicate or stale nati
   }
 });
 
+test("display normalization cannot create the required literal sighting", async (t) => {
+  const s = await watch(t, [
+    view({ ...loading, name: "Cancel  loading" }),
+    view(),
+  ]);
+  await assert.rejects(s.replay(), /check all controls/);
+  assert.deepEqual(s.actions, []);
+});
+
 test("wait gone does not use case folding, role aliases, prefixes or an empty first look as a sighting", async (t) => {
   let now = 0,
     verified = false;
