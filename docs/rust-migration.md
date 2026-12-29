@@ -31,6 +31,8 @@ BUADive’s [GUI entry][gui] wires voice, providers, observation and execution i
 
 Only supported [macOS](../app/controls/mac.js) and [X11](../app/controls/linux.js) windows qualify; X11 requires 100% scale. Keep the entire window on the shared display, without moving or resizing it. The accessibility tree must be fully accounted for: unreadable, covered, filtered or unsupported controls can make even a foreground window ineligible. **Windows, Wayland and One window only do not support this wait.** This limit does not remove ordinary positive waits or other desktop controls. [Workflow cases](../test/workflows.test.js)
 
+The wait also needs evidence that the user has not taken over since it began. It can use input counts or, on X11, the system’s idle time. Idle time alone cannot separate a physical **Allow** from other keyboard or mouse input during a review. If either occurs after the wait starts, the dependent action stops. A Dry run **Run** happens before the wait starts.
+
 ## Pause a task without replaying its actions
 
 Type one complete command in the focused bar, with no arguments: `pause task` parks the current eligible request; `list paused tasks` shows newest first; `resume task` removes and re-asks the newest one; `discard paused task` forgets only the newest one. A ninth task does not replace an older entry. The commands are case-insensitive; `resume task 2` is not a selection.

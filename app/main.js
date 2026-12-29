@@ -818,6 +818,10 @@ const guard = new Guard({
     return app?.id ? app : null;
   },
   approve: async (proposal) => {
+    const waitInput =
+      !proposal.batch &&
+      proposal.signal === guard.signal &&
+      guard.observation?.waitInput;
     let pressed = 0,
       panelKeys = 0,
       focusedReview = false,
@@ -836,6 +840,7 @@ const guard = new Guard({
     const front = mac ? keepFront({ read: frontApp, delay }) : null;
     let allowed;
     try {
+      if (waitInput) await waitInput();
       allowed = await approve(proposal, tr, {
         locale,
         display: proposal.panelDisplay ?? shared(),
@@ -904,9 +909,14 @@ const guard = new Guard({
       (!proposal.panelDisplay || driver.ready())
     )
       await driver.reviewed();
-    return (
-      allowed === true && { clicks: +clicked, strokes: pressed + panelKeys }
-    );
+    const decision = allowed === true && {
+      clicks: +clicked,
+      strokes: pressed + panelKeys,
+    };
+    // Only the separate trusted panel knows which events answered it. Never
+    // reset a wait's counters to whatever happened while the question was open.
+    if (decision && waitInput) await waitInput(decision);
+    return decision;
   },
   clicks: () => driver.clicks?.(),
   strokes: () => driver.strokes?.(),
@@ -3303,6 +3313,7 @@ async function execute(
     previewStep,
     last = await position(),
     result = "";
+  let waitInput;
   const check = async (reviewed = false) => {
     checkCapture?.();
     if (token !== epoch) throw Error("Cancelled");
@@ -3342,6 +3353,10 @@ async function execute(
       (driver.typing() && !background && (physical || !guard.concurrent))
     )
       throw Error("Paused · You took control");
+    if (waitInput) {
+      await waitInput();
+      signal.throwIfAborted();
+    }
     return current;
   };
   // The work went on to another screen. An AI hasn't seen it yet, so it looks
@@ -3356,6 +3371,7 @@ async function execute(
     return true;
   };
   for (const [index, step] of steps.entries()) {
+    waitInput = null;
     Object.assign(progress, { index, result });
     await soundsClear(signal);
     away = background = physical = false;
@@ -3374,7 +3390,11 @@ async function execute(
     }
     const a = s.action;
     // A workflow wait can finish long before the next key or pointer dispatch.
-    const beforeInput = resolveStep && guard.observation?.beforeInput;
+    const beforeInput =
+      resolveStep &&
+      !["label", "line", "box"].includes(a) &&
+      guard.observation?.beforeInput;
+    if (beforeInput) waitInput = guard.observation.waitInput;
     if (token !== epoch) throw Error("Cancelled");
     const pointerInput = a.includes("click") || a === "scroll";
     physical = pointerInput || ["press", "type", "move", "open"].includes(a);
@@ -3430,6 +3450,18 @@ async function execute(
       a === "type" || a === "press"
         ? await keyboardTarget(signal, check)
         : null;
+    // The late strict control read can outlive a field change within the same
+    // native window. Pin the focus seen for this action, before any approval.
+    const keyFocus =
+      beforeInput &&
+      ["press", "type"].includes(a) &&
+      (await guard.observation.focus);
+    if (
+      beforeInput &&
+      ["press", "type"].includes(a) &&
+      (!target || !keyFocus?.window || (a === "type" && !keyFocus.field?.id))
+    )
+      throw Error("Paused · The target changed. Ask again.");
     // An AI's text there would open Windows Search.
     if (!localOnly && a === "type" && driver.passing?.(target))
       throw Error(needsFocus);
@@ -3467,6 +3499,23 @@ async function execute(
         throw Error(changed);
       await stays?.();
       checkCapture?.();
+    };
+    const finalKeys = async () => {
+      await beforeInput();
+      await checkKeys();
+      const now = await guard.focused();
+      if (
+        !now ||
+        now.window !== keyFocus.window ||
+        now.source !== keyFocus.source ||
+        !isDeepStrictEqual(now.frame, keyFocus.frame) ||
+        !isDeepStrictEqual(now.field, keyFocus.field)
+      )
+        throw Error("Paused · The target changed. Ask again.");
+      if ((await keyboardTarget(signal, check, target)) !== target)
+        throw Error("Paused · The target changed. Ask again.");
+      await waitInput();
+      signal.throwIfAborted();
     };
     // It arrives while the target is checked, and before any question.
     const p =
@@ -3519,10 +3568,23 @@ async function execute(
           .find(({ action }) => action === "type" || action === "press"),
       };
     };
+    const finalPointer = async (place) => {
+      const current = await check();
+      if (driver.pressing?.() || !samePlace(current, p || place))
+        throw Error("Paused · You took control");
+      signal.throwIfAborted();
+    };
     const clicking = async (place) => {
+      if (beforeInput) {
+        await beforeInput();
+        await guard.recheck(before, s);
+      }
       if (before.confirm) await before.confirm(place);
       if (previewTarget) await previewTarget(step, true);
-      if (beforeInput) await beforeInput();
+      if (waitInput) {
+        await finalPointer(place);
+        waitInput = null;
+      }
       signal.throwIfAborted();
       checkCapture?.();
       const double = a === "double_click" ? 2 : 1;
@@ -3574,7 +3636,6 @@ async function execute(
       await check();
       const data = await media("crop", s);
       await check();
-      if (previewTarget) await previewTarget();
       const prefix = "data:image/png;base64,";
       if (!data.startsWith(prefix)) throw Error("Expected a PNG screenshot");
       const image = new Blob(
@@ -3584,13 +3645,17 @@ async function execute(
         },
       );
       if (beforeInput) await beforeInput();
+      if (previewTarget) await previewTarget();
+      if (waitInput) await check();
+      signal.throwIfAborted();
       await clipboard.write([new ClipboardItem({ "image/png": image })]);
       result = localOnly ? tr("Screenshot copied") : "Screenshot copied";
       continue;
     }
     if (a === "record") {
-      if (previewTarget) await previewTarget();
       if (beforeInput) await beforeInput();
+      if (previewTarget) await previewTarget();
+      if (waitInput) await check();
       signal.throwIfAborted();
       ui("record", s.seconds);
       const data = await media("record", s.seconds);
@@ -3607,8 +3672,9 @@ async function execute(
     }
     if (a === "open") {
       if (!localOnly) await check();
-      if (previewTarget) await previewTarget();
       if (beforeInput) await beforeInput();
+      if (previewTarget) await previewTarget();
+      if (waitInput) await check();
       signal.throwIfAborted();
       if (localOnly) {
         await openLocal(s.text, signal);
@@ -3661,11 +3727,13 @@ async function execute(
         }
       }
       const send = async (place) => {
+        if (a === "scroll" && beforeInput) await beforeInput();
         if (previewTarget) await previewTarget(step);
         checkCapture?.();
         checkDisplay();
         if (a === "scroll") {
-          if (beforeInput) await beforeInput();
+          if (waitInput) await finalPointer(place);
+          signal.throwIfAborted();
           return driver.scroll(s.dy);
         }
         tapPointer();
@@ -3752,8 +3820,9 @@ async function execute(
       }
       if (a === "scroll") {
         await check();
-        if (previewTarget) await previewTarget(step, true);
         if (beforeInput) await beforeInput();
+        if (previewTarget) await previewTarget(step, true);
+        if (waitInput) await finalPointer(last);
         signal.throwIfAborted();
         await driver.scroll(s.dy);
       }
@@ -3763,7 +3832,8 @@ async function execute(
     }
     if (a === "press") {
       await checkKeys();
-      if (beforeInput) await beforeInput();
+      if (beforeInput) await finalKeys();
+      waitInput = null;
       // Otherwise our global stop shortcut intercepts Escape before it
       // reaches the active app (e.g. leaving a text box in Excalidraw).
       const sendEscape =
@@ -3784,8 +3854,9 @@ async function execute(
     // Existing focus, field and Stop checks still guard the rest of the text.
     let beforeText = beforeInput;
     const checkText = async () => {
-      await beforeText();
+      await finalKeys();
       beforeText = null;
+      waitInput = null;
     };
     if (a === "type" && driver.gnome && !(await driver.typable(s.text)))
       // Terminals paste from the selection, other apps from the clipboard.
@@ -3829,9 +3900,18 @@ async function execute(
         for (const character of s.text) {
           const start = performance.now();
           await checkKeys();
-          if (beforeText) await checkText();
+          const first = beforeText;
+          if (first) await finalKeys();
           signal.throwIfAborted();
-          await driver.type(character, signal, target, check);
+          // X11 can wait again to prepare a keymap. Keep the strict checks
+          // through its last callback; its own first key then ends the wait.
+          await driver.type(
+            character,
+            signal,
+            target,
+            first ? finalKeys : check,
+          );
+          if (first) beforeText = waitInput = null;
           if (!localOnly && token === epoch)
             live?.typingPause?.(performance.now() - start + gap);
           await delay(gap);

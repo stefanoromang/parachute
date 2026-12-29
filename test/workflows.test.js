@@ -504,6 +504,8 @@ async function watch(
     delay: async () => {},
     approve,
     scope,
+    clicks: () => 0,
+    strokes: () => 0,
   });
   s.options.guard = guard;
   const execute = s.options.run;

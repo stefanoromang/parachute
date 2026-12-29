@@ -95,6 +95,8 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   stub("../app/controls/platform", {
     platformAccess: () => options.access ?? { close() {} },
   });
+  if (options.x11Idle)
+    stub("../app/x11-idle", { x11Idle: () => options.x11Idle });
   // Never raise a real window.
   stub("../app/controls/forward-mac", {
     bringForward: options.bringForward ?? (async () => false),
@@ -1303,6 +1305,7 @@ test("the bar can run wait gone in Guide and Dry run; a changed condition at fin
         if (changeAtSend && ++keyLooks > 1) appearedAgain = true;
         return "editor";
       },
+      strokes: () => 0,
     },
     options: {
       access: {
@@ -1353,6 +1356,184 @@ test("the bar can run wait gone in Guide and Dry run; a changed condition at fin
   await s.send("run workflow read");
   assert.match(JSON.stringify(s.submit.last()), /Workflow complete/);
   assert.deepEqual(s.calls, []);
+});
+
+function watchedInput(
+  t,
+  {
+    key = "press tab",
+    x11 = false,
+    unknown = false,
+    driver = {},
+    mode = "drive",
+    onRead,
+    onReview,
+  } = {},
+) {
+  const state = {
+    reads: 0,
+    clicks: 0,
+    strokes: 0,
+    window: "editor",
+    field: "search",
+    lastUse: -60000,
+  };
+  const frame = { x: 0, y: 0, width: 1000, height: 800 };
+  const control = {
+    id: "pending",
+    name: "Loading",
+    role: "button",
+    x: 20,
+    y: 40,
+    width: 90,
+    height: 30,
+  };
+  const s = modeDesktop(t, mode, {
+    driver: {
+      x11,
+      clicks: () => (x11 || unknown ? undefined : state.clicks),
+      strokes: () => (x11 || unknown ? undefined : state.strokes),
+      keyboardTarget: () => state.window,
+      ...driver,
+    },
+    options: {
+      x11Idle: async () =>
+        Math.max(0, Math.floor(performance.now() - state.lastUse)),
+      access: {
+        close() {},
+        focus: async () => ({
+          window: state.window,
+          frame,
+          field: { id: state.field, x: 10, y: 10, width: 120, height: 30 },
+        }),
+        async run(method, target) {
+          if (method === "matches") return target.control.id === control.id;
+          assert.equal(method, "snapshot");
+          if (!target.strict) return { window: "editor", controls: [] };
+          const sample = {
+            window: "editor",
+            frame,
+            controls: ++state.reads === 1 ? [control] : [],
+            complete: true,
+            truncated: false,
+          };
+          await onRead?.(state);
+          return sample;
+        },
+      },
+      async approve(proposal, tr, options) {
+        await onReview?.(state, proposal, options);
+        options.onEnd("allow");
+        return true;
+      },
+    },
+  });
+  fs.writeFileSync(
+    path.join(s.directory, "workflows.json"),
+    JSON.stringify({ sample: ["wait gone Loading", key] }),
+  );
+  return {
+    ...s,
+    state,
+    run: () =>
+      s.send(
+        "run workflow sample" + (key.startsWith("type ") ? " with X" : ""),
+      ),
+  };
+}
+
+test("wait gone catches a completed keystroke or click between polls, and refuses unknown input history", async (t) => {
+  for (const event of ["clicks", "strokes", "x11", "unknown"]) {
+    const s = watchedInput(t, {
+      x11: event === "x11",
+      unknown: event === "unknown",
+      onRead(state) {
+        if (state.reads === 1) {
+          if (event === "x11") state.lastUse = performance.now();
+          else if (event !== "unknown") state[event]++;
+        }
+      },
+    });
+    await s.run();
+    assert.deepEqual(s.calls, [], event);
+    assert.match(s.submit.last().text, /took over/);
+  }
+});
+
+test("a different window, field or stroke during the final disappearance scan blocks the very first key and text", async (t) => {
+  for (const key of ["press tab", "type {{text}}"])
+    for (const changed of ["window", "field", "strokes"]) {
+      const s = watchedInput(t, {
+        key,
+        onRead(state) {
+          if (state.reads === 5) {
+            if (changed === "strokes") state.strokes++;
+            else state[changed] = "replacement";
+          }
+        },
+      });
+      await s.run();
+      assert.equal(s.state.reads, 5, "reached final read for " + key);
+      assert.deepEqual(s.calls, [], changed + " while reading for " + key);
+      assert.doesNotMatch(JSON.stringify(s.submit.last()), /Workflow complete/);
+    }
+});
+
+test("wait gone starts after Dry run Run, credits only the separate Allow event, never another press during review", async (t) => {
+  for (const extra of [false, true]) {
+    const decisions = [];
+    const s = watchedInput(t, {
+      mode: "dry-run",
+      key: "type {{text}}",
+      onReview(state, proposal, opts) {
+        decisions.push(proposal.step.action);
+        state.clicks++;
+        opts.onClick(true);
+        if (proposal.step.action === "type" && extra) state.strokes++;
+      },
+    });
+    await s.run();
+    assert.deepEqual(decisions, ["preview", "type"]);
+    assert.deepEqual(s.calls, extra ? [] : ["X"]);
+    if (extra) assert.match(s.submit.last().text, /took over/);
+  }
+});
+
+test("a late X11 keymap preparation repeats the bound check before the first character", async (t) => {
+  const sent = [];
+  const s = watchedInput(t, {
+    x11: true,
+    key: "type {{text}}",
+    driver: {
+      async type(char, signal, target, beforeWrite) {
+        // Mirrors linux.js: an X11 keymap change can wait, then calls back before writing.
+        s.state.field = "replacement";
+        await beforeWrite();
+        signal.throwIfAborted();
+        sent.push(char);
+      },
+    },
+  });
+  await s.run();
+  assert.equal(s.state.field, "replacement");
+  assert.deepEqual(sent, []);
+});
+
+test("X11 uses idle history across wait gone and refuses a physical review it cannot distinguish from takeover", async (t) => {
+  for (const reviewed of [false, true]) {
+    const s = watchedInput(t, {
+      x11: true,
+      key: reviewed ? "type {{text}}" : "press tab",
+      onReview(state, proposal, opts) {
+        assert.equal(proposal.step.action, "type");
+        state.lastUse = performance.now();
+        opts.onClick(true);
+      },
+    });
+    await s.run();
+    assert.deepEqual(s.calls, reviewed ? [] : ["tab"]);
+    if (reviewed) assert.match(s.submit.last().text, /took over/);
+  }
 });
 
 test("direct browser commands check mode before opening, closing or committing and retain the page review", async (t) => {

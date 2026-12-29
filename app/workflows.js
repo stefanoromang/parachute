@@ -143,6 +143,33 @@ async function pause(ms, signal, check) {
 
 const goneTimeout = "Couldn’t confirm that the control disappeared.";
 
+// A momentary keypress can start and finish between polls. Keep the original
+// counts (or X11's idle-history boundary), never a fresh baseline after a wait.
+function watchInput(guard) {
+  const start = guard.hands();
+  const counts = ["clicks", "strokes"];
+  const counted = counts.every(
+    (k) => Number.isSafeInteger(start[k]) && start[k] >= 0,
+  );
+  const stop = () => {
+    throw Error("Paused · You took control");
+  };
+  return async (allow) => {
+    if (counted) {
+      const now = guard.hands();
+      if (
+        !counts.every(
+          (k) =>
+            Number.isSafeInteger(now[k]) &&
+            now[k] - start[k] === (allow?.[k] ?? 0),
+        )
+      )
+        stop();
+      if (allow) for (const k of counts) start[k] = now[k];
+    } else if ((await guard.untouched(start.at)) !== true) stop();
+  };
+}
+
 // Race read-only I/O, never input. A helper that is slow or never replies cannot
 // extend the deadline, block Stop or hide takeover. Discard its eventual result.
 async function checkedRead(read, until, signal, check) {
@@ -215,6 +242,7 @@ async function replay(steps, { guard, run }) {
   const { signal } = guard;
   let expectedWindow;
   let expectedFrame;
+  let checkInput;
   let pending = [];
   const hasGone = (required) =>
     required.some(({ step }) => step.action === "wait gone");
@@ -325,8 +353,17 @@ async function replay(steps, { guard, run }) {
     }
     return states;
   }
-  await run(steps, async (step, check) => {
+  await run(steps, async (step, checkDesktop) => {
     signal.throwIfAborted();
+    if (step.action === "wait gone") checkInput ??= watchInput(guard);
+    const watching = checkInput;
+    const check = watching
+      ? async () => {
+          await checkDesktop();
+          await watching();
+          signal.throwIfAborted();
+        }
+      : checkDesktop;
     if (step.action === "wait") {
       await pause(400, signal, check);
       return;
@@ -393,6 +430,7 @@ async function replay(steps, { guard, run }) {
       expectedFrame = undefined;
       const required = pending;
       pending = [];
+      checkInput = undefined;
       requireConditions(items, required);
       let item;
       if (named) {
@@ -425,7 +463,10 @@ async function replay(steps, { guard, run }) {
             throw Error("The workflow target changed.");
         };
         observation.recheckConditions = recheck;
-        if (strict) observation.beforeInput = recheck;
+        if (strict) {
+          observation.beforeInput = recheck;
+          observation.waitInput = watching;
+        }
       }
       if (item) return { action: "click", x: item.x, y: item.y };
     }

@@ -116,6 +116,8 @@ run workflow finish-loading
 
 Save in Drive or Dry run. Guide can replay the check by itself; it refuses the whole workflow if it includes an input. Dry run shows the name and waits for **Run** before starting the check. On macOS or X11 (100% scale on X11), keep the whole window on the shared display without moving or resizing it. If the app’s accessibility data is incomplete, Parachute stops rather than guessing. Windows, Wayland and **One window only** do not currently support this check. It doesn’t read field values, send the label to an AI or ask for another permission.
 
+On X11, Parachute may know only when the mouse or keyboard was last used. If you click **Allow** or press a key after the wait begins, it cannot tell that input from a change to the target, so it pauses before the dependent action. A read-only wait can finish without input. Choosing **Run** for a Dry run starts the wait afterward.
+
 - `wait` pauses for 400 ms. `wait for` looks for a uniquely named accessible control for about four seconds. `expect` checks once.
 - `click Reports` looks up the control again before the click. Consecutive conditions and the next action must match the same active window. A search that times out or stops early can’t establish a unique match. If the search can’t finish, try narrowing the view in the app before running the workflow again.
 - Clicks, typing, most keyboard shortcuts, recording and copying screen regions require approval even if you’ve reduced prompts for model actions. Press Escape or Stop to interrupt. A failed check skips the remaining steps. Completed steps stay in effect.
