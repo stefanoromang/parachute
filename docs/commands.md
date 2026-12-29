@@ -1,4 +1,4 @@
-[← Parachute](../README.md) · Language guides · [Local voice setup](local.md#add-voice-with-whisper)
+[← Parachute](../README.md) · [Local voice setup](local.md#add-voice-with-whisper)
 
 # Local desktop commands
 
@@ -15,7 +15,7 @@ reset zoom
 open downloads
 ```
 
-[Parachute 0.1.0](../README.md#download) includes [numbered navigation](#choose-a-control-by-number) and [saved workflows](#save-and-replay-a-workflow). Both work with typed commands or local Whisper on supported connections.
+[Parachute 0.1.0](../README.md#get-it) includes [numbered navigation](#choose-a-control-by-number) and [saved workflows](#save-and-replay-a-workflow). Both work with typed commands or local Whisper on supported connections.
 
 ## What runs locally?
 
@@ -23,7 +23,7 @@ open downloads
 - **Voice.** When speech becomes text on your computer, Parachute checks for a built-in command before asking your AI or taking a screenshot. Try “go to the next tab” or “zoom in”. Other requests send the text and a screenshot to the AI you chose. This is how Mac and Windows start. If **Settings → Voice** says an AI hears you directly, your voice goes there first. On Linux, [start Whisper](local.md#add-voice-with-whisper), and with ChatGPT also turn on **Turn speech into text on this computer**.
 - **Live conversation.** Google or OpenAI hears you directly and can see your screen until you stop. [Privacy details](../SECURITY.md)
 
-Spoken English can include “Hey Parachute”, “Can you”, “Could you” and “please”. For example, try “Hey Parachute, can you open Chrome?” The greeting is optional. It won't turn the microphone on. For other languages, see the [exact local phrases](../app/phrases.json) or choose a translated README.
+Spoken English can include “Hey Parachute”, “Can you”, “Could you” and “please”. For example, try “Hey Parachute, can you open Chrome?” The greeting is optional. It won't turn the microphone on. For other languages, see the [exact local phrases](../app/phrases.json).
 
 ## Keep other windows private
 

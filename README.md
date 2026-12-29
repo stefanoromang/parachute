@@ -40,13 +40,13 @@ Setup asks which AI should read your screen and work out the steps.
 | Choice | What it means |
 | --- | --- |
 | **Use CollectivIQ** (recommended) | Paste your CollectivIQ API key. The server, `api.prod.collectiviq.ai`, is already set. Then pick a model from your own list. |
-| **Keep it on this computer** | Nothing you say or show leaves your computer. If you already run a model here for [OpenCode](https://opencode.ai), Parachute finds it and offers it. Otherwise it can download a small one, 1.9 GB. |
+| **Keep it on this computer** | Use a model already running here for [OpenCode](https://opencode.ai), or download a 1.9 GB model. The bundled model processes requests locally. If you supply a server, its own privacy settings apply. |
 | **Use ChatGPT** | Sign in with the account you have. |
 | **Another key or server** | A key from OpenAI, Google, OpenRouter and others, or the address of your own server. |
 
 ### CollectivIQ, in two steps
 
-Paste your key, then pick a model. Your screen and your requests go only to CollectivIQ's address, and the screen says so.
+In CollectivIQ, go to **Settings → Developer Access → Create API key** and choose **Developer API**. A Standard key won’t work with the gateway. In Parachute, paste your key, then pick a model. Setup tests the connection with a sample image rather than your desktop.
 
 | | |
 | :-: | :-: |
@@ -61,7 +61,7 @@ If a model is running on your computer for OpenCode, Parachute offers it. Nothin
   <img src="docs/screenshots/setup-local.png" width="720" alt="Private on this Mac. From your OpenCode settings: a model that can see your screen, and a button, Use this model." />
 </p>
 
-Parachute reads only the list of models from your OpenCode settings file. It takes only a server on this computer from that file, never reads a key that is in it, and tests the server before using it.
+Parachute reads your OpenCode settings to find model names and addresses on this computer. It doesn’t import API keys from that file. When you choose a model, Parachute checks it with a sample image before using it for your screen.
 
 **Your voice.** By default, speech becomes text on your computer, and the AI gets the text. **Settings → Voice** shows who hears you.
 
@@ -84,10 +84,10 @@ Parachute is early, and it can click and type on your real computer. Start with 
 
 | | |
 | --- | --- |
-| **Mac**, Apple silicon | Builds and runs. Tried by hand on one Mac. |
-| **Linux**, Debian and Ubuntu | A `.deb`, an AppImage and an archive are built by this repository. Not tried by hand yet. [Linux guide](docs/linux.md) |
-| **Windows**, x64 | An installer and a ZIP are built by this repository. Not tried by hand yet. |
-| **Tests** | 1,984 automated tests, all passing on a Mac. |
+| **Mac**, Apple silicon | An earlier signed build reached setup on one Mac. Check the [desktop CI results](../../actions/workflows/ci.yml) before relying on a newer build. |
+| **Linux**, x64 | GitHub built the `.deb`, AppImage and archive, installed the `.deb` on Ubuntu and started the installed program. Debian hasn’t been tested separately. [Linux guide](docs/linux.md) |
+| **Windows**, x64 | GitHub built the installer and ZIP. Desktop tests ran on a Windows runner; a hands-on installation on a clean Windows PC hasn’t been verified. |
+| **First real task** | Hosted tests use sample data. A complete task on a real desktop with CollectivIQ or a local model hasn’t been verified. |
 
 Parachute publishes no speed figures of its own yet.
 
@@ -102,7 +102,7 @@ Nothing is published as a release yet. Until then:
 
 Parachute isn't signed by Apple or Microsoft, because that takes paid certificates it doesn't have.
 
-- **Mac.** The app is signed with Parachute's own certificate, which macOS doesn't know. If macOS says it can't check the app, right-click it in Applications and choose **Open**. The certificate stays the same from one build to the next, so the permissions you give stay with the app.
+- **Mac.** The app uses Parachute’s own signing certificate. macOS may ask you to confirm the first launch. The stable signing identity is intended to preserve permissions between builds; that still needs a hands-on update check.
 - **Windows.** Windows will warn about an unknown publisher. Choose **More info**, then **Run anyway**.
 - **Debian and Ubuntu.** `sudo apt install ./Parachute-0.1.0-linux-amd64.deb`. This also installs what Parachute needs to click and type.
 

@@ -3,6 +3,7 @@
   --command-height: 42px;
   border-radius: var(--radius-sheet);
   margin: 0 auto;
+  max-width: 100%;
   overflow: hidden;
   transition: width var(--motion-move) var(--ease-out);
   width: 240px;
@@ -26,7 +27,6 @@
   border: 0;
   flex: 1;
   min-width: 0;
-  outline: 0;
   text-overflow: ellipsis;
   user-select: text;
 }

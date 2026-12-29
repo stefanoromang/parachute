@@ -5,7 +5,7 @@ Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, 
 ## Done
 
 - **Opensky's fixes keep arriving.** Parachute's code began from Opensky's, and `scripts/sync-upstream.sh` brings in each new Opensky snapshot.
-- **Parachute's own name, app ID and Mac signing identity.** A second build keeps the Mac permissions of the first.
+- **Parachute's own name, app ID and Mac signing identity.** Earlier signed builds share the same macOS signing requirement. Permission retention across a running upgrade still needs verification.
 - **CollectivIQ first** when choosing an AI, with the server already set.
 - **Models already on the computer** are found in OpenCode's settings and offered before any download.
 - **CollectivIQ's colors and typefaces**, and a parachute for the icon.
@@ -14,7 +14,7 @@ Parachute is a desktop agent for Mac, Windows and Linux, in CollectivIQ's look, 
 
 ## Now
 
-- **Try Linux and Windows by hand.** This repository builds a `.deb`, an AppImage, a Windows installer and a ZIP. Nobody has installed and used them yet.
+- **Try Linux and Windows by hand.** GitHub installed the `.deb` on Ubuntu and built the Windows installer and ZIP. A first-use session on Debian or a clean Windows PC hasn’t been verified.
 - **Updates that only tell.** Parachute should say a newer version exists and never install one by itself.
 
 ## Next

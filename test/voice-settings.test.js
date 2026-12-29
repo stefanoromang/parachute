@@ -24,6 +24,8 @@ function settingsPages(prefs) {
     h: () => ({}),
     tr: (text, values) => translate("en", text, values),
     tip: (text) => ({ kind: "tip", title: text, detail: "" }),
+    two: (button) => button,
+    btn: (_, title, press) => ({ kind: "button", title, press }),
     row: row("row"),
     opens: row("opens"),
     toggles: (title, detail, on, change, props) => ({
@@ -67,6 +69,42 @@ function settingsPages(prefs) {
 }
 const speech = (rows) =>
   rows.find((r) => r.title === "Turn speech into text on this computer");
+
+test("opening Updates is local; Check now is the only update control", () => {
+  const { open, asked } = settingsPages({
+    version: "0.6.2", packaged: true, automaticUpdates: true, updatesItself: true,
+  });
+  const rows = open("updates");
+  assert.ok(rows.some((r) => r.title.includes("0.6.2")));
+  assert.ok(rows.some((r) => (r.title + r.detail).includes("GitHub")));
+  assert.ok(!rows.some((r) => r.kind === "toggles"));
+  const buttons = rows.filter((r) => r.kind === "button");
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0].title, "Check now");
+  assert.deepEqual(asked, [["settings"]]);
+  buttons[0].press();
+  assert.deepEqual(asked, [["settings"], ["checkUpdates"]]);
+});
+
+test("CollectivIQ settings describe the active key without showing its value", () => {
+  const variable = "PARACHUTE_CUSTOM_API_KEY";
+  for (const [custom, expected] of [
+    [{ saved: true, env: null }, "Key saved on this computer"],
+    [{ saved: true, env: variable }, "Key from " + variable],
+    [{ saved: false, env: variable }, "Key from " + variable],
+    [{ saved: false, env: null }, "No API key configured"],
+  ]) {
+    const { open } = settingsPages({
+      provider: "custom",
+      customBaseUrl: "https://api.prod.collectiviq.ai/v1",
+      credentials: { custom },
+    });
+    assert.equal(
+      open("ai").find((entry) => entry.title === "CollectivIQ").detail,
+      expected,
+    );
+  }
+});
 
 test("the Voice page doesn't say ChatGPT hears you when the chosen model can't", () => {
   const { open } = settingsPages({

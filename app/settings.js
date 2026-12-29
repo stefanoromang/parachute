@@ -108,14 +108,12 @@ function aiStatus() {
   if (["here", "ollama", "studio", "minicpm"].includes(id))
     return tr("On {computer}", { computer: here() });
   const saved = prefs.credentials[id];
-  // CollectivIQ's address is always the same, so its name says it all.
-  if (id === "custom")
-    return isCollectivIQ(prefs.customBaseUrl)
-      ? tr("Key saved on {computer}", { computer: here() })
-      : prefs.customBaseUrl;
-  return saved?.env
-    ? tr("Key from {variable}", { variable: saved.env })
-    : tr("Key saved on {computer}", { computer: here() });
+  if (id === "custom" && !isCollectivIQ(prefs.customBaseUrl))
+    return prefs.customBaseUrl;
+  if (saved?.env) return tr("Key from {variable}", { variable: saved.env });
+  return saved?.saved
+    ? tr("Key saved on {computer}", { computer: here() })
+    : tr("No API key configured");
 }
 // Where the sound goes. Only ChatGPT works both ways without a live
 // conversation, so only there it's a choice.
