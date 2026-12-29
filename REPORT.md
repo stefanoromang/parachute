@@ -47,6 +47,8 @@ The [three-platform Rust job at `19f5f23`](https://github.com/stefanoromang/para
 
 **Native smoke fixture:** at `ac46ec4` the [Windows and Ubuntu smoke jobs](https://github.com/stefanoromang/parachute/actions/runs/52622344862) tried to restart the microphone with a scripted DOM `.click()`. Both correctly stayed on the first refusal and the test timed out waiting for the next response. From `2f436e7`, the test explicitly checks that the scripted click does not start a request, then uses a Space key event on the focused button in the disposable Electron window. The app’s gesture requirement is unchanged.
 
+The [Intel run at `b51dab4`](https://github.com/stefanoromang/parachute/actions/runs/52624411357/job/162846777460) passed the speech-onset and Python tests but stopped in a different fixture: a nominally immediate clipboard ownership check used the test’s 50 ms stall timeout under load. `224532d` restores the production deadline for successful fake-clipboard cases and retains the short deadline and explicit late-read checks for stall cases. Only Intel’s test-file concurrency is capped at two; it runs the same formatting command, test glob and product deadlines.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
