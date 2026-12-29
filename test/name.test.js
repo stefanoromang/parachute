@@ -24,9 +24,10 @@ const git = (cwd, ...args) => {
 const grep = (pattern, ...paths) => {
   const found = spawnSync(
     "git",
-    ["grep", "-I", "-n", "-i", "-E", pattern, "--", ...paths],
+    ["grep", "--untracked", "-I", "-n", "-i", "-E", pattern, "--", ...paths],
     { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 },
   );
+  assert.ok(found.status === 0 || found.status === 1, found.stderr);
   return found.stdout.split("\n").filter(Boolean);
 };
 const allowFile = path.join(root, "packaging", "name-allow.txt");
@@ -138,10 +139,14 @@ test("the README says what inspired Parachute, and credits where its code began"
 test("no file calls Parachute a fork", () => {
   // It is told as "inspired by". The license's credit stays, in its own words.
   const said = RegExp("fork" + "(ed)? (of|from) |is a " + "fork", "i");
-  const files = spawnSync("git", ["ls-files", "-z"], {
-    cwd: root,
-    encoding: "utf8",
-  })
+  const files = spawnSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  )
     .stdout.split("\0")
     .filter((file) => /\.(md|js|json|yml|html|css|sh|txt)$/.test(file))
     .filter((file) => file !== "package-lock.json");
@@ -164,6 +169,83 @@ test("the license still names who wrote what Parachute began from", () => {
     /Copyright \(c\) 2026 Stefano Roman and Parachute contributors/,
   );
   assert.match(license, /Permission is hereby granted, free of charge/);
+});
+
+test("Help and its prototype share a localized three-step story and the approved project credit", () => {
+  const source = path.join(root, "app", "help-background.js");
+  assert.ok(fs.existsSync(source), "A single source supplies both readings");
+  for (const file of ["app/help.html", "design/prototype.html"]) {
+    assert.match(
+      fs.readFileSync(path.join(root, file), "utf8"),
+      /src="(?:\.\.\/app\/)?help-background\.js"/,
+    );
+  }
+  const { translate } = require("../app/i18n");
+  const draw = require("node:vm").runInNewContext(
+    fs.readFileSync(source, "utf8") + "\nhelpBackground",
+    {
+      document: { createElement: (tag) => ({ tag }) },
+      Intl,
+    },
+  );
+  const target = () => ({
+    replaceChildren(...children) {
+      this.children = children;
+    },
+  });
+  const words = (s) =>
+    s.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)?.length || 0;
+  for (const [lang, meaning] of [
+    ["en", /Inspired by/],
+    ["ko", /영감/],
+    ["zh-Hans", /灵感/],
+    ["zh-Hant", /靈感/],
+  ]) {
+    const body = target(),
+      credits = target();
+    draw(body, credits, lang, (key, values) => translate(lang, key, values));
+    const [inspiration, provenance] = credits.children.map(
+      (n) => n.textContent,
+    );
+    for (const name of ["Skydive", "Opensky", "Freefall"])
+      assert.ok(inspiration.includes(name));
+    assert.match(inspiration, meaning);
+    assert.match(provenance, /Opensky/);
+    assert.doesNotMatch(inspiration + provenance, /\{\w+\}/);
+    const story = body.children.map((n) => n.textContent).join(" ");
+    if (lang === "en") {
+      assert.equal(inspiration, "Inspired by Skydive, Opensky and Freefall");
+      assert.equal(provenance, "Parachute’s code began from Opensky’s.");
+      const steps = body.children
+        .filter((n) => n.tag === "h3")
+        .map((n) => n.textContent);
+      assert.deepEqual(steps, [
+        "😩 Step 1: The Problem",
+        "💡 Step 2: The Idea",
+        "🚀 Step 3: The Solution Delivered",
+      ]);
+      assert.match(story, /Spoiler:[^😅]+😅/u);
+      const count = words("The story behind it " + story);
+      assert.ok(count >= 200 && count <= 250, `Story has ${count} words`);
+      for (const [i, n] of body.children.entries()) {
+        if (n.tag !== "h3") continue;
+        const [quote, paragraph, tag] = body.children
+          .slice(i + 1, i + 4)
+          .map((x) => x.textContent);
+        assert.match(quote, /^“.+”$/u);
+        assert.ok(words(quote) <= 8);
+        assert.ok(words(paragraph) >= 40 && words(paragraph) <= 60);
+        assert.match(tag, /^[^.]+\. [^.]+\.$/);
+        assert.ok(words(tag) <= 8);
+      }
+      assert.ok(words(body.children.at(-1).textContent) <= 22);
+    } else {
+      const script = lang === "ko" ? /[가-힣]/ : /\p{Script=Han}/u;
+      for (const { textContent } of body.children)
+        assert.match(textContent, script);
+      assert.match(provenance, script);
+    }
+  }
 });
 
 test("what the installers say about the app is in plain letters", () => {

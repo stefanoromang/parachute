@@ -1,0 +1,138 @@
+html {
+  background: var(--color-surface-solid);
+}
+body {
+  overflow: auto;
+  user-select: text;
+}
+main {
+  font-size: var(--size-body);
+  line-height: 1.6;
+  margin-inline: auto;
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+  padding: clamp(var(--space-4), 6vw, var(--space-8));
+}
+h1,
+h2 {
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+h1 {
+  font-size: var(--size-display);
+}
+h1:focus,
+h2[tabindex]:focus {
+  outline: none;
+}
+h2 {
+  font-size: var(--size-title);
+}
+h3,
+dt {
+  font-size: var(--size-body);
+  font-weight: 600;
+}
+a,
+summary {
+  color: var(--color-ice);
+  cursor: pointer;
+  text-underline-offset: 0.15em;
+}
+nav,
+footer,
+.section-title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+nav,
+h2,
+h3 {
+  margin-block-end: var(--space-3);
+}
+nav {
+  margin-block-start: var(--space-3);
+}
+nav a,
+footer a,
+summary {
+  padding-block: var(--space-1);
+}
+section,
+footer {
+  border-block-start: 1px solid var(--color-line);
+  margin-block-start: var(--space-6);
+  padding-block-start: var(--space-6);
+}
+ol {
+  padding-inline-start: var(--space-6);
+}
+li + li,
+p + p,
+dt:not(:first-child),
+details {
+  margin-block-start: var(--space-2);
+}
+li > a {
+  margin-inline-start: 0.25em;
+}
+dt,
+li::marker {
+  font-weight: 600;
+}
+dd,
+p,
+li > span {
+  color: var(--color-text-2);
+}
+dl + p,
+.license {
+  margin-block-start: var(--space-3);
+}
+.section-title {
+  justify-content: space-between;
+  margin-block-end: var(--space-3);
+}
+.section-title h2 {
+  margin: 0;
+  /* A section jump must leave the entire 96px logo beside the title in view. */
+  scroll-margin-block-start: calc(48px + var(--space-4));
+}
+.section-title img {
+  height: auto;
+  max-width: 100%;
+  width: 274px;
+}
+.brand-light,
+:root[data-theme="light"] .brand-dark {
+  display: none;
+}
+:root[data-theme="light"] .brand-light {
+  display: block;
+}
+.license {
+  font-size: var(--size-label);
+}
+#story-body h3 {
+  margin-block: var(--space-6) var(--space-1);
+}
+#story-body blockquote {
+  font-size: var(--size-heading);
+  margin-block-end: var(--space-2);
+}
+#story-body blockquote + p + p {
+  font-weight: 600;
+}
+#story-body p:last-child,
+#project-credit + p {
+  margin-block-start: var(--space-4);
+}
+[id] {
+  scroll-margin-block-start: var(--space-4);
+}
+footer {
+  justify-content: space-between;
+}

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>How to use · Parachute</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="help.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 id="start" tabindex="-1">How to use</h1>
+        <nav aria-label="How to use">
+          <a href="#story">The story behind it</a
+          ><a href="#notice">License and trademarks</a>
+        </nav>
+      </header>
+      <section aria-labelledby="first-request">
+        <h2 id="first-request">Your first request</h2>
+        <ol>
+          <li>
+            Choose a connection in Settings → Your AI. Built-in commands don’t
+            need one.
+          </li>
+          <li>
+            Close private windows before asking your AI about the screen.
+            Settings → Voice shows who hears you.
+          </li>
+          <li>
+            Choose a control mode in Settings. The bar shows the current mode.
+          </li>
+          <li>
+            <span
+              >Search the command guide to see what a phrase does without
+              running it.</span
+            >
+            <a href="bar.html#commands">What you can say</a>
+          </li>
+          <li>
+            Close Settings. Type in the bar and press Send, or use the
+            microphone if available.
+          </li>
+          <li>
+            Answers stay silent unless you turn on Settings → Voice → Spoken
+            answers. Leave it off if others can hear your computer.
+          </li>
+          <li>
+            When asked, check the action before choosing Allow. Stop ends the
+            task but can’t undo a step.
+          </li>
+        </ol>
+        <p>
+          <span
+            >Type “remember” followed by one line. Read it before choosing
+            Allow.</span
+          >
+          <span
+            >Saved instructions go with future requests to whichever AI you
+            choose, even after you switch.</span
+          >
+          <span
+            >Edit or remove saved lines in Settings → More → Instructions.
+            Clearing Activity doesn’t remove them.</span
+          >
+        </p>
+      </section>
+      <section aria-labelledby="modes">
+        <h2 id="modes">Control mode</h2>
+        <dl>
+          <dt>Drive</dt>
+          <dd>
+            Parachute can click and type. Your Ask before setting applies.
+          </dd>
+          <dt>Guide</dt>
+          <dd>
+            Parachute can answer and point things out. It can’t click or type.
+          </dd>
+          <dt>Dry run</dt>
+          <dd>
+            Parachute waits for you to choose Run for each group of steps.
+            Sensitive steps can still need separate approval.
+          </dd>
+        </dl>
+        <p>
+          Choose Cancel if the steps aren’t what you want. Run applies only to
+          the group you just read.
+        </p>
+      </section>
+      <section aria-labelledby="story">
+        <div class="section-title">
+          <h2 id="story" tabindex="-1">The story behind it</h2>
+          <img
+            src="brand/ai-solution-logo-dark.png"
+            class="brand-dark"
+            alt="AI Solution, Powered by CollectivIQ"
+            width="822"
+            height="288"
+          /><img
+            src="brand/ai-solution-logo-light.png"
+            class="brand-light"
+            alt="AI Solution, Powered by CollectivIQ"
+            width="822"
+            height="288"
+          />
+        </div>
+        <div id="story-body"></div>
+      </section>
+      <section aria-labelledby="notice">
+        <div class="section-title">
+          <h2 id="notice" tabindex="-1">License and trademarks</h2>
+          <img
+            src="brand/ai-solution-logo-dark.png"
+            class="brand-dark"
+            alt="AI Solution, Powered by CollectivIQ"
+            width="822"
+            height="288"
+          /><img
+            src="brand/ai-solution-logo-light.png"
+            class="brand-light"
+            alt="AI Solution, Powered by CollectivIQ"
+            width="822"
+            height="288"
+          />
+        </div>
+        <div id="project-credit"></div>
+        <p>
+          You may use, change and share the code under the MIT license. Keep the
+          copyright and permission notices with copies. The software comes
+          without warranty.
+        </p>
+        <p>Copyright (c) 2026 Saad Kamal and Opensky contributors</p>
+        <p>Copyright (c) 2026 Stefano Roman and Parachute contributors</p>
+        <p>
+          The MIT license does not cover the AI Solution logo or the CollectivIQ
+          name. They belong to their owner.
+        </p>
+        <details>
+          <summary>Read the MIT license (English)</summary>
+          <div lang="en" class="license">
+            <p>
+              Permission is hereby granted, free of charge, to any person
+              obtaining a copy of this software and associated documentation
+              files (the "Software"), to deal in the Software without
+              restriction, including without limitation the rights to use, copy,
+              modify, merge, publish, distribute, sublicense, and/or sell copies
+              of the Software, and to permit persons to whom the Software is
+              furnished to do so, subject to the following conditions:
+            </p>
+            <p>
+              The above copyright notice and this permission notice shall be
+              included in all copies or substantial portions of the Software.
+            </p>
+            <p>
+              THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+              EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+              MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+              NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+              HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+              WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+              OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+              DEALINGS IN THE SOFTWARE.
+            </p>
+          </div>
+        </details>
+      </section>
+      <footer>
+        <a href="#start">Back to top</a
+        ><button type="button" id="close-help" class="btn sec">Close</button>
+      </footer>
+    </main>
+    <script src="i18n.js"></script>
+    <script src="help-background.js"></script>
+    <script src="help.js"></script>
+  </body>
+</html>
