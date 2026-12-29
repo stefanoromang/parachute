@@ -61,6 +61,8 @@ On that same revision, [Windows](https://github.com/stefanoromang/parachute/acti
 
 `e48fdf3` changes the manual Intel scroll **fixture only** to capture its own generated Chromium page. It rejects missing, blank, wrong-size or unchanged scroll images and keeps the same 232-frame matrix and detection thresholds. A local headless Chromium comparison using a JavaScript JPEG codec detected **333/336** true scrolls, with **0/1,098** false positives. That is not the hosted Electron result. After the three new frame checks, `npm run check` reported **2,295 passed, 13 skipped, 0 failed**.
 
+The [first Intel attempt at that fixture](https://github.com/stefanoromang/parachute/actions/runs/52629443891/job/162863785435) stopped earlier: an unrelated mocked Mac Accessibility retry test exceeded its host timeout and returned unknown. `5fe2cc5` uses the existing fixture delay injection and asserts the exact 40 ms retry schedule as well as native request and activation counts; no production timeout changed. In a fresh checkout **without the optional submodule**, after `npm ci --ignore-scripts`, `npm run check` again reported **2,295 passed, 13 skipped, 0 failed**; `npm run rust:check` passed and rebuilt the same import-free Wasm.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
