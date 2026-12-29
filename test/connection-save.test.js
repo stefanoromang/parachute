@@ -143,9 +143,7 @@ function session(initial = {}, env = {}, file) {
       isMinimized: () => false,
       show() {},
       focus() {},
-      close() {
-        this.emit("close");
-      }, // Deliberately still alive until “closed”.
+      close() {}, // The native close event may still be pending.
     });
   const open = setup.open.bind(setup);
   setup.open = (step) => {
@@ -178,9 +176,11 @@ function session(initial = {}, env = {}, file) {
     barContents,
     opened,
     fromSetup: (name, ...args) => handlers[name](setupEvent(), ...args),
+    invokeAs: (event, name, ...args) => handlers[name](event, ...args),
     setup,
     navigate: (step, event = setupEvent()) =>
       ipcMain.emit("setup:step", event, step),
+    closeSetup: () => ipcMain.emit("setup:close", setupEvent()),
     checks,
     writes,
     invoke,
@@ -539,6 +539,7 @@ for (const leave of [
   "back",
   "return",
   "close",
+  "native close",
   "new visit",
   "replace window",
   "replace frame",
@@ -546,6 +547,7 @@ for (const leave of [
   test(`a successful setup key check cannot save after ${leave}`, async () => {
     const original = {
       provider: "openai",
+      onboarded: true,
       models: { openai: "current", anthropic: "claude-previous" },
       secret: Buffer.from("existing-fixture").toString("base64"),
       anthropicSecret: Buffer.from("sk-ant-api03-existing").toString("base64"),
@@ -559,7 +561,8 @@ for (const leave of [
       key: "sk-ant-api03-new",
     });
     assert.equal(page.checks.length, 1);
-    if (leave === "close") page.setup.window.close();
+    if (leave === "close") page.closeSetup();
+    else if (leave === "native close") page.setup.window.emit("close");
     else if (leave === "new visit") page.setup.open("key");
     else if (leave === "replace window") {
       page.setup.window.emit("closed");
@@ -583,6 +586,10 @@ for (const leave of [
       setupStep: leave === "back" ? "ai" : "key",
     });
     assert.equal(page.settings().provider, "openai");
+    if (leave === "close") {
+      page.setup.window.emit("closed");
+      assert.equal(await page.invoke("voice", true), undefined);
+    }
     assert.deepEqual(page.clients, []);
   });
 
@@ -602,10 +609,17 @@ test("setup navigation does not cancel a bar check; a current setup key is still
   await assert.rejects(refused, /Refused/);
   assert.equal(page.settings().model, "bar-model");
   const replacement = page.fromSetup("connect", choice);
-  page.navigate("ai", {
-    sender: page.setup.window.webContents,
-    senderFrame: {},
-  });
+  const helper = (page.setup.helper = page.setup.create());
+  for (const event of [
+    { sender: page.setup.window.webContents, senderFrame: {} },
+    { sender: helper.webContents, senderFrame: helper.webContents.mainFrame },
+  ]) {
+    page.navigate("ai", event);
+    await assert.rejects(
+      page.invokeAs(event, "connect", choice),
+      /Unknown window/,
+    );
+  }
   page.checks[2].resolve();
   assert.equal((await replacement).model, choice.model);
   assert.equal(
