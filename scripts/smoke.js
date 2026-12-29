@@ -1568,19 +1568,23 @@ app
           const typing = driver.typing;
           const cursor = screen.getCursorScreenPoint;
           const transcript = Promise.withResolvers();
+          let inferenceSignal;
           const keys = [];
           // The transcript stays pending, so send the full 1.2 seconds of
           // silence in 20 ms blocks before checking the handoff.
-          const speak = () => {
-            for (let i = 0; i < 4 + 60; i++)
-              ipcMain.emit("audio", {}, Buffer.alloc(640, i < 4 ? 8 : 0));
-          };
+          const speak = () =>
+            run(`for (let i = 0; i < 4 + 60; i++)
+            sky.send("audio", new Uint8Array(640).fill(i < 4 ? 8 : 0));`);
           try {
             driver.press = (key) => keys.push(key);
-            const ready = async (url) =>
-              url.endsWith("/health")
-                ? Response.json({ status: "ok" })
-                : transcript.promise;
+            const ready = async (url, options) => {
+              if (url === endpoint("whisper") + "/health")
+                return Response.json({ status: "ok" });
+              assert.equal(url, endpoint("whisper") + "/inference");
+              assert.equal(options.method, "POST");
+              inferenceSignal = options.signal;
+              return transcript.promise;
+            };
             global.fetch = ready;
             target.focus();
             assert(target.isFocused());
@@ -1619,7 +1623,7 @@ app
               });
               const session = await run('sky.invoke("voice")');
               assert.equal(driver.active(), next ? other : null);
-              speak();
+              await speak();
               assert.equal(session, undefined);
               await check(
                 '$("sheet").innerText.includes("Click the window") && !busy',
@@ -1641,13 +1645,25 @@ app
             // Hold transcription open while the user returns to the bar.
             driver.typing = () => false;
             screen.getCursorScreenPoint = () => ({ x: 1, y: 1 });
-            speak();
+            assert.equal(inferenceSignal, undefined);
+            await speak();
             await check('said === "Working"');
+            assert.equal(
+              inferenceSignal?.aborted,
+              false,
+              "Synthetic local transcription must be in flight",
+            );
             secondLaunch([], false);
             assert(bar.isFocused());
             await check(
               'mode === "paused" && said === "Paused. You took over."',
             );
+            assert.equal(
+              inferenceSignal.aborted,
+              true,
+              "Taking over cancels the pending transcription",
+            );
+            assert.deepEqual(keys, []);
           } finally {
             bar.blur = blur;
             driver.press = press;

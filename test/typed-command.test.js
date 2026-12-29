@@ -2365,6 +2365,74 @@ test("a stale Instructions editor cannot replace a newly approved line", async (
   assert.equal(s.saved(), "Original\nApproved");
 });
 
+test("Windows voice recovery accepts a deliberate Try again, but only live bar audio reaches transcription", async (t) => {
+  const { WhisperGateway } = require("../app/vercel");
+  const { endpoint } = require("../app/local-services");
+  let health = 0,
+    listens = 0,
+    transcriptions = 0,
+    signal;
+  const statuses = [];
+  const pending = Promise.withResolvers();
+  class Client extends WhisperGateway {
+    constructor(key, callbacks) {
+      super(key, callbacks, async (url, options) => {
+        if (url === endpoint("whisper") + "/health")
+          return Response.json({ status: ++health === 1 ? "loading" : "ok" });
+        assert.equal(url, endpoint("whisper") + "/inference");
+        assert.equal(options.method, "POST");
+        transcriptions++;
+        signal = options.signal;
+        return pending.promise;
+      });
+    }
+  }
+  const command = loadCommand(
+    t,
+    Client,
+    { typing: () => false },
+    () => ({ x: 1, y: 1 }),
+    {
+      platform: "win32",
+      config: { provider: "chatgpt", localVoice: true },
+      ui: (name, data) => {
+        if (name === "listen") listens++;
+        if (name === "status") statuses.push(data);
+      },
+    },
+  );
+  t.after(() => {
+    command.stop();
+    pending.resolve(Response.json({ text: "" }));
+  });
+  assert.equal(await command.listen(), undefined);
+  const again = command.last().notice.right;
+  assert.deepEqual(again, { label: "Try again", act: "listen" });
+  await command.action("carry");
+  await command.action("retry");
+  assert.equal(listens, 0);
+  await command.action(again.act);
+  assert.equal(listens, 1);
+  assert.equal((await command.listen()).rate, 16000);
+  statuses.length = 0;
+  const speak = (event) => {
+    for (let i = 0; i < 64; i++)
+      command.audio(new Uint8Array(640).fill(i < 4 ? 8 : 0), event);
+  };
+  speak({ sender: undefined, senderFrame: undefined }); // Old smoke: ipcMain.emit("audio", {}, ...)
+  assert.equal(transcriptions, 0);
+  assert.deepEqual(statuses, []);
+  speak(); // The same utterance from the bar's main frame.
+  assert.equal(transcriptions, 1);
+  assert.ok(statuses.includes("Working"));
+  assert.equal(signal.aborted, false);
+  command.stop();
+  assert.equal(signal.aborted, true);
+  speak();
+  assert.equal(transcriptions, 1);
+  assert.equal(health, 2);
+});
+
 test("only the bar’s own frame can supply audio for a local remember request", async (t) => {
   const s = instructionBar(t, { localVoice: true });
   s.submit.bar.isFocused = () => false;
