@@ -291,9 +291,6 @@ async function replay(steps, { guard, run }) {
         missing.set(item, step);
     }
     if (!missing.size) return snapshot;
-    for (const step of stateSteps) {
-      if (step.condition && !required.some((p) => p.step === step) && !stateItem(snapshot.items, step)) return snapshot;
-    }
     const paired = async (strict) => {
       const scan = await read(strict);
       if (
