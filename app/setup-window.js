@@ -380,6 +380,9 @@ class Setup {
     if (this.coach && !this.coach.isDestroyed()) return;
     this.coach = this.create("coach", {
       ...coachPlace(screen.getPrimaryDisplay(), (this.coachHeight = 158)),
+      // X11 window managers can enforce a non-resizable window's original size
+      // even on setBounds. This panel follows both the work area and its text.
+      resizable: process.platform === "linux",
       alwaysOnTop: true,
       skipTaskbar: true,
       ...(mac ? { type: "panel" } : {}),

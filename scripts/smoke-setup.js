@@ -267,26 +267,82 @@ module.exports = async function checkSetup({
     () => guide('$("title").textContent === "Found the text size control?"'),
     "the next result to wait for confirmation",
   );
-  // Every confirmation control must fit even on a narrow portrait screen.
+  // Only the work area is simulated. Read back the actual native/content size
+  // and hit-test the four real controls; a correct requested size isn't proof.
   const match = screen.getDisplayMatching;
   const display = screen.getDisplayMatching(coach.getBounds());
+  const geometry = () => {
+    const buttons = [...document.querySelectorAll("#row button")];
+    return {
+      width: innerWidth,
+      height: innerHeight,
+      bodyHeight: document.body.offsetHeight,
+      buttons: buttons.map((button) => {
+        const { left, top, right, bottom, width, height } =
+          button.getBoundingClientRect();
+        return {
+          left,
+          top,
+          right,
+          bottom,
+          hit:
+            !button.disabled &&
+            width > 0 &&
+            height > 0 &&
+            button.contains(
+              document.elementFromPoint(left + width / 2, top + height / 2),
+            ),
+        };
+      }),
+    };
+  };
   try {
-    for (const width of [320, 240]) {
+    for (const [width, panelWidth] of [
+      [320, 304],
+      [240, 224],
+    ]) {
       screen.getDisplayMatching = () => ({
         ...display,
         workArea: { ...display.workArea, width },
       });
       await guide('sky.send("height", document.body.offsetHeight)');
-      await until(
-        () =>
-          guide(`(() => {
-             return innerWidth <= ${width} && [...$("row").querySelectorAll("button")].every(b => {
-               const r = b.getBoundingClientRect();
-               return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
-             });
-          })()`),
-        `practice controls to fit on a screen ${width} wide`,
-      );
+      let view;
+      try {
+        await until(async () => {
+          view = await guide(`(${geometry})()`);
+          // A fractional display scale can round the native width up by one DIP.
+          const rounding = display.scaleFactor % 1 === 0 ? 0 : 1;
+          return (
+            view.width <= width &&
+            Math.abs(view.width - panelWidth) <= rounding &&
+            view.buttons.length === 4 &&
+            view.buttons.every(
+              (r) =>
+                r.hit &&
+                r.left >= 0 &&
+                r.top >= 0 &&
+                r.right <= view.width &&
+                r.bottom <= view.height,
+            )
+          );
+        }, `practice controls to fit on a screen ${width} wide`);
+      } catch (error) {
+        console.error(
+          "Practice geometry",
+          JSON.stringify({
+            workAreaWidth: width,
+            expectedWidth: panelWidth,
+            scale: display.scaleFactor,
+            native: coach.getBounds(),
+            content: coach.getContentBounds(),
+            resizable: coach.isResizable(),
+            minimum: coach.getMinimumSize(),
+            maximum: coach.getMaximumSize(),
+            view,
+          }),
+        );
+        throw error;
+      }
     }
   } finally {
     screen.getDisplayMatching = match;

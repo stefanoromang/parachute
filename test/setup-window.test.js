@@ -205,6 +205,68 @@ test("the practice panel keeps its width while it follows its text", (t) => {
   assert.equal(screen.listenerCount("display-metrics-changed"), 0);
 });
 
+test("a managed Linux coach can shrink and grow when the work area or card height changes", (t) => {
+  const { workArea } = display;
+  const original = { ...workArea };
+  Object.assign(workArea, { x: 0, y: 0, width: 1200, height: 800 });
+  // Give this module a Linux process without changing the test runner's platform.
+  const file = require.resolve("../app/setup-window");
+  const localRequire = Module.createRequire(file);
+  const linux = require("node:vm").runInNewContext(
+    require("node:fs").readFileSync(file, "utf8") + "\nmodule.exports",
+    {
+      module: { exports: {} },
+      __dirname: require("node:path").dirname(file),
+      process: { platform: "linux" },
+      clearTimeout,
+      require: (name) =>
+        name === "electron"
+          ? { screen, ipcMain: new EventEmitter() }
+          : localRequire(name),
+    },
+  );
+  const setup = new linux.Setup({ guideBar() {} });
+  let bounds;
+  t.after(() => {
+    setup.endCoach();
+    Object.assign(workArea, original);
+  });
+  setup.create = (_, place) => {
+    const { width, height, x, y } = place;
+    bounds = { width, height, x, y };
+    // A WM which honors fixed-size hints keeps the initial size on ConfigureWindow.
+    const resizable = place.resizable === true;
+    return Object.assign(new EventEmitter(), {
+      webContents: new EventEmitter(),
+      isDestroyed: () => false,
+      destroy() {
+        this.emit("closed");
+      },
+      setAlwaysOnTop() {},
+      invalidateShadow() {},
+      getBounds: () => ({ ...bounds }),
+      setBounds(rect) {
+        bounds = resizable ? { ...rect } : { ...rect, width, height };
+      },
+    });
+  };
+  setup.startCoach();
+  for (const [screenWidth, cardHeight, expectedWidth] of [
+    [320, 211, 304],
+    [240, 155, 224],
+    [1200, 146, 660],
+  ]) {
+    workArea.width = screenWidth;
+    setup.fitCoach(cardHeight);
+    assert.deepEqual(
+      [bounds.width, bounds.height],
+      [expectedWidth, cardHeight],
+    );
+    assert.equal(bounds.x, (screenWidth - expectedWidth) / 2);
+    assert.equal(bounds.y, workArea.height - cardHeight - 22);
+  }
+});
+
 // Very large text leaves little room, even on an ordinary laptop. The button
 // that goes on is at the bottom of the window.
 for (const [name, width, height, scale] of [
