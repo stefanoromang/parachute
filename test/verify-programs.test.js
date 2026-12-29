@@ -133,3 +133,47 @@ test("Windows rejects an emulated helper even if its filename is correct", () =>
   header.writeUInt32LE(0xffffffff, 0x3c);
   assert.throws(() => verifyMachine(header, "arm64"), /arm64/);
 });
+
+test("the packaged native CLI must match its destination and the bytes built for it", (t) => {
+  const { verifyCompanion } = require("../scripts/native-companion");
+  const dir = fs.mkdtempSync(join(tmpdir(), "parachute-native-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const resources = join(dir, "resources");
+  const rust = join(resources, "rust");
+  const out = join(rust, "parachute");
+  const staged = join(dir, "vendor", "rust", "linux-x64");
+  fs.mkdirSync(staged, { recursive: true });
+  fs.mkdirSync(rust, { recursive: true });
+  const elf = Buffer.alloc(96);
+  Buffer.from("7f454c46020101", "hex").copy(elf);
+  elf.writeUInt16LE(3, 16);
+  elf.writeUInt16LE(62, 18);
+  const source = join(staged, "parachute");
+  fs.writeFileSync(source, elf);
+  const check = () => verifyCompanion(resources, "linux", "x64", dir);
+  assert.throws(check, /companion|parachute/i);
+  fs.writeFileSync(out, elf, { mode: 0o755 });
+  check();
+  elf[80]++;
+  fs.writeFileSync(out, elf);
+  assert.throws(check, /differs/);
+  elf.writeUInt16LE(183, 18);
+  fs.writeFileSync(out, elf);
+  fs.writeFileSync(source, elf);
+  assert.throws(check, /linux x64/i);
+  elf.writeUInt16LE(62, 18);
+  fs.writeFileSync(out, elf);
+  fs.writeFileSync(source, elf);
+  fs.writeFileSync(join(rust, "unexpected.dll"), "fixture");
+  assert.throws(check, /unexpected|only/i);
+});
+
+test("an unsupported destination never falls back to the host executable", () => {
+  const { buildCompanion } = require("../scripts/native-companion");
+  const different = process.arch === "arm64" ? "x64" : "arm64";
+  assert.throws(
+    () => buildCompanion("unused", process.platform, different),
+    /build.*target/i,
+  );
+  assert.throws(() => buildCompanion("unused", "freebsd", "ia32"), /target/i);
+});

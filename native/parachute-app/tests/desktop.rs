@@ -2,6 +2,7 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -14,11 +15,16 @@ struct Package {
 
 impl Package {
     fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let id = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = env::temp_dir().join(format!("parachute fixture {}-{id}", std::process::id()));
+        let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root = env::temp_dir().join(format!(
+            "parachute fixture {}-{id}-{serial}",
+            std::process::id()
+        ));
         fs::create_dir(&root).unwrap();
         let (resources, host, cli_name) = match env::consts::OS {
             "macos" => (

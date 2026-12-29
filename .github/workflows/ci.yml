@@ -29,18 +29,73 @@ on:
         description: Run only the offline Linux modes, history, help and Orca smoke
         type: boolean
         default: false
+      rust_only:
+        description: Run only Rust and offline adapter checks (overrides other selections)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.everyday_only && '-everyday' || inputs.intel_speech_only && '-intel-speech-only' || inputs.intel_mac_only && '-intel-only' || inputs.arm_mac_only && '-arm-only' || inputs.ubuntu_only && '-ubuntu-only' || '' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.rust_only && '-rust-only' || inputs.everyday_only && '-everyday' || inputs.intel_speech_only && '-intel-speech-only' || inputs.intel_mac_only && '-intel-only' || inputs.arm_mac_only && '-arm-only' || inputs.ubuntu_only && '-ubuntu-only' || '' }}
   cancel-in-progress: true
 
 jobs:
+  rust:
+    name: Rust · ${{ matrix.os }}
+    if: >-
+      github.event_name != 'workflow_dispatch' || inputs.rust_only ||
+      (!inputs.everyday_only && !inputs.intel_speech_only && !inputs.intel_mac_only &&
+       !inputs.arm_mac_only && !inputs.ubuntu_only)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-26-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install the workspace toolchain and Wasm target from rust-toolchain.toml
+        run: |
+          rustup toolchain install --no-self-update
+          rustup component add rustfmt
+      - run: cargo fmt --all -- --check
+      - name: Run native workspace and CLI tests offline
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/parachute-native-tests
+        run: cargo test --workspace --locked --offline
+      - name: Build the native release-profile companion and check its offline output
+        shell: bash
+        run: |
+          node scripts/native-companion.js
+          case "$RUNNER_OS" in
+            Linux) exe=vendor/rust/linux-x64/parachute ;;
+            macOS) exe=vendor/rust/mac-x64/parachute ;;
+            Windows) exe=vendor/rust/win-x64/parachute.exe ;;
+          esac
+          "$exe" check-state checkbox checked true | grep -Fx 'Matched'
+      - name: Compare a clean Wasm build with the bundled module and reject host imports
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/parachute-wasm
+        run: node scripts/rust-core.js --check
+      - name: Exercise the bundled adapter and normal desktop paths on synthetic inputs
+        run: >-
+          node --test test/rust-core.test.js test/languages.test.js test/task-agenda.test.js
+          test/target-check.test.js test/desktop-benchmarks.test.js test/speech-power.test.js
+          test/verify-programs.test.js
+
   desktop:
     name: Desktop · ${{ matrix.os }}
-    if: ${{ !inputs.everyday_only && !inputs.intel_speech_only }}
+    if: ${{ !inputs.rust_only && !inputs.everyday_only && !inputs.intel_speech_only }}
     # Windows compiles the speech server twice.
     timeout-minutes: 30
     strategy:
@@ -197,7 +252,19 @@ jobs:
       - name: Package and inspect application
         # No signing identity here. The app built in this job is inspected and
         # thrown away, never offered as a download.
-        run: npm run pack
+        run: |
+          rustup toolchain install --no-self-update
+          npm run pack
+      - name: Run the verified packaged native CLI without opening Electron
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) exe=(dist/linux-unpacked/resources/rust/parachute) ;;
+            macOS) exe=(dist/mac*/Parachute*.app/Contents/Resources/rust/parachute) ;;
+            Windows) exe=(dist/win-unpacked/resources/rust/parachute.exe) ;;
+          esac
+          test "${#exe[@]}" -eq 1
+          "${exe[0]}" check-state checkbox checked true | grep -Fx 'Matched'
       - name: Launch the built AppImage and archive on X11 and check GNOME relaunch
         if: >-
           runner.os == 'Linux' && runner.environment == 'github-hosted' &&
@@ -249,7 +316,7 @@ jobs:
 
   intel-speech:
     name: Intel Mac · packaged speech
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'stefanoromang/parachute' && inputs.intel_speech_only && !inputs.everyday_only
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'stefanoromang/parachute' && inputs.intel_speech_only && !inputs.everyday_only && !inputs.rust_only
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
@@ -272,13 +339,15 @@ jobs:
           node scripts/check-lockfile.js
           npm ci --ignore-scripts
       - name: Package and inspect the disposable app
-        run: npm run pack
+        run: |
+          rustup toolchain install --no-self-update
+          npm run pack
       - name: Ordinary packaged Whisper test
         run: npm run test:whisper -- dist/mac/Parachute.app/Contents/Resources/whisper
 
   everyday:
     name: Everyday modes and Orca · Linux X11
-    if: github.event_name == 'workflow_dispatch' && inputs.everyday_only && github.repository == 'stefanoromang/parachute'
+    if: github.event_name == 'workflow_dispatch' && inputs.everyday_only && !inputs.rust_only && github.repository == 'stefanoromang/parachute'
     runs-on: ubuntu-22.04
     timeout-minutes: 6
     steps:

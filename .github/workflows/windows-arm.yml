@@ -5,6 +5,11 @@ on:
     paths:
       - .github/workflows/windows-arm.yml
       - package*.json
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - native/**
+      - scripts/native-companion.js
       - app/whisper.js
       - app/on-device.js
       - app/local-vision.js
@@ -45,9 +50,14 @@ jobs:
           node -e "require('node:assert/strict').equal(process.arch,'arm64')"
           node scripts/check-lockfile.js
       - run: npm ci --ignore-scripts
-      - run: node --test test/native-build.test.js test/verify-programs.test.js test/whisper.test.js test/on-device.test.js
+      - run: node --test test/native-build.test.js test/verify-programs.test.js test/whisper.test.js test/setup.test.js
       - name: Build and verify native Electron, Koffi and both local servers
-        run: npm run pack -- --arm64 --publish never
+        run: |
+          rustup toolchain install --no-self-update
+          npm run pack -- --arm64 --publish never
+      - name: Check the packaged ARM64 companion
+        shell: bash
+        run: dist/win-arm64-unpacked/resources/rust/parachute.exe check-state checkbox checked true | grep -Fx 'Matched'
       - name: Recognize Stop and a spoken workflow
         run: npm run test:whisper -- dist/win-arm64-unpacked/resources/whisper
       - name: Check local model startup and missing files

@@ -31,7 +31,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - name: Package the .deb, the AppImage and the archive
-        run: npm run dist:linux
+        run: |
+          rustup toolchain install --no-self-update
+          npm run dist:linux
       - name: Inspect the .deb
         shell: bash
         run: |
@@ -42,6 +44,7 @@ jobs:
           dpkg-deb --field "${deb[0]}" Depends | grep -q xdotool
           dpkg-deb --extract "${deb[0]}" "$RUNNER_TEMP/deb"
           test -x "$RUNNER_TEMP/deb/opt/Parachute/parachute"
+          "$RUNNER_TEMP/deb/opt/Parachute/resources/rust/parachute" check-state checkbox checked true | grep -Fx 'Matched'
           find "$RUNNER_TEMP/deb/usr/share/applications" -name '*.desktop' | grep -q .
       - name: Install the .deb on this Ubuntu and start it once
         shell: bash
@@ -127,7 +130,12 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - name: Build the speech server, the private AI server and the screen helper, then package
-        run: npm run dist:win
+        run: |
+          rustup toolchain install --no-self-update
+          npm run dist:win
+      - name: Check the unpacked native CLI
+        shell: bash
+        run: dist/win-unpacked/resources/rust/parachute.exe check-state checkbox checked true | grep -Fx 'Matched'
       - name: Install the unsigned x64 Setup, verify its first window and uninstall
         if: runner.os == 'Windows' && runner.arch == 'X64' && runner.environment == 'github-hosted' && github.repository == 'stefanoromang/parachute'
         shell: pwsh

@@ -41,7 +41,9 @@ if (flags[0] === "--check") {
     );
 } else {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.copyFileSync(out, dest);
+  // It is app data, not a host executable. Do not inherit rustc's execute bit.
+  fs.writeFileSync(dest, bytes);
+  fs.chmodSync(dest, 0o644);
 }
 console.log(
   `${flags.length ? "Verified" : "Built"} app/rust/parachute-core.wasm (${bytes.length} bytes, no host imports).`,

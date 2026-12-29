@@ -9,7 +9,10 @@
   "scripts": {
     "start": "node scripts/start.js",
     "cli": "node bin/parachute-cli.js",
-    "test": "node --test",
+    "test": "node --test \"test/**/*.test.js\"",
+    "rust:build": "node scripts/rust-core.js",
+    "rust:companion": "node scripts/native-companion.js",
+    "rust:check": "cargo test --workspace --locked --offline && node scripts/rust-core.js --check",
     "pack": "npm run servers && electron-builder --dir --publish never --config.appId=ai.collectiviq.parachute.dev --config.mac.extendInfo.CFBundleDisplayName=\"Parachute Dev\" && node scripts/after-build.js",
     "dist": "npm run servers && electron-builder --dir --publish never && node scripts/after-build.js --installers",
     "servers": "node scripts/whisper.js && node scripts/llama.js && node scripts/windows-helper.js",
@@ -23,7 +26,7 @@
     "bench:voice": "node scripts/bench-voice.js",
     "smoke:browser": "node scripts/run-window.js browser-smoke",
     "smoke": "node scripts/start.js scripts/smoke.js",
-    "check": "prettier --check app scripts test design/*.html design/*.json package.json && node --test",
+    "check": "prettier --check app scripts test design/*.html design/*.json package.json && npm test",
     "design": "node scripts/design.js",
     "design:screens": "node scripts/start.js scripts/design-screens.js",
     "audit:deps": "node scripts/check-dependencies.js && npm audit --include=dev --include=optional --include=peer --audit-level=moderate && npm audit signatures",
@@ -150,10 +153,19 @@
       ]
     },
     "icon": "assets/icon.png",
+    "beforePack": "./scripts/native-companion.js",
     "afterPack": "./scripts/verify-package.js",
     "artifactName": "Parachute-${version}-${os}-${arch}.${ext}",
     "extraResources": [
-      "LICENSE"
+      "LICENSE",
+      {
+        "from": "vendor/rust/${os}-${arch}",
+        "to": "rust",
+        "filter": [
+          "parachute",
+          "parachute.exe"
+        ]
+      }
     ],
     "compression": "normal",
     "toolsets": {

@@ -77,6 +77,82 @@ test("packaging verifies external resources against the build inputs", async (t)
   assert.throws(check, /External resource differs/);
 });
 
+test("packaging requires the import-free Rust core and the complete BUADive notice, even if the checkout is wrong", async (t) => {
+  const verifyPackage = require("../scripts/verify-package");
+  const dir = fs.mkdtempSync(join(tmpdir(), "parachute-rust-package-"));
+  const project = join(dir, "source");
+  const archive = join(dir, "resources", "app.asar");
+  t.after(() => {
+    asar.uncache(archive);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const rust = join(project, "app", "rust");
+  const original = join(__dirname, "..", "app", "rust");
+  fs.cpSync(join(__dirname, "..", "app"), join(project, "app"), {
+    recursive: true,
+  });
+  const write = (base, name, contents) => {
+    const dest = join(base, name);
+    fs.mkdirSync(dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, contents);
+  };
+  write(project, "package.json", JSON.stringify({ main: "app/main.js" }));
+  for (const file of [
+    "node_modules/tesseract-wasm/dist/tesseract-core.wasm",
+    "node_modules/tesseract-wasm/dist/tesseract-core-fallback.wasm",
+    "node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+  ])
+    write(project, file, "fixture");
+  for (const file of ["assets/icon.png", "packaging/omarchy/parachute.lua"]) {
+    write(project, file, "external fixture");
+    write(dirname(archive), file, "external fixture");
+  }
+  // An inert Linux x64 header; exercise the pack hook without executing a file.
+  const elf = Buffer.alloc(64);
+  Buffer.from("7f454c46020101", "hex").copy(elf);
+  elf.writeUInt16LE(3, 16);
+  elf.writeUInt16LE(62, 18);
+  write(project, "vendor/rust/linux-x64/parachute", elf);
+  write(dirname(archive), "rust/parachute", elf);
+  fs.chmodSync(join(dirname(archive), "rust/parachute"), 0o755);
+  const check = async () => {
+    asar.uncache(archive);
+    await asar.createPackageWithOptions(project, archive, {
+      pattern: "/{app/**/*,node_modules/**/*,package.json}",
+      unpack: "**/*.py",
+    });
+    await verifyPackage({
+      appOutDir: dir,
+      electronPlatformName: "linux",
+      arch: require("builder-util").Arch.x64,
+      packager: { projectDir: project },
+    });
+  };
+  const wasm = "parachute-core.wasm";
+  const license = "BUADive-LICENSE.txt";
+  await check();
+  // A valid Wasm module importing env.f. The pack check must not instantiate it.
+  const withImport = Buffer.from(
+    "0061736d0100000001040160000002090103656e7601660000",
+    "hex",
+  );
+  for (const [file, data, error] of [
+    [wasm, null, /parachute-core\.wasm/],
+    [license, null, /BUADive-LICENSE\.txt/],
+    [wasm, withImport, /host imports/i],
+    [license, "MIT License\n", /BUADive-LICENSE\.txt/],
+  ]) {
+    const target = join(rust, file);
+    if (data === null) fs.unlinkSync(target);
+    else fs.writeFileSync(target, data);
+    await assert.rejects(check, error);
+    fs.copyFileSync(join(original, file), target);
+  }
+  await check();
+  fs.unlinkSync(join(project, "app", "main.js"));
+  await assert.rejects(check, /missing app\/main\.js/);
+});
+
 test("the downloaded app must match the release tag and reviewed entry point", async (t) => {
   const { archive } = await fixture(t);
   const manifest = { name: "parachute", main: "app/main.js", version: "1.2.3" };

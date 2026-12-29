@@ -22,16 +22,20 @@ jobs:
       - run: npm run check
       - run: xvfb-run -a npm run smoke
       - name: Package AppImage and portable archive
-        run: npm run dist:linux
+        run: |
+          rustup toolchain install --no-self-update
+          npm run dist:linux
       - name: Check both files and the updater manifest
         run: |
           version=$(node -p 'require("./package.json").version')
           image="Parachute-$version-linux-x64.AppImage"
           "dist/$image" --appimage-extract > /dev/null
           test -x squashfs-root/parachute
+          test -x squashfs-root/resources/rust/parachute
           test -f squashfs-root/resources/app-update.yml
           tar -tzf "dist/Parachute-$version-linux-x64.tar.gz" > "$RUNNER_TEMP/files"
           grep '/resources/app.asar$' "$RUNNER_TEMP/files"
+          grep '/resources/rust/parachute$' "$RUNNER_TEMP/files"
           grep -F "url: $image" dist/latest-linux.yml
           grep -F "sha512: $(openssl dgst -sha512 -binary "dist/$image" | openssl base64 -A)" dist/latest-linux.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

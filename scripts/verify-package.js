@@ -1,8 +1,11 @@
 // Cross-packaging needs the destination's optional Koffi dependency too.
 const { existsSync, openSync, readSync, closeSync } = require("node:fs");
 const { join } = require("node:path");
+const { createHash } = require("node:crypto");
+const { extractFile } = require("@electron/asar");
 const { verifySources, verifyReleaseIdentity } = require("./verify-sources");
 const { verifyPrograms, verifyMachine } = require("./verify-programs");
+const { verifyCompanion, verifyCompanionFile } = require("./native-companion");
 module.exports = async ({
   appOutDir,
   electronPlatformName,
@@ -20,6 +23,7 @@ module.exports = async ({
         )
       : join(appOutDir, "resources");
   verifyResources(root, electronPlatformName, cpu, packager.projectDir);
+  verifyCompanion(root, electronPlatformName, cpu, packager.projectDir);
 };
 
 // Recheck what was downloaded using the same checks as the build hook.
@@ -31,14 +35,17 @@ if (require.main === module) {
     tag,
   );
   verifyResources(root, process.platform, process.arch, join(__dirname, ".."));
+  // Downloaded, signed binaries are checked by the separate platform release verifier.
+  verifyCompanionFile(root, process.platform, process.arch);
   console.log(
     "Packaged app code, assets and entry point match the release checkout.",
   );
 }
 
 function verifyResources(root, electronPlatformName, cpu, projectDir) {
+  const archive = join(root, "app.asar");
   const entries = verifySources(
-    join(root, "app.asar"),
+    archive,
     projectDir,
     electronPlatformName === "linux"
       ? ["assets/icon.png", "packaging/omarchy/parachute.lua"]
@@ -90,6 +97,16 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
     if (!entries.includes(file))
       throw Error("Missing application file: " + file);
   }
+  const wasm = extractFile(archive, "app/rust/parachute-core.wasm", false);
+  if (WebAssembly.Module.imports(new WebAssembly.Module(wasm)).length)
+    throw Error("The packaged Rust core must have no host imports.");
+  // LICENSE at BUADive 0a22885a; verifying a package needs no submodule checkout.
+  const notice = extractFile(archive, "app/rust/BUADive-LICENSE.txt", false);
+  if (
+    createHash("sha256").update(notice).digest("hex") !==
+    "763526609fa9fc73aeddd6b282c238a832d4afd97b260661b91725a158c81522"
+  )
+    throw Error("BUADive-LICENSE.txt differs from the pinned license.");
   if (electronPlatformName === "linux") {
     for (const name of ["gnome-portal.py", "pipewire.py"])
       if (!existsSync(join(root, "app.asar.unpacked", "app", name)))
