@@ -788,7 +788,12 @@ class Guard {
   async before(
     step,
     check,
-    { requireReview = false, reviewCost = false, background = false } = {},
+    {
+      requireReview = false,
+      reviewCost = false,
+      background = false,
+      onDispatch,
+    } = {},
   ) {
     const { signal, observation, capture } = this;
     this.cached = null;
@@ -1087,6 +1092,7 @@ class Guard {
         if (observation?.beforeInput) await observation.beforeInput();
         signal.throwIfAborted();
         if (paused) throw paused;
+        onDispatch?.();
         return this.access.run("press", {
           ...target,
           check: verify,

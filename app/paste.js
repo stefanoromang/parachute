@@ -63,7 +63,7 @@ async function owns(place, token, limit = LIMIT) {
 
 async function paste(
   text,
-  { places, ClipboardItem, beforeSend, send, signal, limit },
+  { places, ClipboardItem, beforeSend, send, signal, limit, onWrite },
 ) {
   let saved;
   signal?.throwIfAborted();
@@ -84,6 +84,7 @@ async function paste(
   try {
     for (const place of places) {
       signal?.throwIfAborted();
+      onWrite?.();
       await place.write([
         new ClipboardItem({
           "text/plain": text,

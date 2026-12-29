@@ -1831,7 +1831,11 @@ test("opening Settings while voice connects never opens the microphone", async (
 
 test("Carry on with no transcript resumes the same live microphone", async (t) => {
   const track = { stop: t.mock.fn() };
-  const start = t.mock.fn(async () => ({ rate: 24000, capture: false }));
+  const start = t.mock.fn(async () => ({
+    rate: 24000,
+    capture: false,
+    voiceSession: 4,
+  }));
   const { submit, ui, get, sent, processors } = loadBar({
     invoke: start,
     getUserMedia: async () => ({
@@ -1849,14 +1853,19 @@ test("Carry on with no transcript resumes the same live microphone", async (t) =
   assert.equal(get("carry").hidden, false);
   get("carry").onclick();
   assert.deepEqual(sent.splice(0), [["next", "carry", 17]]);
-  // With no words to replay the main process asks the bar to listen.
-  await ui("listen");
+  await ui("continueListening", 3);
+  assert.equal(
+    get("carry").hidden,
+    false,
+    "a previous mic cannot continue this one",
+  );
+  await ui("continueListening", 4);
   assert.equal(get("carry").hidden, true);
   assert.equal(get("wave").hidden, false);
   assert.equal(get("stop").hidden, false);
   assert.equal(get("live").textContent, "Listening");
   await ui("partial", "scroll");
-  await ui("listen");
+  await ui("continueListening", 4);
   assert.equal(get("words").textContent, "scroll");
   assert.equal(start.mock.callCount(), 1);
   assert.equal(processors.length, 1);
@@ -1865,6 +1874,12 @@ test("Carry on with no transcript resumes the same live microphone", async (t) =
   processors[0].port.onmessage({ data });
   get("stop").onclick();
   await ui("reset");
+  await ui("continueListening", 4);
+  assert.equal(
+    start.mock.callCount(),
+    1,
+    "a late UI transition cannot reopen the mic",
+  );
   processors[0].port.onmessage({ data });
   assert.deepEqual(sent, [["audio", data], ["stop"]]);
   assert.equal(track.stop.mock.callCount(), 1);

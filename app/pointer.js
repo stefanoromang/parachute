@@ -23,7 +23,7 @@ class Pointer {
   }
   // `act` sends the input. It runs at most once, right after the last check.
   // `rest` is how long the pointer stays there first.
-  async borrow(target, check, act, rest = 15) {
+  async borrow(target, check, act, rest = 15, onMove) {
     await this.free(check);
     const home = this.cursor();
     const place = this.toScreen(target);
@@ -33,6 +33,7 @@ class Pointer {
       await check();
       if (this.driver.pressing?.()) throw Error("Paused · You took control");
     };
+    onMove?.();
     await this.driver.move(place);
     try {
       // Windows can keep it there, whatever the hand does.

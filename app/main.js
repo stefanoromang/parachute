@@ -514,9 +514,15 @@ const agenda = new TaskAgenda();
 let followUp,
   offerSequence = 0;
 let request,
-  acted = false;
+  acted = false,
+  sentWithoutWords = false;
+function markRequestSent() {
+  if (request) request.possiblySent = true;
+  else sentWithoutWords = true;
+}
 function rememberRequest(text, spokenTurn) {
   followUp = undefined;
+  sentWithoutWords = false;
   request = {
     text,
     spokenTurn,
@@ -1259,10 +1265,7 @@ function settings() {
     startAtLoginError: loginStatus.error,
     startedAtLogin,
     voice: config.voice !== false,
-    autoListen: listensOnOpen(config, {
-      voiceHere: !!whisper,
-      direct: hearsDirectly(),
-    }),
+    autoListen: automaticVoiceAllowed(),
     packagedVoice: !!whisper,
     onboarded: !!config.onboarded,
     setupStep: config.setupStep || "",
@@ -2354,6 +2357,8 @@ function interruptedOutcome() {
     guard.unverified ||
     guard.unverifiedClick ||
     guard.unverifiedLaunch ||
+    request?.possiblySent ||
+    sentWithoutWords ||
     request?.readOnly
   ))
     return;
@@ -2373,6 +2378,7 @@ function interruptedOutcome() {
 }
 function endSession(message = "") {
   const outcome = message && interruptedOutcome();
+  sentWithoutWords = false;
   // Null discards Carry and Retry; undefined would let a retry open the mic.
   if (!message) request = null;
   windowOnly.clear();
@@ -3305,6 +3311,14 @@ async function execute(
     signal.throwIfAborted();
     if (!ready) throw Error("Paused · You took control");
   }
+  // A helper can send input and then lose its reply, or its first verification
+  // frame can fail. No subsequent provider error may turn that into a replay.
+  const owner = request;
+  const markSent = () => {
+    signal.throwIfAborted();
+    if (owner !== request) throw Error("Cancelled");
+    markRequestSent();
+  };
   const usePixels =
     windows &&
     (!!resolveStep ||
@@ -3563,6 +3577,7 @@ async function execute(
             requireReview: !!resolveStep,
             reviewCost: dry,
             background,
+            onDispatch: markSent,
           });
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
@@ -3624,6 +3639,7 @@ async function execute(
       const double = a === "double_click" ? 2 : 1;
       // Windows tells that a button went down, not how often.
       starts({ clicks: mac ? double : 1 });
+      markSent();
       await driver.click(place, a === "right_click" ? "right" : "left", double);
       hand.at = performance.now();
       // Look once, so the next press counts by itself.
@@ -3682,6 +3698,7 @@ async function execute(
       if (previewTarget) await previewTarget();
       if (waitInput) await check();
       signal.throwIfAborted();
+      markSent();
       await clipboard.write([new ClipboardItem({ "image/png": image })]);
       result = localOnly ? tr("Screenshot copied") : "Screenshot copied";
       continue;
@@ -3691,6 +3708,7 @@ async function execute(
       if (previewTarget) await previewTarget();
       if (waitInput) await check();
       signal.throwIfAborted();
+      markSent();
       ui("record", s.seconds);
       const data = await media("record", s.seconds);
       if (token !== epoch) return;
@@ -3710,6 +3728,7 @@ async function execute(
       if (previewTarget) await previewTarget();
       if (waitInput) await check();
       signal.throwIfAborted();
+      markSent();
       if (localOnly) {
         await openLocal(s.text, signal);
         returned = null;
@@ -3756,6 +3775,7 @@ async function execute(
         if (mac) {
           // Nothing comes forward while they are dragging.
           await pointer.free(before.verify ?? check);
+          markSent(); // Bringing a window forward is itself visible input.
           if (await bringForward(at, { signal, delay }))
             await guard.cameForward(before, s);
         }
@@ -3769,6 +3789,7 @@ async function execute(
           if (waitInput) await finalPointer(place);
           signal.throwIfAborted();
           waitInput = null;
+          markSent();
           return driver.scroll(s.dy);
         }
         tapPointer();
@@ -3780,6 +3801,7 @@ async function execute(
           before.verify ?? check,
           send,
           windows && a === "scroll" ? wheelRest : undefined,
+          markSent,
         );
         arrived = true;
       } else {
@@ -3792,7 +3814,10 @@ async function execute(
         }
         // Hovering only works while the real pointer stays there.
         if (pointerInput) await send(pointer.toScreen(at));
-        else await driver.move(pointer.toScreen(at));
+        else {
+          markSent();
+          await driver.move(pointer.toScreen(at));
+        }
       }
     } else if (p) {
       steering = false;
@@ -3817,6 +3842,7 @@ async function execute(
         if (landing) await guard.recheck(before, s);
         await check();
         last = landing ? p : next;
+        markSent();
         await driver.move(compositor ? last : screen.dipToScreenPoint(last));
         if (landing) break;
         if (frames > 1) await delay(12);
@@ -3862,6 +3888,7 @@ async function execute(
         // The X server counts this wheel as activity. Keep normal outcome and
         // takeover checks, not the idle interval that ended at this dispatch.
         waitInput = null;
+        markSent();
         await driver.scroll(s.dy);
       }
       // It arrived. Where the mouse goes now makes no difference to it.
@@ -3879,6 +3906,7 @@ async function execute(
         globalShortcut.isRegistered("Escape");
       if (sendEscape) globalShortcut.unregister("Escape");
       try {
+        markSent();
         await driver.press(s.text, signal, target);
         // A text expander or a keyboard remapper looks at each key first and
         // passes it on a moment later. Until then, our shortcut would catch it
@@ -3902,6 +3930,7 @@ async function execute(
         places: [clipboard, clipboard.selection],
         ClipboardItem,
         signal,
+        onWrite: markSent,
         beforeSend: async () => {
           await delay(60);
           await checkKeys();
@@ -3927,6 +3956,7 @@ async function execute(
           return delay(ms);
         },
         target,
+        markSent,
       );
     else if (a === "type" && linux && driver.keyboardTarget) {
       // These desktops deliver each key to the current window. Never
@@ -3943,6 +3973,7 @@ async function execute(
           signal.throwIfAborted();
           // X11 can wait again to prepare a keymap. Keep the strict checks
           // through its last callback; its own first key then ends the wait.
+          markSent();
           await driver.type(
             character,
             signal,
@@ -3968,6 +3999,7 @@ async function execute(
             : [s.text]) {
         await checkKeys();
         if (beforeText) await checkText();
+        markSent();
         await driver.type(chunk, signal);
         await delay(mac ? macRest(chunk) : 12);
       }
@@ -4437,7 +4469,14 @@ ipcMain.on("audio", (event, bytes) => {
   if (reviewing()) answer?.audio(bytes);
   else live?.audio(bytes);
 });
-function voiceOfferCurrent(offer, event, id) {
+function automaticVoiceAllowed() {
+  return (
+    configured() &&
+    listensOnOpen(config, { voiceHere: !!whisper, direct: hearsDirectly() }) ===
+      true
+  );
+}
+function voiceOfferCurrent(offer, event, id, sameMicrophone = false) {
   return (
     !!offer &&
     offer.id === id &&
@@ -4451,7 +4490,7 @@ function voiceOfferCurrent(offer, event, id) {
     bar.isFocused() &&
     !busy &&
     !waiting &&
-    !voice &&
+    voice === sameMicrophone &&
     !reviewing() &&
     readingSession === undefined &&
     executing === undefined &&
@@ -4465,7 +4504,25 @@ function voiceOfferCurrent(offer, event, id) {
   );
 }
 ipcMain.handle("voice", async (event, automatic = false, trialId, retryId) => {
-  if (event.sender !== bar?.webContents) return;
+  if (event.sender !== bar?.webContents || typeof automatic !== "boolean")
+    return;
+  if (
+    automatic &&
+    (!fromBar(event) ||
+      !bar.isVisible() ||
+      !bar.isFocused() ||
+      !config.onboarded ||
+      busy ||
+      voice ||
+      waiting ||
+      reviewing() ||
+      setup?.active ||
+      setup?.trial ||
+      followUp ||
+      !automaticVoiceAllowed() ||
+      !["ready", "test"].includes(permissionState().mic))
+  )
+    return;
   // A delayed trial request must never open a regular voice session.
   if (trialId !== undefined && (!setup?.trial || trialId !== setup.trialId))
     return;
@@ -4516,6 +4573,7 @@ ipcMain.handle("voice", async (event, automatic = false, trialId, retryId) => {
   }
 });
 async function startListening(requested, automatic) {
+  if (requested !== epoch || (automatic && !automaticVoiceAllowed())) return;
   if (instructionReview && !instructionReview.aborted) return;
   if (windowOnly.active) {
     if (!automatic)
@@ -4544,12 +4602,19 @@ async function startListening(requested, automatic) {
     if (automatic) return;
     throw Error("Voice stopped. Check your microphone and try again.");
   }
-  if (requested !== epoch) return;
+  if (requested !== epoch || (automatic && !automaticVoiceAllowed())) return;
   request = undefined;
+  sentWithoutWords = false;
   driver.beginInput?.();
   guard.access.warm?.();
   waiting = true;
   const client = connect();
+  const stillWanted = () => {
+    if (requested !== epoch || live !== client) return false;
+    if (!automatic || automaticVoiceAllowed()) return true;
+    stop(); // Permission changed while this client was becoming ready.
+    return false;
+  };
   if (requested !== epoch) return;
   if (!client.speech?.recognize) numbers.clear();
   if (client.voiceReady) {
@@ -4566,7 +4631,7 @@ async function startListening(requested, automatic) {
     try {
       await client.voiceReady();
     } catch (error) {
-      if (requested !== epoch) return;
+      if (!stillWanted()) return;
       // The voice handler reports other failures only while this request is
       // current. Stopping here would make the failure look like a cancellation.
       if (!(error instanceof WhisperUnavailable)) throw error;
@@ -4580,7 +4645,7 @@ async function startListening(requested, automatic) {
       return;
     }
     // A newer request may be running by now.
-    if (requested !== epoch) return;
+    if (!stillWanted()) return;
     busy = false;
   }
   const target = origin();
@@ -4594,7 +4659,7 @@ async function startListening(requested, automatic) {
     // Stop closes the GNOME session that release() was waiting for.
     if (requested === epoch) throw e;
   }
-  if (requested !== epoch) return;
+  if (!stillWanted()) return;
   // Windows wouldn't let go of the bar at first. Make sure that the window
   // people came from has the keyboard. A later refocus still interrupts.
   if (!released) {
@@ -4710,12 +4775,15 @@ async function waylandCommand(event, input) {
               throw Error("Paused · The target changed. Ask again.");
             signal.throwIfAborted();
           }
-          if (step.action === "open") await openLocal(step.text, guard.signal);
-          else mark(step);
+          if (step.action === "open") {
+            markRequestSent();
+            await openLocal(step.text, guard.signal);
+          } else mark(step);
         } else {
           if (previous?.error) throw previous.error;
           if (!previous)
             throw Error("Focus a window before opening Parachute.");
+          markRequestSent();
           await wayland.send(step, previous, guard.signal, () => {
             if (!bar.isFocused() || !previous)
               throw Error("Paused · The target changed. Ask again.");
@@ -5332,9 +5400,14 @@ ipcMain.on("next", (event, act, noticeId) => {
     followUp.owner !== request
   )
     return;
-  if (act === "listen") {
+  if (act === "listen" || (!lesson && request === undefined)) {
     const offer = followUp;
     followUp = undefined;
+    if (act !== "listen" && voice) {
+      if (voiceOfferCurrent(offer, event, noticeId, true))
+        ui("continueListening", voiceSession);
+      return;
+    }
     if (!voiceOfferCurrent(offer, event, noticeId)) return;
     // Carry the same decision across the renderer round trip; Stop or changing
     // providers before voice IPC arrives still prevents access to the mic.
@@ -5345,9 +5418,7 @@ ipcMain.on("next", (event, act, noticeId) => {
     return;
   followUp = undefined;
   // A stale retry for a local lesson must not reopen the microphone.
-  if (lesson || request === null) return;
-  // A live conversation has no words to repeat.
-  if (!request) return ui("listen");
+  if (lesson || !request) return;
   request.parkable = false; // A continuation is not a new direct bar submission.
   const { text, number } = request;
   if (request.inspect) {

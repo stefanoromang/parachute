@@ -1105,6 +1105,11 @@ sky.on("ui", async (name, data) => {
       }
       refresh();
       break;
+    case "continueListening":
+      // This event is only a UI transition for the microphone already open.
+      if (voice && data === voiceSession && mode === "paused")
+        show("listening");
+      break;
     case "listen":
       if (data && typeof data === "object") {
         if (!voice && Number.isSafeInteger(data.retry))

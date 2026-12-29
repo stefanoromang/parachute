@@ -266,7 +266,7 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
   const load = createRequire(filename);
   const boot = compileFunction(
     readFileSync(filename, "utf8") +
-      `\nconfig = { provider: "google", reviewMode: "all" };
+      `\nconfig = { provider: "google", reviewMode: "all", onboarded: true, autoListen: true };
       bar = state.bar;
       locale = state.locale;
       previous = "editor";

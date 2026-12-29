@@ -131,12 +131,16 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
     });
     stub("../app/controls/window-mac", options.macSource);
   }
-  const { sharesNames, saveConfig } = require("../app/providers");
+  const {
+    sharesNames,
+    saveConfig,
+    listensOnOpen,
+  } = require("../app/providers");
   stub("../app/providers", {
     sharesNames,
     saveConfig,
     credentials: () => ({}),
-    listensOnOpen: () => false,
+    listensOnOpen,
     takeProviderEnvironment: () => ({}),
     desktopProvider: (config) =>
       config.provider || (options.offline ? undefined : "chatgpt"),
@@ -223,6 +227,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
         fakeBar.stepped = () => (acted = true);
       }
       fakeBar.listening = () => (voice = true);
+      fakeBar.takeover = () => finish("Paused. You took over.", "paused");
       fakeBar.canStop = () => presenceState().busy;
       fakeBar.busy = () => busy;
       fakeBar.uncertain = () => {
@@ -327,6 +332,11 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
       false,
       undefined,
       offerId,
+    );
+  submit.autoListen = (event = {}) =>
+    handles.get("voice")(
+      { sender: webContents, senderFrame: webContents.mainFrame, ...event },
+      true,
     );
   submit.speechEnded = (id, event = {}) =>
     ipcMain.emit(
@@ -3495,6 +3505,150 @@ test("a provider's Paused sentence is ordinary text, not a host interruption", a
   const message = "Paused · This is a heading on the page.";
   await s.client.done(message);
   assert.deepEqual(s.submit.last(), { kind: "reply", text: message });
+});
+
+test("failure in the first read after dispatch cannot replay a driver key or a native press", async (t) => {
+  for (const native of [false, true]) {
+    let sent = 0,
+      postReads = 0;
+    const s = modeDesktop(t, "drive", {
+      driver: {
+        press: () => {
+          sent++;
+        },
+      },
+      options: {
+        media: () =>
+          sent
+            ? (postReads++, { error: "Fixture frame unavailable" })
+            : "before",
+      },
+    });
+    s.onNativePress = () => {
+      sent++;
+    };
+    s.accept = true;
+    await s.send("Read this screen");
+    const frame = await s.client.frame();
+    await s.client.observe(frame, false);
+    const task = native
+      ? { action: "click", x: 130, y: 81, effect: "none" }
+      : { action: "press", text: "enter", effect: "send" };
+    await assert.rejects(
+      s.client.bind(frame)([task]),
+      /Fixture frame unavailable/,
+    );
+    assert.equal(sent, 1);
+    assert.equal(
+      postReads,
+      1,
+      "after-read failed before a Guard outcome existed",
+    );
+    s.client.error("Fixture frame unavailable");
+    const offer = s.submit.last();
+    assert.equal(offer.notice.right.label, "Look again");
+    await s.submit.action("retry", {}, offer.offerId);
+    await s.submit.action("carry", {}, offer.offerId);
+    await assert.rejects(s.client.act([task]), /only checks/);
+    assert.equal(sent, 1);
+  }
+});
+
+test("AUTO voice uses current main preferences and never connects when cancelled or unconfigured", async (t) => {
+  let clients = 0,
+    closes = 0;
+  const gate = Promise.withResolvers(),
+    entered = Promise.withResolvers();
+  class Client {
+    constructor() {
+      clients++;
+    }
+    async voiceReady() {
+      if (clients === 1 && config.autoListen === true) {
+        entered.resolve();
+        await gate.promise;
+      }
+    }
+    close() {
+      closes++;
+    }
+  }
+  const config = {
+    provider: "chatgpt",
+    localVoice: true,
+    onboarded: true,
+    autoListen: false,
+  };
+  const s = loadCommand(t, Client, {}, undefined, {
+    platform: "linux",
+    config,
+    offline: true,
+  });
+  t.after(s.stop);
+  s.bar.isFocused = () => true;
+  s.bar.hide = () => {};
+  s.bar.showInactive = () => {};
+  assert.equal(await s.autoListen(), undefined);
+  assert.equal(clients, 0);
+  config.autoListen = true;
+  config.provider = null;
+  assert.equal(await s.autoListen(), undefined);
+  assert.equal(s.last(), undefined, "no setup prompt, error, or capture");
+  config.provider = "chatgpt";
+  assert.equal(await s.autoListen({ senderFrame: {} }), undefined);
+  assert.equal(clients, 0);
+  const starting = s.autoListen();
+  await entered.promise;
+  config.autoListen = false;
+  gate.resolve();
+  assert.equal(
+    await starting,
+    undefined,
+    "revoking the setting during readiness retires the connection and capture",
+  );
+  assert.equal(closes, 1);
+  assert.equal(s.bar.busy(), false);
+  assert.ok(
+    (await s.listen()).voiceSession > 0,
+    "explicit mic does not need auto-listen",
+  );
+});
+
+test("Carry without words keeps its existing microphone or binds a stopped-mic restart to the offer", async (t) => {
+  const events = [];
+  let clients = 0,
+    callbacks;
+  class Client {
+    constructor(_, c) {
+      clients++;
+      callbacks = c;
+    }
+    close() {}
+  }
+  const s = loadCommand(t, Client, {}, undefined, {
+    platform: "linux",
+    config: { provider: "chatgpt", localVoice: true },
+    ui: (name, data) => {
+      if (name === "listen" || name === "continueListening")
+        events.push([name, data]);
+    },
+  });
+  t.after(s.stop);
+  s.bar.isFocused = () => true;
+  s.bar.hide = () => {};
+  s.bar.showInactive = () => {};
+  const mic = await s.listen();
+  s.bar.takeover();
+  await s.action("carry");
+  assert.deepEqual(events, [["continueListening", mic.voiceSession]]);
+  assert.equal(clients, 1);
+  callbacks.error("Paused · You took control");
+  const id = s.last().offerId;
+  await s.action("carry");
+  assert.deepEqual(events.at(-1), ["listen", { retry: id }]);
+  s.stop();
+  assert.equal(await s.listen(id), undefined);
+  assert.equal(clients, 1, "the stale handoff cannot start a microphone");
 });
 
 test("an old provider retry cannot repeat a separately approved browser click", async (t) => {
