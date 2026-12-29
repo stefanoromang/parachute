@@ -373,7 +373,10 @@ test("a short voice onset at the end of a pause can continue after a quiet block
     client.workflow = async (text) => void heard.push(text);
     input(60 - onset);
     await tick();
-    input(onset, true);
+    assert.equal(signals[0].aborted, false);
+    input(1, true);
+    assert(signals[0].aborted); // The first returning block cancels the old guess.
+    input(onset - 1, true);
     input(1);
     await tick();
     assert.deepEqual(heard, []);
