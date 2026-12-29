@@ -97,11 +97,19 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
     if (!entries.includes(file))
       throw Error("Missing application file: " + file);
   }
-  const wasm = extractFile(archive, "app/rust/parachute-core.wasm", false);
+  const wasm = extractFile(
+    archive,
+    join("app", "rust", "parachute-core.wasm"),
+    false,
+  );
   if (WebAssembly.Module.imports(new WebAssembly.Module(wasm)).length)
     throw Error("The packaged Rust core must have no host imports.");
   // LICENSE at BUADive 0a22885a; verifying a package needs no submodule checkout.
-  const notice = extractFile(archive, "app/rust/BUADive-LICENSE.txt", false);
+  const notice = extractFile(
+    archive,
+    join("app", "rust", "BUADive-LICENSE.txt"),
+    false,
+  );
   if (
     createHash("sha256").update(notice).digest("hex") !==
     "763526609fa9fc73aeddd6b282c238a832d4afd97b260661b91725a158c81522"
