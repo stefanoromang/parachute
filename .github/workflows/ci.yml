@@ -17,6 +17,10 @@ on:
         description: Run only the Intel Mac packaged speech check (everyday takes precedence)
         type: boolean
         default: false
+      intel_scroll_only:
+        description: Run only the generated-page scroll benchmark on a hosted Intel Mac
+        type: boolean
+        default: false
       arm_mac_only:
         description: Run only the Apple silicon checks on the standard macOS 15 ARM64 image
         type: boolean
@@ -38,7 +42,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.rust_only && '-rust-only' || inputs.everyday_only && '-everyday' || inputs.intel_speech_only && '-intel-speech-only' || inputs.intel_mac_only && '-intel-only' || inputs.arm_mac_only && '-arm-only' || inputs.ubuntu_only && '-ubuntu-only' || '' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.rust_only && '-rust-only' || inputs.everyday_only && '-everyday' || inputs.intel_speech_only && '-intel-speech-only' || inputs.intel_scroll_only && '-intel-scroll' || inputs.intel_mac_only && '-intel-only' || inputs.arm_mac_only && '-arm-only' || inputs.ubuntu_only && '-ubuntu-only' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -47,7 +51,7 @@ jobs:
     if: >-
       github.event_name != 'workflow_dispatch' || inputs.rust_only ||
       (!inputs.everyday_only && !inputs.intel_speech_only && !inputs.intel_mac_only &&
-       !inputs.arm_mac_only && !inputs.ubuntu_only)
+       !inputs.arm_mac_only && !inputs.ubuntu_only && !inputs.intel_scroll_only)
     strategy:
       fail-fast: false
       matrix:
@@ -95,7 +99,7 @@ jobs:
 
   desktop:
     name: Desktop · ${{ matrix.os }}
-    if: ${{ !inputs.rust_only && !inputs.everyday_only && !inputs.intel_speech_only }}
+    if: ${{ !inputs.rust_only && !inputs.everyday_only && !inputs.intel_speech_only && !inputs.intel_scroll_only }}
     # Windows compiles the speech server twice.
     timeout-minutes: 30
     strategy:
@@ -323,8 +327,8 @@ jobs:
           fi
 
   intel-speech:
-    name: Intel Mac · packaged speech
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'stefanoromang/parachute' && inputs.intel_speech_only && !inputs.everyday_only && !inputs.rust_only
+    name: ${{ inputs.intel_speech_only && 'Intel Mac · packaged speech' || 'Intel Mac · scroll images' }}
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'stefanoromang/parachute' && (inputs.intel_speech_only || inputs.intel_scroll_only) && !inputs.everyday_only && !inputs.rust_only
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
@@ -347,11 +351,16 @@ jobs:
           node scripts/check-lockfile.js
           npm ci --ignore-scripts
       - name: Package and inspect the disposable app
+        if: inputs.intel_speech_only
         run: |
           rustup toolchain install --no-self-update
           npm run pack
       - name: Ordinary packaged Whisper test
+        if: inputs.intel_speech_only
         run: npm run test:whisper -- dist/mac/Parachute.app/Contents/Resources/whisper
+      - name: Check real scrolls and false positives on the generated pages
+        if: ${{ inputs.intel_scroll_only && !inputs.intel_speech_only }}
+        run: npm run bench:scroll
 
   everyday:
     name: Everyday modes and Orca · Linux X11
