@@ -1,6 +1,18 @@
-# Parachute: first-use verification
+# Parachute: product verification
 
-**Scope:** connecting a model, practice feedback, appearance, the command guide and checking for updates. Speed is outside the rating. An installer artifact, a synthetic desktop test and a real task with a chosen AI are different pieces of evidence.
+**Everyday controls and first use. Provisional product score: 8.25/10, up from 7.5/10.** Speed is excluded. Both selected models completed the practice task. Guide, Dry run, local Activity, Remember and opt-in spoken answers have been exercised with synthetic inputs. Verification of a permission-preserving Mac upgrade and complete first-use journeys on installed devices is still outstanding.
+
+| Criterion (2 points each) | First use | Everyday controls | What earns the current score |
+|---|---:|---:|---|
+| Installation readiness | 1.50 | 1.50 | Ubuntu installed and started the `.deb`; the Intel Mac signing fixture preserved identity across replacement. Neither establishes a real Mac permission-preserving upgrade. |
+| Real-AI task reliability | 1.00 | 1.50 | GPT-6.1 Terra and local Qwen4 each clicked once and read the correct random receipt. One independently checked task per model does not establish long-task reliability. |
+| User control and privacy | 1.75 | 1.75 | Guide blocks input; Dry run rechecks the approved target and retains separate sensitive-action reviews. Stop retires a pending retry. Native focus return still needs wider coverage. |
+| First use and accessibility | 1.75 | 1.75 | Keyboard, contrast, Help and reduced-motion checks passed on the tested pages. A coordinate-only approval can still lack a control name a screen reader could announce. |
+| Everyday features | 1.50 | 1.75 | Activity, CSV/PDF, reviewed instructions and opt-in spoken replies are implemented. Real listening quality and packaged-device journeys are separate checks. |
+
+**Local release candidate.** With the application and tests at `bc5e951`, Node 24.24.0 reported **2,153 passed, 11 skipped, 0 failed**. The local run excluded `test/mac-identity.test.js` so it did not touch the developer’s signing keychain. The design generator, Prettier, whitespace checks and dependency-tree check passed. `npm audit` reported zero known vulnerabilities; all 270 audited registry signatures verified. No new dependency was added. These are local checks; none stands in for an installer launch or a real screen-reader announcement.
+
+The review of unnamed coordinate clicks covered all four locales in Light and Dark. The review shows the matched role when available, says when no control name can be verified, and names the button that cancels the action. A person who cannot identify the target nonvisually can decline and use a named control or perform the step manually. A role and coordinates alone still do not establish the target’s identity.
 
 **Starting score: 6.5/10** at `13381fc`. Five areas each contribute two points: supported installations (1.5), successful tasks with a real AI (1), user control and privacy (1.5), first use and accessibility (1.25), and everyday features (1.25). The score is a product assessment, not the percentage of passing tests.
 
@@ -17,7 +29,7 @@ The baseline [desktop run](https://github.com/stefanoromang/parachute/actions/ru
 | Functionality | Practice outcomes require personal confirmation. The guide’s search, preview, empty state, Clear and Back passed with an unsent draft. Explicit update checks, dismissal and link consent were exercised with a synthetic release. |
 | Security | The guide needs no command or capture IPC or external request; appearance messages are limited to the app’s own documents. Checks neither download installers nor install on exit. This was a focused review of the change. |
 
-An installed upgrade retaining macOS permissions, an end-to-end task with a real CollectivIQ account or local model, and hands-on assistive-technology use require their own verification. A simulated desktop or browser accessibility tree is not a substitute for those checks.
+At the end of the first-use pass, the model task, installed Mac upgrade and hands-on assistive-technology checks were open. The later [real-model checks](#real-models-isolated-practice-task) completed the first of these on an isolated page.
 
 ### Reproduced before and after
 
@@ -53,11 +65,20 @@ Offline, sandboxed Chromium loaded the actual packaged HTML with synthetic prefe
 
 | Surface | Light | Dark |
 |---|---|---|
-| Main Settings | [Light](docs/screenshots/everyday/mode-settings-light.png) | [Dark](docs/screenshots/everyday/mode-settings-dark.png) |
+| Main Settings, including Pause motion | [Light](docs/screenshots/everyday/settings-final-light.png) | [Dark](docs/screenshots/everyday/settings-final-dark.png) |
 | Mode during work | [Light](docs/screenshots/everyday/working-bar-light.png) | [Dark](docs/screenshots/everyday/working-bar-dark.png) |
 | How to use | [Light](docs/screenshots/everyday/how-to-use-light.png) | [Dark](docs/screenshots/everyday/how-to-use-dark.png) |
+| Appearance, Pause motion and Activity in Help | [Light](docs/screenshots/everyday/help-preferences-light.png) | [Dark](docs/screenshots/everyday/help-preferences-dark.png) |
 | Three-step story | [Light](docs/screenshots/everyday/help-story-light.png) | [Dark](docs/screenshots/everyday/help-story-dark.png) |
 | Project credit and notice | [Light](docs/screenshots/everyday/help-notice-light.png) | [Dark](docs/screenshots/everyday/help-notice-dark.png) |
+
+**The story behind it, from Help:**
+
+> “Which button gets me back to the numbers?” With a monthly budget open, we can spot a total that looks wrong before we can find the row behind it. We scroll past groceries, hunt for the search box, then lose the total while checking the numbers. Each time the question changes, we have to find our place again.
+>
+> “What if we could just ask where?” On the AI Solutions team, we wanted to ask about the sheet without writing out which row, column and menu to open. Sometimes pointing to the search box is enough. If you want the AI to make an edit, you should be able to read its next steps before your hands leave the keyboard.
+>
+> “We put that choice in the bar.” We built Parachute so you can ask CollectivIQ or a local model about the screen. Guide can mark the button and leave the click to you. Dry run shows a group of steps and waits for Run; Drive can click and type, with Stop still in the bar.
 
 Axe 4.14.1 reported no automatic WCAG A/AA violations on English Settings and Help in either theme. Axe could not determine every contrast pair on the gradient bar; the mode label and description measured at least **7.02:1 in Light and 8.78:1 in Dark** across both gradient stops over black or white. The help-to-guide handoff used fake window events and IPC; native window management, desktop actions and screen-reader speech were not tested in this pass. The trademark notice remains subject to review by counsel.
 
@@ -76,3 +97,10 @@ Axe 4.14.1 reported no automatic WCAG A/AA violations on English Settings and He
 | Loopback server | Configured local Qwen4 35B | 2 (both HTTP 200) | Pass | Pass |
 
 Each request capped output at 256 tokens. Only generated sample content was sent; no user desktop, native input driver, microphone or personal document was involved. This proves a live model→action→changed screen→answer loop, not a fresh-install, real-desktop journey or long-task success rate.
+
+### Activity, speech and user control
+
+- Activity is opt-in and device-only. Its five fields are timestamp, category, action, outcome and whether a review appeared. A failed disk write does not retry a desktop action. The Light, Dark, PDF and CSV confirmations all match the four supplied recording files byte for byte. Sound, focus and media checks gate playback; this file comparison is not a listening test.
+- A saved instruction follows the chosen AI when providers change. The confirmation says so before displaying the line; clearing Activity leaves saved instructions alone. An upgraded profile that already enabled interface sounds does not thereby enable reading potentially private replies aloud.
+- Guide rejects a mixed batch before the first modifying step. Dry run shows the full literal input and distinguishes opposite workflow conditions such as **Checked** and **Unchecked**. A second action cannot use the first approval after the target changes. A typed takeover now leaves Stop on screen; delayed Carry and Retry could replay the stopped request before the fix, and neither replays it or opens the microphone in the regression test.
+- On the [Intel Mac check](https://github.com/stefanoromang/parachute/actions/runs/52448509338/job/162248573803), native signing tests passed. Replacing v1 with a different v2 payload at the same path preserved the designated signing requirement and synthetic preferences. Both builds used the same **disposable identity**. This does not verify that a real user's TCC permissions survive an upgrade. The first native smoke stopped at a layout assertion that still assumed **More** was the last row, although **How to use** now follows it. A real 320→260px-height renderer retest showed **More** stayed focused and fully visible; the smoke now measures the opener and tests the last row’s reachability independently.

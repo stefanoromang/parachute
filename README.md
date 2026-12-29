@@ -73,11 +73,11 @@ Parachute reads your OpenCode settings to find model names and addresses on this
 
 **Activity** is off by default. Turn it on to keep up to 200 action outcomes for 30 days on this device. The record shows actions such as “Type text” and “Declined”, never the text, pictures or audio themselves. Export CSV or PDF through Save, or clear the history. To undo an edit, use **Undo** in the original app; Activity can’t tell which edit that app would undo now.
 
-**Remember a preference.** Type `remember Use short paragraphs`. Parachute shows the exact line before saving it. It then accompanies future requests to whichever AI you choose. Remove it in **Settings → More → Instructions**; clearing Activity does not remove instructions.
+**Remember a preference.** Type `remember Use short paragraphs`. Guide refuses the command. In Dry run, review the line and choose **Run**, then **Allow** in the separate save question. Drive asks only for **Allow**. Saved lines accompany future requests to whichever AI you choose. Edit or remove them in **Settings → More → Instructions**; clearing Activity does not remove instructions.
 
 **Learn a command before running it.** Open the gear in the bar and choose **What you can say**. Search for a phrase or an effect, such as “clipboard”. Select an example to read its preview. The guide works offline and leaves your desktop and command draft alone.
 
-**Appearance** is on the main Settings page. Choose **Light**, **Dark** or **System**. System follows your computer while Parachute is open; the other two choices affect only Parachute’s windows. The **Sound** switch mutes the recorded Light and Dark confirmations. [See the two themes and command guide](REPORT.md#visual-evidence).
+**Appearance** is on the main Settings page. Choose **Light**, **Dark** or **System**. System follows your computer while Parachute is open; the other choices affect only Parachute’s windows. Turn on **Pause motion** to stop animations, or leave it off to follow your computer’s motion setting. **Sound** mutes the recorded confirmations for appearance changes and CSV/PDF exports. [See the two themes and command guide](REPORT.md#visual-evidence).
 
 - **Stop** always works. Press it in the bar, or press Esc twice.
 - In **Drive**, with the default **Ask before** setting, Parachute pauses for AI-proposed actions it identifies as sensitive, such as sending, buying, deleting, moving or recording. Check the target and details before pressing **Allow**. An explicit command such as `Record 10` doesn’t ask a second time in Drive.

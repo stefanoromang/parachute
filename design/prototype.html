@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Parachute design prototype</title>
+    <link rel="stylesheet" href="../app/motion.css" />
     <style>
       /* tokens:start */
       /* Generated from design/tokens.json by `npm run design`. Do not edit. */
@@ -2619,14 +2620,11 @@
         outline: 2px solid var(--color-sky);
         outline-offset: 2px;
       }
-      @media (prefers-reduced-motion: reduce) {
-        *,
-        *::before,
-        *::after {
-          animation-duration: 0.01ms !important;
-          animation-iteration-count: 1 !important;
-          transition-duration: 0.01ms !important;
-        }
+      .welcome-examples {
+        background: var(--surface);
+        border-radius: var(--radius-sheet);
+        padding: var(--space-2) var(--space-4);
+        width: 372px;
       }
       .win .back {
         border-radius: var(--radius-pill);
@@ -3142,7 +3140,9 @@
         cur: '<svg viewBox="12 20 102 80"><path fill="var(--color-accent)" fill-opacity=".82" stroke="#fff" stroke-width="7" stroke-linejoin="round" d="M18 87 65 29q4-5 7 1l37 57-38-24z"/></svg>',
       };
       $("#tb").innerHTML = img;
-      const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+      let pauseMotion = false,
+        still = reduce.matches;
       const STEPS = [
         ["welcome", "Welcome", 0],
         ["voice", "Voice", 0.12],
@@ -3423,17 +3423,32 @@
           g.fill();
         });
       }
+      let frameId;
       function frame(t) {
+        frameId = null;
+        if (still) t = 52000;
         const target = talk
           ? 0.45 + 0.55 * Math.abs(Math.sin(t / 170) * Math.sin(t / 71))
           : $(".rw")
             ? 0.2
             : 0.06;
-        level += (target - level) * 0.16;
+        level = still ? 0.2 : level + (target - level) * 0.16;
         if (!onDesk()) draw(t);
         $$("canvas.rw").forEach((c) => wave(c, t));
-        requestAnimationFrame(frame);
+        if (!still) frameId = requestAnimationFrame(frame);
       }
+      function syncMotion() {
+        still = pauseMotion || reduce.matches;
+        document.documentElement.dataset.motion = still ? "reduced" : "full";
+        cancelAnimationFrame(frameId);
+        frameId = null;
+        if (S.step === "welcome") {
+          tok++; // Discard the old timed sample, without changing setup steps.
+          V.welcome();
+        }
+        frame(performance.now());
+      }
+      reduce.addEventListener("change", syncMotion);
 
       /* ---------- pieces ---------- */
       const bar = (st, txt = "", o = {}) =>
@@ -3443,12 +3458,18 @@
         if (h == null) return d.classList.add("up");
         d.innerHTML = h;
         for (const bar of d.querySelectorAll(".bar")) {
+          if (bar.classList.contains("hold"))
+            bar.insertAdjacentHTML(
+              "beforeend",
+              `<button class="rnd stop" data-a="stop" aria-label="Stop">${I.stop}</button>`,
+            );
           const label = document.createElement("small");
           label.className = "mode-label";
           label.textContent = "Mode: " + prototypeMode().name;
           bar.append(label);
         }
         d.classList.remove("up");
+        if (still) $$("#dock canvas.rw").forEach((c) => wave(c, 52000));
       };
       const foot = (r, back = true) =>
         `<div class="foot in d3">${back ? `<button class="back" data-a="back" aria-label="Back">${I.back}</button>` : ""}<span class="sp"></span>${r}</div>`;
@@ -3457,6 +3478,7 @@
       const next = '<button class="btn pri" data-a="next">Continue</button>';
       const view = (h) => ($("#view").innerHTML = h);
       async function say(text, set) {
+        if (still) return set(text);
         talk = true;
         let o = "";
         for (const w of text.split(" ")) {
@@ -3493,33 +3515,33 @@
           view(
             `<div class="demo in" style="display:grid;place-items:center"><div id="wb">${bar("talk", "Put my screenshots in a folder", { w: 420 })}</div></div>${copy("Your computer,<br>by voice", "Say what you want, or type it. Parachute sees your screen and does the clicking.")}${foot('<button class="btn pri" data-a="next">Set up Parachute</button>', false)}`,
           );
+          const samples = [
+            ["Put my screenshots in a folder", "Moved 9 screenshots"],
+            ["Where did I go over budget?", "Groceries and eating out"],
+            ["Turn on dark mode", "Dark mode is on"],
+          ];
+          if (still) {
+            const sample = $("#wb");
+            sample.className = "welcome-examples";
+            sample.innerHTML = samples
+              .map(([ask, answer]) => line(ask, answer, ""))
+              .join("");
+            return;
+          }
           go(async () => {
-            for (;;)
-              for (const [q, a, n] of [
-                [
-                  "Put my screenshots in a folder",
-                  "Moved 9 screenshots",
-                  "Where did I go over budget?",
-                ],
-                [
-                  "Where did I go over budget?",
-                  "Groceries and eating out",
-                  "Turn on dark mode",
-                ],
-                [
-                  "Turn on dark mode",
-                  "Dark mode is on",
-                  "Put my screenshots in a folder",
-                ],
-              ]) {
-                await sleep(1500);
-                $("#wb").innerHTML = bar("work", q, { w: 420 });
-                await sleep(1300);
-                $("#wb").innerHTML = bar("ok", a, { w: 420 });
-                await sleep(1700);
-                $("#wb").innerHTML = bar("talk", "", { w: 420 });
-                await say(n, (t) => ($("#wb .t").textContent = t));
-              }
+            for (let i = 0; ; i++) {
+              const [q, a] = samples[i % samples.length];
+              await sleep(1500);
+              $("#wb").innerHTML = bar("work", q, { w: 420 });
+              await sleep(1300);
+              $("#wb").innerHTML = bar("ok", a, { w: 420 });
+              await sleep(1700);
+              $("#wb").innerHTML = bar("talk", "", { w: 420 });
+              await say(
+                samples[(i + 1) % samples.length][0],
+                (t) => ($("#wb .t").textContent = t),
+              );
+            }
           });
         },
         voice() {
@@ -4389,13 +4411,13 @@
         const heading = (id, title) =>
           `<div class="section-title"><h2 id="${id}" tabindex="-1">${title}</h2><img class="brand-dark" src="../app/brand/ai-solution-logo-dark.png" alt="AI Solution, Powered by CollectivIQ"><img class="brand-light" src="../app/brand/ai-solution-logo-light.png" alt="AI Solution, Powered by CollectivIQ"></div>`;
         $("#over").innerHTML =
-          `<div class="prototype-help" role="dialog" aria-labelledby="help-heading"><h1 id="help-heading" tabindex="-1">How to use</h1><p><a href="#demo-story">The story behind it</a> · <a href="#demo-license">License and trademarks</a></p><h2>Your first request</h2><ol><li>Choose a connection in Settings → Your AI. Built-in commands don’t need one.</li><li>Close private windows before asking your AI about the screen. Settings → Voice shows who hears you.</li><li>Choose a control mode in Settings. The bar shows the current mode.</li><li>Search the command guide to see what a phrase does without running it. <button class="link" data-a="helpCommands">What you can say</button></li><li>Close Settings. Type in the bar and press Send, or use the microphone if available.</li><li>Answers stay silent unless you turn on Settings → Voice → Spoken answers. Leave it off if others can hear your computer.</li><li>When asked, check the action before choosing Allow. Stop ends the task but can’t undo a step.</li></ol><h2>Control mode</h2>${Object.values(
+          `<div class="prototype-help" role="dialog" aria-labelledby="help-heading"><h1 id="help-heading" tabindex="-1">How to use</h1><p><a href="#demo-story">The story behind it</a> · <a href="#demo-license">License and trademarks</a></p><h2>Your first request</h2><ol><li>Choose a connection in Settings → Your AI. Built-in commands don’t need one.</li><li>Close private windows before asking your AI about the screen. Settings → Voice shows who hears you.</li><li>Choose a control mode in Settings. The bar shows the current mode.</li><li>Search the command guide to see what a phrase does without running it. <button class="link" data-a="helpCommands">What you can say</button></li><li>Close Settings. Type in the bar and press Send, or use the microphone if available.</li><li>Answers stay silent unless you turn on Settings → Voice → Spoken answers. Leave it off if others can hear your computer.</li><li>When asked, check the action before choosing Allow. Stop ends the task but can’t undo a step.</li></ol><p>Type “remember” followed by one line. Guide won’t save it. In Dry run, choose Run to see the separate Allow question. Drive goes straight to Allow. Saved instructions go with future requests to whichever AI you choose, even after you switch. Edit or remove saved lines in Settings → More → Instructions. Clearing Activity doesn’t remove them.</p><h2>Control mode</h2>${Object.values(
             prototypeModes,
           )
             .map((m) => `<p><b>${m.name}.</b> ${m.detail}</p>`)
             .join(
               "",
-            )}${heading("demo-story", "The story behind it")}<div id="demo-background"></div>${heading("demo-license", "License and trademarks")}<div id="demo-credit"></div><p>The code is MIT licensed. The AI Solution logo and the CollectivIQ name are not covered by the MIT license.</p><button class="btn sec" data-a="closeHelp">Close</button></div>`;
+            )}<p>Choose Cancel if the steps aren’t what you want. Run applies only to the group you just read.</p><h2>Appearance</h2><p>In Settings, choose Light or Dark. Choose System to follow your computer’s appearance.</p><p>Turn on Pause motion to reduce animations in Parachute. When off, Parachute follows your computer’s motion setting.</p><h2>Activity</h2><p>Activity is off until you turn it on in Settings. It keeps up to 200 outcomes for 30 days on this device, without your words, images or audio.</p><p>To keep a copy, choose Export CSV or Export PDF. Clear activity removes the local history, not your exported files or saved instructions.</p>${heading("demo-story", "The story behind it")}<div id="demo-background"></div>${heading("demo-license", "License and trademarks")}<div id="demo-credit"></div><p>The code is MIT licensed. The AI Solution logo and the CollectivIQ name are not covered by the MIT license.</p><button class="btn sec" data-a="closeHelp">Close</button></div>`;
         helpBackground($("#demo-background"), $("#demo-credit"), "en", tr);
         $("#help-heading").focus();
       }
@@ -4432,7 +4454,7 @@
                   `<button data-w="${v}" aria-pressed="${S.where === v}">${l}</button>`,
               )
               .join("")}</span>`,
-          )}${line("Open at login", "", sw(S.login, "login", "Open at login"))}${link("Activity", S.set.history ? "On this device" : "Off", "", 'data-pg="activity"')}${link("More", "", `<span>Version 0.1.0</span>`, 'data-pg="more"')}${link("How to use", "First steps, story and license", "", 'data-a="help"')}</div></div>`;
+          )}<button class="ln" data-flip="pauseMotion" role="switch" aria-checked="${pauseMotion}" aria-label="Pause motion"><div>Pause motion<small>When off, Parachute follows your computer’s motion setting.</small></div><span class="r"><span class="sw ${pauseMotion ? "on" : ""}"></span></span></button>${line("Open at login", "", sw(S.login, "login", "Open at login"))}${link("Activity", S.set.history ? "On this device" : "Off", "", 'data-pg="activity"')}${link("More", "", `<span>Version 0.1.0</span>`, 'data-pg="more"')}${link("How to use", "First steps, story and license", "", 'data-a="help"')}</div></div>`;
         },
         activity() {
           const keep = line(
@@ -4584,7 +4606,7 @@
               ],
               ["Every click and keystroke", "Slower. You approve each step."],
               ["Never", "Parachute acts without checking with you."],
-            ])}<p class="tip ${a === 2 ? "w" : ""}">${a === 2 ? "A wrong click could send, buy or delete something. Stop still works at any time." : "You can always say or press Stop."}</p>`,
+            ])}<p class="tip ${a === 2 ? "w" : ""}">${a === 2 ? "A wrong click could send, buy or delete something. Stop still works at any time." : "Press Stop to end the task. You can also say “Stop” while Parachute is listening and transcribing on this computer."}</p>`,
           );
         },
         checks() {
@@ -4662,7 +4684,12 @@
               ["“Open Calculator”", "Any app"],
               ["“Press Command A”", "Any keys"],
               ["“Type Hello”", "Where you’re typing"],
-              ["“Show numbers”", "Then “Click 6”"],
+              [
+                "“Show numbers”",
+                S.set.controlMode === "guide"
+                  ? "Click the control yourself"
+                  : "Choose a number to review the click",
+              ],
               ["“Point to the Search button”", ""],
               ["“Take a screenshot”", "To the clipboard"],
               ["“Record 10”", "Seconds of video"],
@@ -5140,6 +5167,7 @@
         }
         rail();
         V[id]();
+        if (still && !d) frame(52000);
         $$("#jump button").forEach((b) =>
           b.setAttribute("aria-pressed", b.dataset.s === id),
         );
@@ -5485,6 +5513,12 @@
         }
         if (b.dataset.flip) {
           const k = b.dataset.flip;
+          if (k === "pauseMotion") {
+            pauseMotion = !pauseMotion;
+            b.setAttribute("aria-checked", String(pauseMotion));
+            b.querySelector(".sw").classList.toggle("on", pauseMotion);
+            return syncMotion();
+          }
           if (k === "login") S.login = !S.login;
           else if (k === "voice") S.voice = !S.voice;
           else if (k === "live") {
@@ -6690,6 +6724,7 @@
         scene.width = 720 * r;
         scene.height = 600 * r;
         if (onDesk()) paper();
+        else if (still) frame(52000);
       }
       addEventListener("resize", fit);
       fit();
@@ -6714,7 +6749,7 @@
         if (e.target.id === "go1" && e.target.value) openScreen(e.target.value);
       });
       show("welcome");
-      requestAnimationFrame(frame);
+      if (!still) frameId = requestAnimationFrame(frame);
       if (location.hash.length > 1)
         openScreen(location.hash.slice(1)).catch((e) => console.error(e));
     </script>

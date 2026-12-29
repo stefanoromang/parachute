@@ -2,7 +2,7 @@
 
 Build new screens from these. Each entry names its selector in [prototype.html](prototype.html), so you can open the real thing and read its styles. Sizes are in px at 100%. Names like `label` and `well` are tokens from [tokens.json](tokens.json), available in the app as `var(--size-label)` and `var(--color-well)`.
 
-Every component needs a hover, pressed, focused and disabled state, and works with the keyboard, Reduce Motion and a longer language. Entries below only mention what’s special.
+Every component needs a hover, pressed, focused and disabled state, and works with the keyboard, Reduce Motion and a longer language. The saved **Pause motion** switch applies the same still state as the computer’s Reduce Motion setting. Entries below only mention what’s special.
 
 | In the bar | In setup | Shared | On the screen |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Parachute’s home. Everything in daily use grows out of it and returns to it.
 | Working | What it’s doing, such as “Reading your budget” | Spinner, stop |
 | Waiting | “Waiting for you” | Small voice shape, stop |
 | Recording | Red dot, “Recording, 0:04 of 0:10” | Stop |
-| Paused | “Paused. You took over.” | **Carry on** |
+| Paused | “Paused. You took over.” | **Carry on**, Stop (including typed requests with the microphone off) |
 | Done | What it did | Green tick, gone in 2 seconds |
 
 **Behavior.** Width changes in `move` from the center, so the middle never jumps. The settings button has no size until it’s needed, but is always in the Tab order. When you point at the bar or tab to Settings, the button takes room from the field. The width stays the same and the microphone stays under the pointer. The stop button replaces the microphone in the same spot, so a second click there always stops.
@@ -245,6 +245,8 @@ For the quiet way out in setup: “Continue without voice”. `label` in `text-2
 `.st` · `.st.ok`, `.st.no`, `.st.go`
 
 24 in setup, 20 in the bar. Empty outline: not yet. Spinner: working. `ok` with a tick: on. `warn` with a dash: needs you. The shape carries the meaning, so it works without color. Always has words beside it.
+
+When motion is paused, the working ring stays visible without spinning. Its text keeps reporting the current action.
 
 ## Row
 

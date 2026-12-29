@@ -118,7 +118,7 @@ Parachute’s surfaces have a 1 px light edge and one soft shadow below. Nothing
 
 Everything uses `ease-out`: it starts fast and settles. Nothing bounces, spins for decoration or delays a click. Motion always explains something: where the bar went, how far you’ve climbed, what Parachute pressed.
 
-With Reduce Motion on, things appear in place, the sky doesn’t move, and the voice shape shows level without travelling.
+**Settings → Pause motion** holds Parachute’s windows still. The switch sits between Appearance and Sound. It remembers the person’s choice; turning it off returns to the computer’s motion setting, not necessarily to animation. With either pause active, setup shows its three examples together, the sky goes straight to the current step, and the microphone ridge changes height in place. The working ring stays still beside its status; Stop stays available.
 
 ### Icons
 

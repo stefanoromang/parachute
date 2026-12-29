@@ -195,7 +195,7 @@ In the command bar, the second line shows the saved control mode from launch thr
 | Pay, order or book | Yes, and not by voice | The amount first, then who and from what | `ask-pay` |
 | Record the screen | Yes | How long, and that there’s no sound | `ask-record` |
 | Type words for someone else to read | Yes, or always with “Every click and keystroke” | The exact words and where | `ask-type` |
-| Remember an instruction | Always, by hand | The whole line, who gets it after an AI switch, and where to edit or remove it. Clearing Activity leaves it in Instructions. Cancel or timeout saves nothing. | `ask-type`, `settings-instructions` |
+| Remember an instruction | Guide refuses. Dry run asks **Run**, then **Allow**. Drive asks **Allow**. | The full line in each review; the save question explains who gets it after an AI switch and where to edit or remove it. Clearing Activity leaves it in Instructions. Cancel or timeout saves nothing. | `ask-type`, `settings-instructions` |
 | Replace text, choose an option or click a control in the separate browser | Always, by hand | Site, control and any named group with the replacement text, chosen option or a local click preview. Cancel leaves the page alone. A changed target or unconfirmed result returns to the bar. | `ask-type`, `ask-click`, `bar-reply` |
 
 | Answer | Then | Screen |
@@ -255,7 +255,7 @@ Settings opens inside the bar, one page at a time. The × on every page closes i
 | --- | --- | --- |
 | Settings | Rows show current values. **What you can say** opens the command guide directly. | `settings`, `win-settings` |
 | Control mode | The native selector offers **Drive**, **Guide** and **Dry run**. Drive can click and type; Guide can only answer or point things out. Dry run waits for **Run** for the displayed group, and required sensitive approvals still apply. Giving Parachute more control opens a separate confirmation. Cancelling or failing to save leaves the active mode unchanged. | `settings`, `bar-working` |
-| Appearance and Sound | Tab to the selected appearance; arrow keys choose Light, Dark or System. System follows the desktop live. An explicit Light or Dark change can speak when Sound is on. Both choices are saved locally. | `settings`, `win-settings` |
+| Appearance, Pause motion and Sound | Arrow keys choose Light, Dark or System. Tab to **Pause motion** and press Space or Enter to hold animations still across Parachute. Off follows the computer’s motion preference. An explicit Light or Dark change can speak when Sound is on. All three choices are saved locally. | `settings`, `win-settings` |
 | Your AI | The account, the model, speed on ChatGPT plans, live conversation where it exists. On a local server, **More models** lists and searches without loading any model. Switching checks only the new choice and keeps the previous model on failure | `settings-ai`, `settings-ai-google` |
 | Switch AI | Offers the four setup options. Back on any of them shows all four, and **Keep** there closes setup. If an OpenRouter environment key is available, choosing its row checks the key before switching. The old AI stays connected until the new one works | `settings-switch` |
 | Voice | On or off, language, listen when opened. With ChatGPT, whether speech becomes text on this computer. If that’s off and the model can’t hear, the page says so and offers another model. With any other AI, one line says who hears you | `settings-voice`, `settings-voice-chatgpt`, `settings-voice-deaf`, `settings-voice-google` |
