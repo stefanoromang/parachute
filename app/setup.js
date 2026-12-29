@@ -422,7 +422,7 @@ const screens = {
           "",
           "server",
           tr("Another key or server"),
-          tr("OpenAI, Google, OpenRouter, or your own server."),
+          tr("Anthropic, OpenAI, Google, or your own server."),
           "other",
         ),
       ),
@@ -903,7 +903,7 @@ const screens = {
         way(
           "key",
           tr("Use an API key"),
-          tr("OpenAI, Google, OpenRouter, Vercel and more."),
+          tr("Anthropic, Google, OpenAI, OpenRouter and more."),
           "key",
         ),
         way(

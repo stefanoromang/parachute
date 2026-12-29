@@ -1,4 +1,6 @@
 const { serviceName } = require("./ai");
+const { checkProviderKey, validModel } = require("./providers");
+const anthropic = require("./anthropic");
 const { untrusted } = require("./certificates");
 const { googleLocationError, openaiLocationError } = require("./trouble");
 const { wholeMessage, refusal } = require("./chat-stream");
@@ -10,8 +12,9 @@ const {
 } = require("./gateway-url");
 
 // Prove that a key works before replacing the connection someone already has.
-// These reads cost nothing and carry no voice, screen or request.
+// Metadata reads carry no voice, screen or prompt.
 const checks = {
+  anthropic: (model) => [anthropic.base + "/models/" + model, "x-api-key"],
   openai: (model) => ["https://api.openai.com/v1/models/" + model],
   gemini: (model) => [
     "https://generativelanguage.googleapis.com/v1beta/models/" + model,
@@ -42,6 +45,11 @@ function unanswered(error, provider, text, values) {
     : new Refused(text, values);
 }
 async function checkKey(id, model, key, request = fetch) {
+  if (!Object.hasOwn(checks, id) && id !== "trustedrouter")
+    throw Error("Unknown connection.");
+  checkProviderKey(id, key);
+  if (id === "anthropic" && !validModel(id, model))
+    throw Error("Choose a model first.");
   const service = serviceName(id);
   const values = { service };
   // TrustedRouter lists its models to anyone, so only a real request can tell.
@@ -62,7 +70,11 @@ async function checkKey(id, model, key, request = fetch) {
   const response = await request(url, {
     ...init,
     headers: {
-      ...(header ? { [header]: key } : { Authorization: "Bearer " + key }),
+      ...(id === "anthropic"
+        ? anthropic.auth(key)
+        : header
+          ? { [header]: key }
+          : { Authorization: "Bearer " + key }),
       ...(init.body ? { "Content-Type": "application/json" } : {}),
     },
     redirect: "error",
@@ -82,12 +94,26 @@ async function checkKey(id, model, key, request = fetch) {
   const openai = checks[id] === checks.openai && status === 403;
   const { reason, code } =
     google || openai ? await refusal(response, signal) : {};
+  if (id === "anthropic" && response.ok) {
+    const item = await anthropic
+      .boundedJSON(response, signal)
+      .catch(() => null);
+    if (!anthropic.sighted(item) || item.id !== model)
+      throw new Refused("This key can’t use that model. Choose another one.");
+    return;
+  }
   response.body?.cancel().catch(() => {});
   const location = google
     ? googleLocationError(reason)
     : openaiLocationError(openai && code);
   if (location) throw new Refused(location);
   const noModel = status === 404 || (openai && code === "model_not_found");
+  if (id === "anthropic" && [400, 402, 403, 429].includes(status))
+    throw new Refused(
+      status === 429
+        ? "Anthropic is rate limiting requests. Try again shortly."
+        : "Check your Anthropic model and workspace access.",
+    );
   if (
     status === 401 ||
     (status === 403 && !noModel) ||
@@ -220,6 +246,7 @@ function localServer(root) {
 // Azure lists its base models, not the names people gave their own copies, so
 // a typed name is tested by itself.
 async function inspectServer(address, key, request = fetch, name = "") {
+  checkProviderKey("custom", key);
   const root = normalizeBaseUrl(address);
   const { hostname } = new URL(root);
   const open = root.startsWith("http:") && !isLoopback(hostname);

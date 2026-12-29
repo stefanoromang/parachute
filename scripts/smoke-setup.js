@@ -124,6 +124,18 @@ module.exports = async function checkSetup({
   await type("no-such-key");
   await sees('view.textContent.includes("doesn’t recognize this key")');
   assert(await run('$("next").disabled'));
+  await type("sk-ant-api03-fixture-only");
+  await sees('view.querySelector(".tag").textContent === "Anthropic"');
+  assert(
+    await run(
+      'view.querySelector(".field").type === "password" && view.textContent.includes("Claude Sonnet") && view.textContent.includes("Anthropic")',
+    ),
+  );
+  assert.equal(
+    keys.seen.length,
+    0,
+    "Recognizing a key must not contact a provider",
+  );
   await type("sk-or-v1-" + "0".repeat(64));
   await sees('view.querySelector(".tag").textContent === "OpenRouter"');
   assert.equal(await run('view.querySelector(".field").type'), "password");

@@ -9,6 +9,7 @@ app.setPath("userData", dir);
 app.setVersion(require("../package.json").version);
 app.getPreferredSystemLanguages = () => ["en-US"];
 for (const name of [
+  "ANTHROPIC_API_KEY",
   "OPENAI_API_KEY",
   "AI_GATEWAY_API_KEY",
   "PARACHUTE_CUSTOM_API_KEY",

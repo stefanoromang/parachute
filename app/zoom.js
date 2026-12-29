@@ -268,4 +268,4 @@ class View {
   }
 }
 
-module.exports = { View, desktopTool, validRegion, zoomInstructions };
+module.exports = { View, desktopTool, validRegion, zoomInstructions, inline };

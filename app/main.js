@@ -74,6 +74,7 @@ const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
+const { Anthropic, anthropicModels } = require("./anthropic");
 const {
   ready,
   whisperReady,
@@ -1482,6 +1483,7 @@ handle("connect", async (choice) => {
   if (
     checkModel ||
     checkServerModel ||
+    (connection === "anthropic" && model !== config.models?.anthropic) ||
     (slots[connection] && connection !== "custom" && (key || !same))
   ) {
     try {
@@ -1568,6 +1570,8 @@ let routerList;
 handle("models", async () => {
   const id = provider();
   const list = {
+    anthropic: () =>
+      anthropicModels(readKey("anthropic", config, safeStorage, providerEnv)),
     openrouter: async () => (routerList = await catalog()),
     trustedrouter: trustedRouterModels,
     vercel: gatewayModels,
@@ -3862,6 +3866,7 @@ function connect() {
   if (slots[mode] && mode !== "custom" && !key)
     throw Error("Check your " + serviceName(mode) + " API key.");
   const Client = {
+    anthropic: Anthropic,
     chatgpt: Subscription,
     openai: OpenAI,
     google: Google,
@@ -4182,6 +4187,7 @@ ipcMain.handle("settings", (event) => {
   if (ours(event)) return settings();
 });
 const links = {
+  anthropic: "https://platform.claude.com/keys/api-keys",
   openai: "https://platform.openai.com/api-keys",
   google: "https://aistudio.google.com/apikey",
   openrouter: "https://openrouter.ai/settings/keys",

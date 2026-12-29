@@ -239,6 +239,7 @@ Parachute doesn’t have an AI of its own. Choose CollectivIQ, a local model, Ch
 
 | Key from | Starts with | Live conversation |
 | --- | --- | --- |
+| [Anthropic](docs/anthropic.md) | Claude Sonnet 5.6, or a compatible Claude model available to your workspace key. The connection check sends no prompt or screenshot. | – |
 | OpenAI | GPT-6.1 Terra | GPT Realtime 2.1 |
 | Google | Gemini 4 Live, which is a live conversation | Gemini 4 Live or 3.8 Live. Turn it off to use Gemini 4 Neon |
 | OpenRouter | GPT-6.1 Terra | Gemini 3.8 Live |

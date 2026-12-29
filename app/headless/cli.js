@@ -1,6 +1,11 @@
 const { parseArgs } = require("node:util");
 const { createInterface } = require("node:readline");
-const { defaults, takeProviderEnvironment } = require("../providers");
+const {
+  checkProviderKey,
+  defaults,
+  takeProviderEnvironment,
+  validModel,
+} = require("../providers");
 const { LocalCommands, rememberLine } = require("../commands");
 const { isWorkflow } = require("../workflows");
 const { numberCommand } = require("../controls/numbers");
@@ -30,6 +35,10 @@ const providers = {
     key: "PARACHUTE_CUSTOM_API_KEY",
     Client: () => require("../vercel").CustomGateway,
     options: (env) => ({ baseUrl: env.PARACHUTE_CUSTOM_BASE_URL }),
+  },
+  anthropic: {
+    env: "ANTHROPIC_API_KEY",
+    Client: () => require("../anthropic").Anthropic,
   },
   ollama: { Client: () => require("../local-vision") },
   chatgpt: { Client: () => require("../codex").Subscription },
@@ -106,6 +115,8 @@ function selectProvider(options, env = process.env, table = providers) {
   if (entry.env && !env[entry.env])
     throw usageError("Set " + entry.env + " to use " + id + ".");
   const model = options.model ?? entry.model ?? defaults[id] ?? "";
+  if (id === "anthropic" && !validModel(id, model))
+    throw usageError("Choose a valid Claude model ID.");
   if (id === "custom" && !model) {
     const error = usageError(
       "Pass --model with the model ID your gateway uses.",
@@ -115,10 +126,16 @@ function selectProvider(options, env = process.env, table = providers) {
       error.unconfigured = true;
     throw error;
   }
+  const key = env[entry.key ?? entry.env] || "";
+  try {
+    checkProviderKey(id, key);
+  } catch (error) {
+    throw usageError(error.message);
+  }
   return {
     id,
     model,
-    key: env[entry.key ?? entry.env] || "",
+    key,
     Client: entry.Client(),
     options: entry.options?.(env) ?? {},
   };

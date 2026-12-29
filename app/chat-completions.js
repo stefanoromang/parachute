@@ -234,11 +234,7 @@ class ChatCompletions {
           method: "POST",
           redirect: "error",
           signal: requestSignal,
-          headers: {
-            ...(this.key ? { Authorization: "Bearer " + this.key } : {}),
-            "Content-Type": "application/json",
-            ...this.constructor.headers,
-          },
+          headers: this.requestHeaders(),
           body: JSON.stringify(this.payload(messages, dialogue)),
         }).catch((e) => {
           throw Error(this.failure(e));
@@ -353,6 +349,13 @@ class ChatCompletions {
   }
   send(url, init) {
     return this.request(url, init);
+  }
+  requestHeaders() {
+    return {
+      ...(this.key ? { Authorization: "Bearer " + this.key } : {}),
+      "Content-Type": "application/json",
+      ...this.constructor.headers,
+    };
   }
   // Services with another request format replace these two.
   payload(messages, dialogue) {

@@ -126,6 +126,7 @@ test("a program launched after startup does not inherit API keys", () => {
   // Run both generations with synthetic inputs only. Exercise Node's real
   // environment inheritance, including Windows case-insensitive names.
   const env = {
+    ANTHROPIC_API_KEY: "sk-ant-api03-fixture",
     OPENAI_API_KEY: "sample",
     Parachute_Custom_Api_Key: "sample",
     OTHER_API_KEY: "sample",
@@ -137,6 +138,7 @@ test("a program launched after startup does not inherit API keys", () => {
     const { execFileSync } = require("node:child_process");
     const settings = takeProviderEnvironment(process.env);
     if (settings.OPENAI_API_KEY !== "sample") process.exit(1);
+    if (settings.ANTHROPIC_API_KEY !== "sk-ant-api03-fixture") process.exit(1);
     const child = 'if (Object.keys(process.env).some(n => /_api_key$/i.test(n)) || process.env.PARACHUTE_WHISPER_PORT !== "9178") process.exit(1)';
     execFileSync(process.execPath, ["-e", child]);
   `;

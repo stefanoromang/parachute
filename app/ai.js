@@ -4,6 +4,26 @@
 const terra = "Sees your screen well, and answers quickly.";
 const services = [
   {
+    name: "Anthropic",
+    key: /^sk-ant-/,
+    keyPage: "anthropic",
+    models: [
+      {
+        connection: "anthropic",
+        id: "claude-sonnet-5-6",
+        name: "Claude Sonnet 5.6",
+        detail:
+          "Your requests and screen go to Anthropic. Your voice stays on this computer.",
+      },
+      {
+        connection: "anthropic",
+        id: "claude-haiku-5-5",
+        name: "Claude Haiku 5.5",
+        detail: "Anthropic’s small, quick model.",
+      },
+    ],
+  },
+  {
     name: "OpenAI",
     key: /^sk-(?:proj|svcacct|admin)-/,
     keyPage: "api",
@@ -140,7 +160,13 @@ const services = [
   },
 ];
 // Services whose whole catalogue can be browsed one level down.
-const browsable = ["openrouter", "vercel", "deepseek", "trustedrouter"];
+const browsable = [
+  "anthropic",
+  "openrouter",
+  "vercel",
+  "deepseek",
+  "trustedrouter",
+];
 const chatModels = [
   {
     id: "gpt-6.1-terra",

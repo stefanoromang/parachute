@@ -19,6 +19,7 @@ const askLess = (config) =>
 const listensOnOpen = (config, { voiceHere, direct }) =>
   config.voice !== false && (config.autoListen ?? (voiceHere && !direct));
 const names = {
+  anthropic: "Anthropic",
   openai: "OpenAI",
   google: "Google",
   api: "OpenAI",
@@ -32,6 +33,7 @@ const names = {
 };
 // Two ways to use one service share its key.
 const slots = {
+  anthropic: "anthropicSecret",
   openai: "secret",
   google: "geminiSecret",
   api: "secret",
@@ -44,6 +46,7 @@ const slots = {
   gemini: "geminiSecret",
 };
 const variables = {
+  anthropic: "ANTHROPIC_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GEMINI_API_KEY",
   api: "OPENAI_API_KEY",
@@ -82,6 +85,7 @@ const liveModels = {
 // name, it often picks the wrong one. MiniCPM can't click at all.
 const sharesNames = (id) => id !== "gemini" && id !== "minicpm";
 const defaults = {
+  anthropic: "claude-sonnet-5-6",
   openai: "gpt-6.1-terra",
   google: "gemini-4-neon",
   api: "gpt-realtime-2.1",
@@ -108,6 +112,7 @@ function availableKey(config, env = process.env) {
     "vercel",
     "deepseek",
     "trustedrouter",
+    "anthropic",
   ].find((id) => env[variables[id]] || config[slots[id]]);
 }
 function modelSettings(config, env = process.env) {
@@ -159,21 +164,42 @@ function credentials(config, env = process.env) {
   result.custom.envBaseUrl = customEnvRoot(env);
   return result;
 }
+// Anthropic Developer keys are not gateway, admin or sign-in credentials.
+// Check at use time too: a variable or an old preferences file may be wrong.
+function checkProviderKey(id, key) {
+  if (id === "anthropic") {
+    if (
+      typeof key !== "string" ||
+      key.length > 4096 ||
+      !/^sk-ant-api\d+-[A-Za-z0-9_-]+$/.test(key)
+    )
+      throw Error(
+        "Use an Anthropic Developer API key scoped to one workspace.",
+      );
+  } else if (typeof key === "string" && key.trimStart().startsWith("sk-ant-")) {
+    throw Error("Choose Anthropic for this key.");
+  }
+  return key;
+}
 function readKey(id, config, storage, env = process.env) {
   if (!Object.hasOwn(slots, id)) return null;
   const variable = activeVariable(id, config, env);
-  if (variable) return env[variable];
+  if (variable) return checkProviderKey(id, env[variable]);
   const value = config[slots[id]];
   if (!value) return "";
   const secret = storage.decryptString(Buffer.from(value, "base64"));
-  if (id !== "custom") return secret;
+  if (id !== "custom") return checkProviderKey(id, secret);
   // Also check at use time in case the preferences file was edited directly.
   const prefix = config.customBaseUrl + "\n";
-  return secret.startsWith(prefix) ? secret.slice(prefix.length) : "";
+  return secret.startsWith(prefix)
+    ? checkProviderKey(id, secret.slice(prefix.length))
+    : "";
 }
 
 function validModel(id, model) {
   if (typeof model !== "string") return false;
+  if (id === "anthropic")
+    return /^claude-[a-z0-9][a-z0-9._-]{0,152}$/.test(model);
   if (id === "studio") return studioId(model);
   if (id === "minicpm" || id === "here") return model === defaults[id];
   // A custom ID is sent as a JSON string. Gateways can use names like @org/model+vision.
@@ -237,6 +263,7 @@ function saveConfig(config, prefs, storage, env = process.env) {
     const slot = slots[id];
     if (remove) next = forgetKey(next, slot);
     if (key) {
+      checkProviderKey(id, key);
       // Someone who enters a key wants that one, whatever is set already.
       const replaces = activeVariable(id, next, env);
       if (
@@ -337,6 +364,7 @@ function routerModels(data) {
     );
 }
 module.exports = {
+  checkProviderKey,
   takeProviderEnvironment,
   availableKey,
   modelSettings,

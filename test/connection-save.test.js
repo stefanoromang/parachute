@@ -350,78 +350,119 @@ test("a partial settings write or failed replacement preserves the saved prefere
   assert.equal(fs.fsyncSync.mock.callCount(), 3);
 });
 
-test("Switch AI can check an inactive OpenRouter environment key without exposing it", async () => {
-  const env = { OPENROUTER_API_KEY: "sk-or-synthetic" };
-  const initial = {
-    provider: "chatgpt",
-    models: { openrouter: "test/vision" },
-  };
-  const { checks, writes, invoke } = session(initial, env);
-  const payloads = [];
-  const panel = { addEventListener() {}, querySelector() {}, append() {} };
-  const ui = {
-    panel,
-    window: panel,
-    $: () => panel,
-    fail: assert.fail,
-    h() {},
-    tip() {},
-    reason: (e) => e.message,
-    tr: (s, args) => s.replace("{variable}", args?.variable),
-    opens: (title, detail, onclick) => ({ title, detail, onclick }),
-    prefs: {
-      ...initial,
-      models: modelSettings(initial, env),
-      credentials: credentials(initial, {}),
-    },
-    sky: {
-      invoke(name, payload) {
-        if (name === "settings") return new Promise(() => {});
-        payloads.push(JSON.parse(JSON.stringify(payload)));
-        return invoke(name, payload);
+for (const [name, id, variable, key, model] of [
+  [
+    "OpenRouter",
+    "openrouter",
+    "OPENROUTER_API_KEY",
+    "sk-or-synthetic",
+    "test/vision",
+  ],
+  [
+    "Anthropic",
+    "anthropic",
+    "ANTHROPIC_API_KEY",
+    "sk-ant-api03-fixture",
+    "claude-fixture",
+  ],
+])
+  test(`Switch AI can check an inactive ${name} environment key without exposing it`, async () => {
+    const env = { [variable]: key };
+    const initial = {
+      provider: "chatgpt",
+      models: { [id]: model },
+    };
+    const { checks, writes, invoke } = session(initial, env);
+    const payloads = [];
+    const panel = { addEventListener() {}, querySelector() {}, append() {} };
+    const ui = {
+      panel,
+      window: panel,
+      $: () => panel,
+      fail: assert.fail,
+      h() {},
+      tip() {},
+      reason: (e) => e.message,
+      tr: (s, args) => s.replace("{variable}", args?.variable),
+      opens: (title, detail, onclick) => ({ title, detail, onclick }),
+      prefs: {
+        ...initial,
+        models: modelSettings(initial, env),
+        credentials: credentials(initial, {}),
       },
-    },
-  };
-  const row = runInNewContext(
-    readFileSync(require.resolve("../app/settings"), "utf8") +
-      `\npage = "switch";
+      sky: {
+        invoke(name, payload) {
+          if (name === "settings") return new Promise(() => {});
+          payloads.push(JSON.parse(JSON.stringify(payload)));
+          return invoke(name, payload);
+        },
+      },
+    };
+    const row = runInNewContext(
+      readFileSync(require.resolve("../app/settings"), "utf8") +
+        `\npage = "switch";
       applyPrefs = (saved) => Object.assign(prefs, saved);
       go = (next) => page = next;
-      () => pages.switch().find((entry) => entry?.title === "OpenRouter");`,
-    ui,
-  );
-  assert.equal(row(), undefined);
-  ui.prefs.credentials = credentials(initial, env);
-  const router = row();
-  assert.equal(router?.detail, "Key from OPENROUTER_API_KEY");
-  assert.equal(checks.length, 0);
-  const failed = router.onclick();
-  assert.ok(router.disabled);
-  assert.deepEqual(payloads, [
-    { connection: "openrouter", model: "test/vision" },
-  ]);
-  assert.deepEqual(checks[0].args, [
-    "openrouter",
-    "test/vision",
-    env.OPENROUTER_API_KEY,
-  ]);
-  checks[0].reject(Error("Refused"));
-  await failed;
-  assert.equal(router.disabled, false);
+       () => pages.switch().find((entry) => entry?.title === ${JSON.stringify(name)});`,
+      ui,
+    );
+    assert.equal(row(), undefined);
+    ui.prefs.credentials = credentials(initial, env);
+    const choice = row();
+    assert.equal(choice?.detail, "Key from " + variable);
+    assert.equal(checks.length, 0);
+    const failed = choice.onclick();
+    assert.ok(choice.disabled);
+    assert.deepEqual(payloads, [{ connection: id, model }]);
+    assert.deepEqual(checks[0].args, [id, model, key]);
+    checks[0].reject(Error("Refused"));
+    await failed;
+    assert.equal(choice.disabled, false);
+    assert.deepEqual(writes, []);
+    assert.equal(ui.prefs.provider, "chatgpt");
+    const accepted = choice.onclick();
+    checks[1].resolve();
+    await accepted;
+    assert.equal(writes[0].provider, id);
+    assert.equal(
+      writes[0][id === "openrouter" ? "routerSecret" : "anthropicSecret"],
+      undefined,
+    );
+    assert.equal(JSON.stringify(ui.prefs).includes(key), false);
+    assert.equal(row(), undefined);
+    if (id === "openrouter") {
+      ui.prefs.provider = "routerlive";
+      assert.equal(row(), undefined);
+    }
+  });
+
+test("an Anthropic model switch needs a successful check and does not leak its saved key", async () => {
+  const key = "sk-ant-api03-fixture";
+  const { checks, writes, invoke, settings } = session({
+    provider: "anthropic",
+    models: { anthropic: "claude-current" },
+    anthropicSecret: Buffer.from(key).toString("base64"),
+  });
+  const change = () =>
+    invoke("connect", { connection: "anthropic", model: "claude-selected" });
+  const refused = change();
+  assert.deepEqual(checks[0].args, ["anthropic", "claude-selected", key]);
+  checks[0].reject(Error("Unavailable"));
+  await assert.rejects(refused, /Unavailable/);
+  assert.equal(settings().model, "claude-current");
   assert.deepEqual(writes, []);
-  assert.equal(ui.prefs.provider, "chatgpt");
-  const accepted = router.onclick();
+  const stale = change();
+  await invoke("connect", { connection: "here", model: "qwen3-vl-2b" });
   checks[1].resolve();
-  await accepted;
-  assert.equal(writes[0].provider, "openrouter");
-  assert.equal(writes[0].routerSecret, undefined);
-  assert.equal(
-    JSON.stringify(ui.prefs).includes(env.OPENROUTER_API_KEY),
-    false,
+  assert.equal(await stale, null);
+  const accepted = change();
+  checks[2].resolve();
+  assert.equal((await accepted).model, "claude-selected");
+  assert.deepEqual(
+    writes.map((c) => c.provider),
+    ["here", "anthropic"],
   );
-  assert.equal(row(), undefined);
-  ui.prefs.provider = "routerlive";
-  assert.equal(row(), undefined);
+  assert(!JSON.stringify(settings()).includes(key));
 });
 
 test("an entered key is checked and used although Windows has one too", async () => {

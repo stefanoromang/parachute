@@ -778,10 +778,8 @@ const korean = {
   "Use your local server or Parachute’s offline model.":
     "로컬 서버나 Parachute의 오프라인 모델을 사용하세요.",
   "API key": "API 키",
-  "OpenAI, Google, OpenRouter, Vercel and more":
-    "OpenAI, Google, OpenRouter, Vercel 등",
-  "OpenAI, Google, OpenRouter, Vercel and more.":
-    "OpenAI, Google, OpenRouter, Vercel 등을 지원합니다.",
+  "Anthropic, Google, OpenAI, OpenRouter and more.":
+    "Anthropic, Google, OpenAI, OpenRouter 등을 지원합니다.",
   "Your own server": "직접 운영하는 서버",
   "On your network or online": "내부 네트워크 또는 온라인",
   "Your current AI stays connected until the new one works.":
@@ -1090,6 +1088,18 @@ const korean = {
   "Choose OpenRouter for this key.":
     "이 키를 사용하려면 OpenRouter를 선택하세요.",
   "Choose OpenAI for this key.": "이 키를 사용하려면 OpenAI를 선택하세요.",
+  "Choose Anthropic for this key.":
+    "이 키를 사용하려면 Anthropic을 선택하세요.",
+  "Use an Anthropic Developer API key scoped to one workspace.":
+    "한 워크스페이스로 범위가 지정된 Anthropic Developer API 키를 사용하세요.",
+  "Anthropic model list unavailable.":
+    "Anthropic의 모델 목록을 가져올 수 없습니다.",
+  "Check your Anthropic model and workspace access.":
+    "Anthropic 모델과 워크스페이스 접근 권한을 확인하세요.",
+  "Anthropic is rate limiting requests. Try again shortly.":
+    "Anthropic의 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.",
+  "Your requests and screen go to Anthropic. Your voice stays on this computer.":
+    "요청과 화면은 Anthropic으로 전송됩니다. 음성은 이 컴퓨터에만 남습니다.",
   "Choose Google for this key.": "이 키를 사용하려면 Google을 선택하세요.",
   "Use an OpenRouter key beginning with sk-or-.":
     "sk-or-로 시작하는 OpenRouter API 키를 사용하세요.",
@@ -1365,8 +1375,8 @@ const korean = {
   Recommended: "추천",
   "Sign in with the account you have.": "가지고 있는 계정으로 로그인하세요.",
   "Another key or server": "다른 키 또는 서버",
-  "OpenAI, Google, OpenRouter, or your own server.":
-    "OpenAI, Google, OpenRouter 또는 내 서버.",
+  "Anthropic, OpenAI, Google, or your own server.":
+    "Anthropic, OpenAI, Google 또는 내 서버.",
   "For a key from another company, or a server of your own.":
     "다른 회사의 키나 내 서버를 사용할 때.",
   "Your screen and requests go only to {address}. Voice stays on {computer}.":
@@ -2130,10 +2140,8 @@ const simplifiedChinese = {
   "Use your local server or Parachute’s offline model.":
     "使用你的本地服务器或 Parachute 的离线模型。",
   "API key": "API 密钥",
-  "OpenAI, Google, OpenRouter, Vercel and more":
-    "OpenAI、Google、OpenRouter、Vercel 等",
-  "OpenAI, Google, OpenRouter, Vercel and more.":
-    "支持 OpenAI、Google、OpenRouter、Vercel 等。",
+  "Anthropic, Google, OpenAI, OpenRouter and more.":
+    "支持 Anthropic、Google、OpenAI、OpenRouter 等。",
   "Your own server": "你自己的服务器",
   "On your network or online": "在你的网络中或在线",
   "Your current AI stays connected until the new one works.":
@@ -2633,6 +2641,16 @@ const simplifiedChinese = {
   "Select an available ChatGPT vision model in Settings.":
     "请在设置中选择能看懂屏幕内容的 ChatGPT 模型。",
   "Choose OpenAI for this key.": "要使用此密钥，请选择 OpenAI。",
+  "Choose Anthropic for this key.": "要使用此密钥，请选择 Anthropic。",
+  "Use an Anthropic Developer API key scoped to one workspace.":
+    "请使用仅限一个工作区的 Anthropic Developer API 密钥。",
+  "Anthropic model list unavailable.": "无法获取 Anthropic 的模型列表。",
+  "Check your Anthropic model and workspace access.":
+    "请检查你的 Anthropic 模型和工作区访问权限。",
+  "Anthropic is rate limiting requests. Try again shortly.":
+    "已达到 Anthropic 的请求频率限制，请稍后重试。",
+  "Your requests and screen go to Anthropic. Your voice stays on this computer.":
+    "请求和屏幕画面会发送给 Anthropic。语音保留在这台电脑上。",
   "Choose Google for this key.": "要使用此密钥，请选择 Google。",
   "Install python3 and recheck.": "请安装 python3，然后重新检查。",
   "Whisper has no speech model for this language. Type a command or choose another connection.":
@@ -2719,8 +2737,8 @@ const simplifiedChinese = {
   Recommended: "推荐",
   "Sign in with the account you have.": "用你现有的账号登录。",
   "Another key or server": "其他密钥或服务器",
-  "OpenAI, Google, OpenRouter, or your own server.":
-    "OpenAI、Google、OpenRouter 或你自己的服务器。",
+  "Anthropic, OpenAI, Google, or your own server.":
+    "Anthropic、OpenAI、Google 或你自己的服务器。",
   "For a key from another company, or a server of your own.":
     "适用于其他公司的密钥，或你自己的服务器。",
   "Your screen and requests go only to {address}. Voice stays on {computer}.":
@@ -3482,10 +3500,8 @@ const traditionalChinese = {
   "Use your local server or Parachute’s offline model.":
     "使用你的本機伺服器或 Parachute 的離線模型。",
   "API key": "API 金鑰",
-  "OpenAI, Google, OpenRouter, Vercel and more":
-    "OpenAI、Google、OpenRouter、Vercel 等",
-  "OpenAI, Google, OpenRouter, Vercel and more.":
-    "支援 OpenAI、Google、OpenRouter、Vercel 等。",
+  "Anthropic, Google, OpenAI, OpenRouter and more.":
+    "支援 Anthropic、Google、OpenAI、OpenRouter 等。",
   "Your own server": "你自己的伺服器",
   "On your network or online": "在你的網路中或線上",
   "Your current AI stays connected until the new one works.":
@@ -3986,6 +4002,16 @@ const traditionalChinese = {
   "Select an available ChatGPT vision model in Settings.":
     "請在設定中選擇能看懂螢幕內容的 ChatGPT 模型。",
   "Choose OpenAI for this key.": "若要使用此金鑰，請選擇 OpenAI。",
+  "Choose Anthropic for this key.": "若要使用此金鑰，請選擇 Anthropic。",
+  "Use an Anthropic Developer API key scoped to one workspace.":
+    "請使用限於單一工作區的 Anthropic Developer API 金鑰。",
+  "Anthropic model list unavailable.": "無法取得 Anthropic 的模型清單。",
+  "Check your Anthropic model and workspace access.":
+    "請檢查你的 Anthropic 模型和工作區存取權限。",
+  "Anthropic is rate limiting requests. Try again shortly.":
+    "已達到 Anthropic 的請求頻率限制，請稍後再試。",
+  "Your requests and screen go to Anthropic. Your voice stays on this computer.":
+    "請求和螢幕畫面會傳送給 Anthropic。語音留在這台電腦上。",
   "Choose Google for this key.": "若要使用此金鑰，請選擇 Google。",
   "Install python3 and recheck.": "請安裝 python3，然後重新檢查。",
   "Whisper has no speech model for this language. Type a command or choose another connection.":
@@ -4073,8 +4099,8 @@ const traditionalChinese = {
   Recommended: "推薦",
   "Sign in with the account you have.": "用你現有的帳號登入。",
   "Another key or server": "其他金鑰或伺服器",
-  "OpenAI, Google, OpenRouter, or your own server.":
-    "OpenAI、Google、OpenRouter 或你自己的伺服器。",
+  "Anthropic, OpenAI, Google, or your own server.":
+    "Anthropic、OpenAI、Google 或你自己的伺服器。",
   "For a key from another company, or a server of your own.":
     "適用於其他公司的金鑰，或你自己的伺服器。",
   "Your screen and requests go only to {address}. Voice stays on {computer}.":

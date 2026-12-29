@@ -64,6 +64,7 @@ const xdg = require("node:path").join(dir, "xdg");
 process.env.XDG_CONFIG_HOME = xdg;
 app.getPreferredSystemLanguages = () => ["en-US"];
 delete process.env.OPENAI_API_KEY;
+delete process.env.ANTHROPIC_API_KEY;
 delete process.env.AI_GATEWAY_API_KEY;
 delete process.env.DEEPSEEK_API_KEY;
 process.env.PARACHUTE_CUSTOM_API_KEY = "synthetic-gateway-key";

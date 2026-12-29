@@ -8,6 +8,7 @@ const dir = fs.mkdtempSync(
   path.join(require("node:os").tmpdir(), "parachute-live-"),
 );
 app.setPath("userData", dir);
+delete process.env.ANTHROPIC_API_KEY;
 delete process.env.OPENAI_API_KEY;
 delete process.env.AI_GATEWAY_API_KEY;
 delete process.env.OPENROUTER_API_KEY;

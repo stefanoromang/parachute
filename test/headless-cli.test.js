@@ -853,6 +853,61 @@ test("without a terminal a guarded batch sends no input, whatever stdin says", a
   );
 });
 
+test("direct Claude clicks use the terminal approval and target checks, never the model’s permission", async (t) => {
+  const key = "sk-ant-api03-fixture-only";
+  const step = { action: "click", x: 300, y: 300, effect: "none" };
+  let requests;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "https://api.anthropic.com/v1/messages");
+    assert.equal(init.headers["x-api-key"], key);
+    const first = ++requests === 1;
+    return Response.json({
+      type: "message",
+      role: "assistant",
+      stop_reason: first ? "tool_use" : "end_turn",
+      content: first
+        ? [
+            {
+              type: "tool_use",
+              id: "toolu_fixture",
+              name: "desktop",
+              input: { steps: [step] },
+            },
+          ]
+        : [{ type: "text", text: "Selected" }],
+    });
+  });
+  for (const allow of [false, true]) {
+    requests = 0;
+    const d = desk(),
+      prompts = [];
+    const run = harness({
+      ...d,
+      table: providers,
+      env: { ANTHROPIC_API_KEY: key },
+      argv: ["--provider", "anthropic", "Select the second color"],
+      approve: terminalApprover({
+        code: () => "4821",
+        open: () => ({
+          input: PassThrough.from([allow ? "4821\n" : "no\n"]),
+          write: (s) => prompts.push(s),
+        }),
+      }),
+    });
+    assert.equal(await run.code, allow ? 0 : 1);
+    assert(prompts.length);
+    assert.equal(
+      d.log.filter(([kind]) => kind === "click").length,
+      allow ? 1 : 0,
+    );
+    assert.equal(requests, allow ? 2 : 1);
+    assert(!run.stderr().includes(key) && !run.stdout().includes(key));
+    assert(
+      !run.stderr().includes("base64") && !run.stdout().includes("base64"),
+    );
+  }
+});
+
 test("the terminal approves a batch, and a wrong answer sends nothing", async () => {
   const answer = (text) => {
     const input = PassThrough.from([text]);

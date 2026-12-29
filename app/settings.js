@@ -638,26 +638,32 @@ const pages = {
   },
   switch() {
     const setup = (step) => () => sky.invoke("openSetup", step).catch(fail);
-    const variable = prefs.credentials.openrouter?.env;
-    const router =
-      variable &&
-      !["openrouter", "routerlive"].includes(prefs.provider) &&
-      opens(
-        "OpenRouter",
-        tr("Key from {variable}", { variable }),
+    function reconnect(id, name) {
+      const credential = prefs.credentials[id];
+      if (
+        prefs.provider === id ||
+        (id === "openrouter" && prefs.provider === "routerlive")
+      )
+        return;
+      if (!credential?.env && !(id === "anthropic" && credential?.saved))
+        return;
+      const choice = opens(
+        name,
+        credential.env
+          ? tr("Key from {variable}", { variable: credential.env })
+          : tr("Key saved on {computer}", { computer: here() }),
         quietly(async () => {
-          router.disabled = true;
+          choice.disabled = true;
           try {
-            if (
-              (await connect("openrouter", prefs.models.openrouter)) &&
-              page === "switch"
-            )
+            if ((await connect(id, prefs.models[id])) && page === "switch")
               go("ai");
           } finally {
-            router.disabled = false;
+            choice.disabled = false;
           }
         }),
       );
+      return choice;
+    }
     return [
       // The same order as in setup: CollectivIQ first.
       opens(
@@ -671,10 +677,11 @@ const pages = {
         setup("local"),
       ),
       opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
-      router,
+      reconnect("anthropic", "Anthropic"),
+      reconnect("openrouter", "OpenRouter"),
       opens(
         tr("API key"),
-        tr("OpenAI, Google, OpenRouter, Vercel and more"),
+        tr("Anthropic, Google, OpenAI, OpenRouter and more."),
         setup("key"),
       ),
       opens(
