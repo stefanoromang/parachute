@@ -341,8 +341,8 @@ for (const [id, name] of [
       provider: "chatgpt",
       models: { [id]: "fixture" },
       credentials: {
-        [id]:
-          id === "anthropic" ? { saved: true } : { env: "OPENROUTER_API_KEY" },
+        anthropic: { saved: true },
+        openrouter: { env: "OPENROUTER_API_KEY" },
       },
     });
     const calls = [],
@@ -354,7 +354,7 @@ for (const [id, name] of [
     };
     g.open("switch");
     const choice = g.button(name),
-      elsewhere = g.button("ChatGPT");
+      elsewhere = g.button(id === "anthropic" ? "OpenRouter" : "Anthropic");
     const press = () => choice.onclick({ isTrusted: true, detail: 0 });
     choice.focus();
     const pending = press();
@@ -401,15 +401,44 @@ for (const [id, name] of [
       !g.root.querySelector('[role="alert"]'),
       "retry clears the previous refusal",
     );
+    g.root.getBoundingClientRect = () => ({ top: 0, bottom: 296 });
+    // Inserting Anthropic’s alert pushes the next row down by 52 px; an earlier row doesn't move.
+    elsewhere.getBoundingClientRect = () => {
+      const shift =
+        id === "anthropic" && g.root.querySelector('[role="alert"]') ? 52 : 0;
+      return {
+        top: 220 + shift - g.root.scrollTop,
+        bottom: 276 + shift - g.root.scrollTop,
+      };
+    };
+    elsewhere.scrollIntoView = ({ block, container }) => {
+      assert.deepEqual([block, container], ["nearest", "nearest"]);
+      assert.equal(id, "anthropic", "a visible row needs no scroll");
+      g.root.scrollTop += elsewhere.getBoundingClientRect().bottom - 296;
+    };
     elsewhere.focus();
     check.reject(Error(refusal));
     await retry;
     assert.equal(g.document.activeElement, elsewhere);
+    assert.ok(
+      elsewhere.getBoundingClientRect().bottom <= 296,
+      "the whole focused row stays in the pane",
+    );
+    assert.equal(g.root.scrollTop, id === "anthropic" ? 32 : 0);
     assert.equal(
       g.root.querySelector('[role="alert"]').scrolled,
       undefined,
       "a late error must not scroll away from another focused choice",
     );
+    const outside = press();
+    g.input.focus();
+    const scroll = g.root.scrollTop;
+    check.reject(Error(refusal));
+    await outside;
+    assert.equal(g.document.activeElement, g.input);
+    assert.equal(g.root.scrollTop, scroll);
+    assert.equal(g.input.scrolled, undefined);
+    assert.equal(g.root.querySelector('[role="alert"]').scrolled, undefined);
     const late = press();
     g.open("main");
     g.open("switch");

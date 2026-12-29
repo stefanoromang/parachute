@@ -684,11 +684,16 @@ const pages = {
             );
             choice.after(problem);
             choice.setAttribute("aria-describedby", errorId);
-            if (document.activeElement === choice)
-              problem.scrollIntoView({
-                block: "nearest",
-                container: "nearest",
-              });
+            const focused = document.activeElement;
+            if (!focused || !document.hasFocus()) return;
+            const nearest = { block: "nearest", container: "nearest" };
+            if (focused === choice) problem.scrollIntoView(nearest);
+            else if ($("settings").contains(focused)) {
+              const row = focused.getBoundingClientRect();
+              const pane = $("settings").getBoundingClientRect();
+              if (row.top < pane.top || row.bottom > pane.bottom)
+                focused.scrollIntoView(nearest);
+            }
           } finally {
             choice.setAttribute("aria-busy", "false");
             choice.setAttribute("aria-disabled", "false");
