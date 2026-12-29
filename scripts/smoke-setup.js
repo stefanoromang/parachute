@@ -212,7 +212,10 @@ module.exports = async function checkSetup({
   const ask = (code) => bar.webContents.executeJavaScript(code, true);
   const key = (source, keyCode, modifiers = []) => {
     assert(source.isFocused(), `Unfocused practice key source: ${keyCode}`);
-    for (const type of ["keyDown", "keyUp"])
+    // Chromium submits a text field on the Enter character, not on raw keyDown.
+    const events =
+      keyCode === "Enter" ? ["keyDown", "char", "keyUp"] : ["keyDown", "keyUp"];
+    for (const type of events)
       source.webContents.sendInputEvent({ type, keyCode, modifiers });
   };
   const focusAt = async (target, element, stage) => {
@@ -302,7 +305,12 @@ module.exports = async function checkSetup({
   await focusAt(bar, "input", "Tab from Skip to the command field");
   // Submit a harmless local command via the focused field, never the approval channel.
   await bar.webContents.insertText("label Ready");
+  assert.equal(await ask("input.value"), "label Ready");
   key(bar, "Enter");
+  await until(
+    () => ask('input.value === ""'),
+    "Enter to submit the practice command",
+  );
   await until(
     () => guide('$("title").textContent === "Found the text size control?"'),
     "the coach to ask what was seen",
