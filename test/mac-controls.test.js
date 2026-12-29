@@ -303,7 +303,10 @@ test("a Mac button that only listens to the mouse is confirmed, never pressed", 
 });
 
 test("a Mac app that is busy for a moment is asked again, only until it is pressed", async (t) => {
-  const { ax, access, jobs, windows } = screenOf(t);
+  const waits = [];
+  const { ax, access, jobs, windows } = screenOf(t, {
+    delay: (ms) => waits.push(ms),
+  });
   const { window, controls } = await access.run("snapshot");
   const target = { window, control: controls[0] };
   // How many of the next questions about the button stay without an answer.
@@ -317,8 +320,10 @@ test("a Mac app that is busy for a moment is asked again, only until it is press
   ]) {
     missed = misses;
     jobs.length = 0;
+    waits.length = 0;
     assert.equal(await access.run("matches", target), answer);
     assert.equal(jobs.length, answer ? 3 : 4);
+    assert.deepEqual(waits, answer ? [40, 40] : [40, 40, 40]);
   }
   // A button that did change isn't asked about twice.
   missed = 0;
