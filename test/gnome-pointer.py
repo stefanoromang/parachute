@@ -1,10 +1,15 @@
 """Exercise the actual portal callbacks without a desktop session or physical input."""
+import sys
+
+# Leave a flushed checkpoint even if importing unittest.mock never finishes.
+print(f"[gnome fixture] python={sys.version.split()[0]} executable={sys.executable}", flush=True)
 import ctypes
 import runpy
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+print("[gnome fixture] importing mocked portal", flush=True)
 gi = Mock()
 with patch.dict("sys.modules", {"gi": gi, "gi.repository": gi.repository}):
     portal = runpy.run_path(str(Path(__file__).parents[1] / "app/gnome-portal.py"))
@@ -847,4 +852,5 @@ class ScaledPointerTest(PointerCase):
 
 
 if __name__ == "__main__":
+    print("[gnome fixture] running unit cases", flush=True)
     unittest.main()

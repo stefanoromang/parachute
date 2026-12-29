@@ -64,16 +64,37 @@ jobs:
         run: npm run audit:deps
       - run: npm run check
       - run: npm run bench:desktop
+      - name: Install the X11 window manager for native focus checks
+        if: runner.os == 'Linux'
+        run: |
+          sudo -n apt-get update -qq
+          sudo -n apt-get install -y --no-install-recommends openbox dbus-x11 x11-utils
       - name: Exercise Electron on a virtual X11 desktop
         if: runner.os == 'Linux'
         env:
           CAPTURE_FIXTURES: ${{ github.event_name == 'workflow_dispatch' && inputs.renderer_images }}
-        run: |
-          if [ "$CAPTURE_FIXTURES" = true ]; then
+        run: &managed_x11_smoke |
+          if [ "${CAPTURE_FIXTURES:-false}" = true ]; then
             export SKY_TEST_IMAGES="$RUNNER_TEMP/parachute-settings"
             mkdir -p "$SKY_TEST_IMAGES"
           fi
-          xvfb-run -a npm run smoke
+          args=()
+          if [ "${REDUCED_MOTION:-false}" = true ]; then args=(-- --force-prefers-reduced-motion); fi
+          xvfb-run -a dbus-run-session -- bash -euc '
+            openbox --sm-disable & wm=$!
+            cleanup() { kill "$wm" 2>/dev/null || :; wait "$wm" 2>/dev/null || :; }
+            trap cleanup EXIT
+            for ((i=0; i<50; i++)); do
+              kill -0 "$wm"
+              if [[ $(xprop -root _NET_SUPPORTING_WM_CHECK) =~ 0x[1-9a-fA-F] ]]; then
+                echo "Openbox ready on $DISPLAY: npm run smoke $*"
+                npm run smoke "$@"
+                exit
+              fi
+              sleep 0.1
+            done
+            echo "Openbox did not register on $DISPLAY" >&2; exit 1
+          ' smoke "${args[@]}"
       - name: Save synthetic Settings screenshots
         if: ${{ runner.os == 'Linux' && github.event_name == 'workflow_dispatch' && inputs.renderer_images }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -84,7 +105,9 @@ jobs:
           retention-days: 7
       - name: Check Electron with Reduce Motion enabled
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run smoke -- --force-prefers-reduced-motion
+        env:
+          REDUCED_MOTION: "true"
+        run: *managed_x11_smoke
       - name: Check GNOME keyboard layouts and delivered keys on a fresh X11 display
         if: runner.os == 'Linux'
         run: |

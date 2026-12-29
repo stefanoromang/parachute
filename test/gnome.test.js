@@ -246,13 +246,37 @@ test("a pointer near the edge stays on its display with larger GNOME text", () =
 });
 
 test("the portal checks pointer positions and keyboard layouts before input", (t) => {
+  const python = process.platform === "win32" ? "python" : "python3";
+  const started = performance.now();
   const result = spawnSync(
-    process.platform === "win32" ? "python" : "python3",
-    ["-I", "-B", path.join(__dirname, "gnome-pointer.py")],
-    { timeout: 10000 },
+    python,
+    // Only stdlib is needed; -I alone still imports global site hooks. -v is
+    // unittest's verbosity (after the script), not Python's import tracing.
+    ["-I", "-B", "-S", "-u", path.join(__dirname, "gnome-pointer.py"), "-v"],
+    { timeout: 10000, encoding: "utf8" },
   );
-  if (result.error?.code === "ENOENT") return t.skip("Python 3 is unavailable");
-  assert.equal(result.status, 0, String(result.stderr));
+  if (result.error?.code === "ENOENT" && process.platform !== "win32")
+    return t.skip("Python 3 is unavailable");
+  if (result.error || result.signal || result.status !== 0)
+    assert.fail(
+      [
+        `GNOME fake portal: ${python}, ${Math.round(performance.now() - started)}ms/10000ms, spawn=${result.error?.code ?? "ok"}, signal=${result.signal ?? "none"}, exit=${result.status ?? "none"}`,
+        result.stdout?.trim() || "No fixture checkpoint reached.",
+        result.stderr?.trim(),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  assert.match(
+    result.stdout,
+    /\[gnome fixture\] running unit cases/,
+    "Python exited without reaching the fixture",
+  );
+  assert.match(
+    result.stderr,
+    /Ran [1-9]\d* tests? in [^\r\n]+\s+OK\s*$/,
+    "Python exited without a successful unittest summary",
+  );
 });
 
 test("an unknown GNOME layout pauses typing before a paste is offered", async (t) => {
