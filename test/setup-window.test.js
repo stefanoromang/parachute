@@ -205,6 +205,42 @@ test("the practice panel keeps its width while it follows its text", (t) => {
   assert.equal(screen.listenerCount("display-metrics-changed"), 0);
 });
 
+test("disable background throttling only for the Linux practice window, keeping its normal isolation", () => {
+  const file = require.resolve("../app/setup-window");
+  const localRequire = Module.createRequire(file);
+  class Window {
+    constructor(options) {
+      this.options = options;
+      this.webContents = Object.assign(new EventEmitter(), {
+        setWindowOpenHandler() {},
+      });
+    }
+    loadFile() {}
+  }
+  const { Setup: LinuxSetup } = require("node:vm").runInNewContext(
+    require("node:fs").readFileSync(file, "utf8") + "\nmodule.exports",
+    {
+      module: { exports: {} },
+      __dirname: require("node:path").dirname(file),
+      process: { platform: "linux" },
+      require: (name) =>
+        name === "electron"
+          ? { BrowserWindow: Window, ipcMain: new EventEmitter() }
+          : localRequire(name),
+    },
+  );
+  const setup = new LinuxSetup({});
+  const { options } = setup.create("coach", {});
+  assert.equal(options.webPreferences.backgroundThrottling, false);
+  assert.equal(options.webPreferences.sandbox, true);
+  assert.equal(options.webPreferences.contextIsolation, true);
+  assert.equal(options.show, false);
+  assert.notEqual(
+    setup.create("setup", {}).options.webPreferences.backgroundThrottling,
+    false,
+  );
+});
+
 test("a managed Linux coach can shrink and grow when the work area or card height changes", (t) => {
   const { workArea } = display;
   const original = { ...workArea };

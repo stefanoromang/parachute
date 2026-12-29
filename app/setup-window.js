@@ -133,6 +133,10 @@ class Setup {
         preload: path.join(__dirname, "setup-preload.js"),
         sandbox: true,
         contextIsolation: true,
+        // On X11 even a shown coach can be marked hidden. Keep its resize observer running.
+        backgroundThrottling: !(
+          file === "coach" && process.platform === "linux"
+        ),
       },
       ...options,
     });
