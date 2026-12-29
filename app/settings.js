@@ -124,7 +124,8 @@ const modeDetails = {
     "Parachute waits for you to choose Run for each group of steps. Sensitive steps can still need separate approval.",
 };
 let choosingMode = false,
-  readingHelp = false;
+  readingHelp = false,
+  helpReturn;
 function modeSetting() {
   const current = prefs.controlMode ?? "drive";
   const select = h(
@@ -175,14 +176,26 @@ function modeSetting() {
     h("small", { id: "mode-detail" }, tr(modeDetails[current])),
   );
 }
+// Native Help can close before the bar gets its keyboard back on X11.
+function resumeHelp() {
+  if (!helpReturn || helpReturn.restored || !document.hasFocus()) return;
+  const { destination } = helpReturn;
+  if (destination === "commands") go("commands");
+  else $("open-help").focus();
+  // A queued blur is stale if the returned page still has the keyboard.
+  helpReturn = { restored: true };
+}
 async function openHelp() {
   if (readingHelp) return;
   const visit = navigation;
+  helpReturn = undefined;
   readingHelp = true;
   try {
     const destination = await sky.invoke("openSetup", "help");
-    if (destination === "commands" && page === "main" && visit === navigation)
-      go("commands");
+    if (page === "main" && visit === navigation) {
+      helpReturn = { destination };
+      resumeHelp();
+    }
   } finally {
     readingHelp = false;
   }
@@ -244,6 +257,7 @@ async function watchAccess() {
   applyPrefs(await sky.invoke("settings"));
 }
 window.addEventListener("focus", () => {
+  resumeHelp();
   if (page === "access" || page === "main") watchAccess().catch(() => {});
 });
 
@@ -491,6 +505,7 @@ const pages = {
         tr("How to use"),
         tr("First steps, story and license"),
         quietly(openHelp),
+        { id: "open-help" },
       ),
     ];
   },
@@ -1489,6 +1504,7 @@ function draw1(title, back, ...nodes) {
 const positions = new Map();
 let releaseActivityPage;
 function go(next) {
+  helpReturn = undefined;
   releaseActivityPage?.();
   releaseActivityPage = undefined;
   navigation++;
@@ -1535,6 +1551,7 @@ function openSettings(next = "main") {
   go(Object.hasOwn(pages, next) ? next : "main");
 }
 function closeSettings() {
+  helpReturn = undefined;
   releaseActivityPage?.();
   releaseActivityPage = undefined;
   navigation++;
@@ -1595,10 +1612,13 @@ $("gear").onclick = () =>
 // Clicking anywhere else closes Settings, in the bar or in another app. Not
 // while that would lose something: text that isn't saved, keys being recorded
 // or a permission people are turning on in the system's own settings.
-function leaveSettings() {
+function leaveSettings(event) {
   if (
     $("settings").hidden ||
-    ((choosingMode || readingHelp) && page === "main") ||
+    (choosingMode && page === "main") ||
+    (event?.type === "blur" &&
+      ((readingHelp && page === "main") ||
+        (helpReturn && (!helpReturn.restored || document.hasFocus())))) ||
     (activityDialog && page === "activity") ||
     recording ||
     (checking && ["access", "checks"].includes(page))

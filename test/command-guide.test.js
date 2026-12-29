@@ -23,7 +23,9 @@ function guide(saved = {}) {
   const effects = [];
   const uiEvents = [];
   const effect = (name) => () => effects.push(name);
-  const document = {};
+  let focused = true;
+  const document = { hasFocus: () => focused };
+  const window = new EventTarget();
   function element(tag) {
     return {
       tag,
@@ -31,7 +33,7 @@ function guide(saved = {}) {
       value: "",
       scrollTop: 0,
       attributes: new Map(),
-      classList: { toggle() {} },
+      classList: { toggle() {}, remove() {} },
       append(...nodes) {
         for (const node of nodes)
           if (typeof node === "object") node.parent = this;
@@ -105,7 +107,7 @@ function guide(saved = {}) {
     $: (id) =>
       ({ settings: root, gear, "control-mode": modeLabel })[id] ||
       root.querySelector(`[id="${id}"]`),
-    window: { addEventListener() {} },
+    window,
     sky: {
       on(name, fn) {
         if (name === "ui") uiEvents.push(fn);
@@ -181,6 +183,10 @@ function guide(saved = {}) {
     prefs,
     context,
     effects,
+    focusWindow(next) {
+      focused = next;
+      window.dispatchEvent(new Event(next ? "focus" : "blur"));
+    },
     emitUi: (...args) => uiEvents.forEach((fn) => fn(...args)),
     input,
   };
@@ -425,6 +431,61 @@ test("How to use opens as help from the last Settings row without executing the 
   );
   assert.deepEqual(effects, []);
   assert.equal(input.value, "unfinished request");
+});
+
+for (const destination of ["commands", undefined]) {
+  test(`Help ${destination ? "link" : "Escape"} survives late blur and a preferences redraw`, async () => {
+    const g = guide();
+    g.open();
+    const closed = Promise.withResolvers();
+    g.context.sky.invoke = (name) =>
+      name === "openSetup" ? closed.promise : Promise.resolve(g.prefs);
+    g.button("How to use").focus();
+    const leaving = g.button("How to use").click();
+    g.focusWindow(false);
+    g.context.applyPrefs(g.prefs);
+    closed.resolve(destination);
+    await leaving;
+    // The child can close before X11 returns focus to the parent document.
+    g.focusWindow(false);
+    g.focusWindow(true);
+    await Promise.resolve();
+    // A queued blur can also be delivered after Chromium already reports focus.
+    g.context.window.dispatchEvent(new Event("blur"));
+    assert.equal(g.root.hidden, false);
+    const target = destination
+      ? g.root.querySelector("input.find")
+      : g.button("How to use");
+    assert.ok(target);
+    assert.equal(g.document.activeElement, target);
+    assert.equal(g.input.value, "unfinished request");
+    g.focusWindow(false);
+    assert.equal(
+      g.root.hidden,
+      true,
+      "the next genuine outside blur still dismisses Settings",
+    );
+  });
+}
+
+test("closing Settings or choosing another page wins over a late Help return", async () => {
+  for (const next of ["close", "more"]) {
+    const g = guide();
+    g.open();
+    const closed = Promise.withResolvers();
+    g.context.sky.invoke = (name) =>
+      name === "openSetup" ? closed.promise : Promise.resolve(g.prefs);
+    const pending = g.button("How to use").click();
+    g.focusWindow(false);
+    if (next === "close") g.context.closeSettings();
+    else g.button("More").click();
+    closed.resolve("commands");
+    await pending;
+    g.focusWindow(true);
+    assert.equal(g.root.hidden, next === "close");
+    if (next === "more") assert.ok(g.button("Instructions"));
+    assert.equal(g.root.querySelector("input.find"), undefined);
+  }
 });
 
 test("Settings → Activity opens without exporting, shows real outcomes, keeps Cancel, reports failures and restores focus", async () => {
