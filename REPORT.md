@@ -57,6 +57,8 @@ At `9528a33`, [Intel passed the unit suite, native Electron smoke, isolated brow
 
 On that same revision, [Windows](https://github.com/stefanoromang/parachute/actions/runs/52626453122/job/162853695104) and [Ubuntu](https://github.com/stefanoromang/parachute/actions/runs/52626453122/job/162853695539) passed their entire desktop jobs, including native smoke, scroll, packaging, the installed-layout Rust companion, and recorded speech. All three Rust matrix jobs passed. The [Apple silicon matrix job](https://github.com/stefanoromang/parachute/actions/runs/52626453122/job/162853695412) was cancelled with an empty runner name and zero steps: no app code ran there. An earlier ARM64 desktop passed on `9c44d72` as noted above.
 
+`e48fdf3` changes the manual Intel scroll **fixture only** to capture its own generated Chromium page. It rejects missing, blank, wrong-size or unchanged scroll images and keeps the same 232-frame matrix and detection thresholds. A local headless Chromium comparison using a JavaScript JPEG codec detected **333/336** true scrolls, with **0/1,098** false positives. That is not the hosted Electron result. After the three new frame checks, `npm run check` reported **2,295 passed, 13 skipped, 0 failed**.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
