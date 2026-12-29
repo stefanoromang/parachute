@@ -51,6 +51,8 @@ The [Intel run at `b51dab4`](https://github.com/stefanoromang/parachute/actions/
 
 After the fixture changes, the normal `npm run check` and the Intel two-worker test command each passed locally: **2,292 passed, 13 skipped, 0 failed** out of 2,305. Both offline comparisons were also rerun with unchanged results. The two-worker local run does not substitute for a hosted Intel build.
 
+The [hosted Intel run at `224532d`](https://github.com/stefanoromang/parachute/actions/runs/52625376083/job/162850043521) then passed the full unit suite (**2,293 passed, 12 skipped, 0 failed**), and its native microphone retry check passed. Later in the smoke, a fake gateway reported a host takeover through `done`, the channel for model text. The app displayed that string as a reply and the fixture timed out waiting for a pause. `9528a33` makes the stand-in use the real gateway’s `fail` path for an action rejection. Provider text still cannot create a host interruption or retry offer.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
