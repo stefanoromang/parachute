@@ -53,6 +53,8 @@ After the fixture changes, the normal `npm run check` and the Intel two-worker t
 
 The [hosted Intel run at `224532d`](https://github.com/stefanoromang/parachute/actions/runs/52625376083/job/162850043521) then passed the full unit suite (**2,293 passed, 12 skipped, 0 failed**), and its native microphone retry check passed. Later in the smoke, a fake gateway reported a host takeover through `done`, the channel for model text. The app displayed that string as a reply and the fixture timed out waiting for a pause. `9528a33` makes the stand-in use the real gateway’s `fail` path for an action rejection. Provider text still cannot create a host interruption or retry offer.
 
+At `9528a33`, [Intel passed the unit suite, native Electron smoke, isolated browser checks and hidden-window workflow outcomes](https://github.com/stefanoromang/parachute/actions/runs/52626453098/job/162853687415). Its separate offscreen scroll-image benchmark logged missing Chromium capture surfaces and the Electron child timed out. This run supplied no scroll score or subsequent packaging/speech result.
+
 The stricter disappearance check is available only on eligible macOS and X11 windows; Windows, Wayland and **One window only** decline it. Native installation, accessibility and live-model evidence belongs to its tested revision. There is no new app-wide score or speed ranking from these fixtures.
 
 ## Pre-migration verification
