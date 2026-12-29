@@ -173,9 +173,12 @@ function createAdapter(lib) {
     forget();
     drop();
   }
-  function drop() {
+  function drop(keepStrict = false) {
     if (!saved) return;
     for (const { el } of saved.items) release(el);
+    if (!keepStrict && saved.strictIds) {
+      for (const { el } of saved.strictIds) release(el);
+    }
     release(saved.win);
     saved = undefined;
   }
@@ -194,6 +197,9 @@ function createAdapter(lib) {
   ) {
     const asking = target === "focus";
     const reading = target === null;
+    const literal =
+      strict || (!reading && !asking && !press && saved?.strict === true);
+    const checkedBusy = literal ? ["AXElementBusy"] : [];
     const fail = reading || asking ? null : false;
     const previousSnapshot = saved;
     const deadline = performance.now() + (reading ? 160 : 240);
@@ -214,6 +220,9 @@ function createAdapter(lib) {
       if (!keys.has(name)) keys.set(name, own(makeString(null, name, utf8)));
       return keys.get(name);
     }
+    function idle(el) {
+      return flag(read(el, "AXElementBusy")[0]) === false;
+    }
     function copy(fn, el, ...args) {
       check();
       const out = [null];
@@ -229,7 +238,8 @@ function createAdapter(lib) {
       return own(out[0]);
     }
     function read(el, ...names) {
-      const id = names.join();
+      // A single-name array must not alias the CFString for that name.
+      const id = "[]" + names.join();
       if (!keys.has(id))
         keys.set(id, own(makeArray(null, names.map(key), names.length, null)));
       const values = copy(multiple, el, keys.get(id), 0);
@@ -307,19 +317,22 @@ function createAdapter(lib) {
           timeout(win, 0.04)
         )
           return null;
-        const [role, minimized, pos, size] = read(
+        const [role, minimized, pos, size, updating] = read(
           win,
           "AXRole",
           "AXMinimized",
           "AXPosition",
           "AXSize",
+          ...checkedBusy,
         );
         const rect = bounds(pos, size);
         // While a window asks something in a sheet, the sheet has the keyboard.
         if (!rect || !windows.has(string(role)) || flag(minimized)) return null;
         if (
-          strict &&
-          (string(role) !== "AXWindow" || flag(minimized) !== false)
+          literal &&
+          (string(role) !== "AXWindow" ||
+            flag(minimized) !== false ||
+            flag(updating) !== false)
         )
           return null;
         return { app, win, owner, rect, sheet: string(role) === "AXSheet" };
@@ -328,6 +341,7 @@ function createAdapter(lib) {
       if (!active) return fail;
       const { app, win, owner, rect } = active;
       const current = saved && saved.owner === owner && equal(saved.win, win);
+      if (strict && saved && !current) return null;
       function stillFocused() {
         const latest = focus();
         return (
@@ -382,19 +396,21 @@ function createAdapter(lib) {
           if (named) throw Error("Incomplete AX search");
           return null;
         }
-        const [kind, sub, hidden, enabled] = read(
+        const [kind, sub, hidden, enabled, updating] = read(
           el,
           "AXRole",
           "AXSubrole",
           "AXHidden",
           "AXEnabled",
+          ...checkedBusy,
         );
         const role = string(kind),
           subrole = string(sub);
         if (
           flag(hidden) ||
           flag(enabled) === false ||
-          subrole === "AXSecureTextField"
+          subrole === "AXSecureTextField" ||
+          (literal && flag(updating) !== false)
         )
           return null;
         if (containers.has(role)) {
@@ -411,7 +427,7 @@ function createAdapter(lib) {
           "AXPosition",
           "AXSize",
           "AXTitle",
-          "AXDescription",
+          ...(literal ? [] : ["AXDescription"]),
         );
         if (![parent, top].some((ref) => pid(ref) === owner && equal(win, ref)))
           return null;
@@ -425,11 +441,12 @@ function createAdapter(lib) {
         )
           return null;
         const label = string(title);
-        if (strict && !label) return null;
         const name = cleanName(
-          label || string(description) || windowButtons.get(subrole),
+          literal
+            ? label
+            : label || string(description) || windowButtons.get(subrole),
         );
-        if (!name) return null;
+        if (!name || (literal && name !== label)) return null;
         // Something else of this app can be in front of it.
         if (!hitControl(el, box.x + box.width / 2, box.y + box.height / 2))
           return null;
@@ -439,15 +456,17 @@ function createAdapter(lib) {
             : subrole === "AXTabButton"
               ? "tab"
               : roles.get(role);
-        // AXValue can contain private text. Only ask on these non-editable
-        // roles and never copy a string or an indeterminate value.
+        // A strict sighting needs no value. Ordinary state checks accept only
+        // a boolean choice from supported non-editable roles.
         let state;
-        if (canonical === "menuitem") state = flag(read(el, "AXExpanded")[0]);
-        else if (canonical === "tab") {
-          const [selected, value] = read(el, "AXSelected", "AXValue");
-          state = flag(selected) ?? choice(value);
-        } else if (["checkbox", "radio", "switch"].includes(canonical))
-          state = choice(read(el, "AXValue")[0]);
+        if (!literal) {
+          if (canonical === "menuitem") state = flag(read(el, "AXExpanded")[0]);
+          else if (canonical === "tab") {
+            const [selected, value] = read(el, "AXSelected", "AXValue");
+            state = flag(selected) ?? choice(value);
+          } else if (["checkbox", "radio", "switch"].includes(canonical))
+            state = choice(read(el, "AXValue")[0]);
+        }
         // Some buttons only listen to the mouse. Nobody knows while the app is
         // busy, and then it's asked again before anything is pressed.
         const press = canonical !== "button" || pressable(el);
@@ -504,6 +523,11 @@ function createAdapter(lib) {
       let truncated = false;
       const queue = [],
         items = [];
+      // This worker ends with its request. Remember only native refs and UUIDs
+      // from complete reads of this window; never evict a still-pinned identity.
+      const strictIds =
+        (current && saved.strictIds) || (strict ? [] : undefined);
+      const fresh = [];
       function enqueue(el) {
         const room = 256 - queue.length;
         if (!room && !named) return;
@@ -549,16 +573,27 @@ function createAdapter(lib) {
         if (strict) enqueue(el);
         const previous =
           current && saved.items.find((item) => equal(item.el, el));
+        const known = strictIds?.find((item) => equal(item.el, el));
+        const id = known?.id ?? previous?.control.id ?? randomUUID();
+        if (strict && !known) {
+          if (strictIds.length + fresh.length >= 256) return null;
+          fresh.push({ el, id });
+        }
         items.push({
           el,
-          control: { id: previous?.control.id ?? randomUUID(), ...data },
+          control: { id, ...data },
         });
       }
+      if (strict && (truncated || !queue.every(idle))) return null;
       if (!stillFocused()) return null;
       check();
       const id = current ? saved.id : randomUUID();
-      drop();
-      saved = { owner, id, win: retain(win), items };
+      for (const item of fresh) {
+        retain(item.el);
+        strictIds.push(item);
+      }
+      drop(current);
+      saved = { owner, id, win: retain(win), items, strictIds, strict };
       for (const item of items) retain(item.el);
       return {
         window: id,

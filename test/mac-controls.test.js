@@ -1,12 +1,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
-const { readFileSync } = require("node:fs");
+const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 const { compileFunction } = require("node:vm");
 const { createAdapter } = require("../app/controls/mac");
 const { Access } = require("../app/controls/platform");
 const { Guard } = require("../app/controls/guard");
 const { controlMap, hints, pressable } = require("../app/controls/map");
+const { workflow } = require("../app/workflows");
 
 // Synthetic Core Foundation and AX objects only. Never query the desktop.
 function fixture(t, { numbers = true } = {}) {
@@ -16,6 +19,7 @@ function fixture(t, { numbers = true } = {}) {
   const win = {
     pid,
     AXRole: "AXWindow",
+    AXElementBusy: false,
     AXTitle: "private window",
     AXPosition: point(-800, 0),
     AXSize: size(800, 600),
@@ -40,6 +44,7 @@ function fixture(t, { numbers = true } = {}) {
       AXTitle: "Save",
       AXWindow: win,
       AXEnabled: true,
+      AXElementBusy: false,
       AXPosition: point(-750 + 100 * win.AXChildren.length, 75.5),
       AXSize: size(80, 30),
       actions: ["AXPress"],
@@ -163,7 +168,7 @@ function fixture(t, { numbers = true } = {}) {
     adapter.dispose();
     assert.equal(refs.size, 0, "all copied and retained references released");
   });
-  return Object.assign(state, adapter, { button, add });
+  return Object.assign(state, adapter, { button, add, refs });
 }
 
 function target(ax) {
@@ -337,6 +342,46 @@ test("a Mac app that is busy for a moment is asked again, only until it is press
   assert.equal(await access.run("press", target), "sent");
   assert.equal(await access.run("press", target), false);
   assert.equal(ax.performed.length, 1);
+});
+
+test("a conditioned Mac press does not retry below the workflow fence or forward the flag", async (t) => {
+  const waits = [];
+  const { ax, access, jobs } = screenOf(t, {
+    delay(ms) {
+      waits.push(ms);
+    },
+  });
+  const { window, controls } = await access.run("snapshot");
+  const target = { window, control: controls[0] };
+  const workerTargets = [];
+  const press = ax.press;
+  ax.press = (target) => {
+    workerTargets.push(target);
+    return press(target);
+  };
+  let late = true;
+  Object.defineProperty(ax.button, "readError", {
+    get() {
+      if (!late) return 0;
+      late = false;
+      return -25204;
+    },
+  });
+  jobs.length = 0;
+  assert.equal(
+    await access.run("press", { ...target, conditioned: true }),
+    false,
+  );
+  assert.deepEqual(jobs, ["press"]);
+  assert.deepEqual(waits, []);
+  assert.deepEqual(ax.performed, []);
+  assert(!Object.hasOwn(workerTargets[0], "conditioned"));
+  late = true;
+  jobs.length = 0;
+  assert.equal(await access.run("press", target), true);
+  assert.deepEqual(jobs, ["press", "press"]);
+  assert.deepEqual(waits, [40]);
+  assert.deepEqual(ax.performed, [[ax.button, "AXPress"]]);
 });
 
 test(
@@ -798,6 +843,197 @@ function screenOf(t, options) {
   return { ax, access, jobs, windows };
 }
 const names = (snapshot) => snapshot.controls.map((c) => c.name);
+
+test("a workflow's final Mac recheck catches the original AX object returning under a different title", async (t) => {
+  const { ax, access, jobs } = screenOf(t);
+  const guard = new Guard({
+    access,
+    bounds: () => ({ x: -800, y: 0, width: 800, height: 600 }),
+    read: async () => "fixture",
+    clicks: () => 0,
+    strokes: () => 0,
+  });
+  ax.win.AXMinimized = false;
+  ax.button.AXChildren = [];
+  ax.after = () => {
+    if (jobs.at(-1) === "matches") ax.win.AXChildren = [];
+  };
+  const directory = mkdtempSync(join(tmpdir(), "parachute-ax-wait-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  await workflow('save workflow watch ["wait gone Save","press tab"]', {
+    directory,
+  });
+  let rechecked = false;
+  await assert.rejects(
+    workflow("run workflow watch", {
+      directory,
+      guard,
+      async run(steps, resolve) {
+        const check = async () => {};
+        await resolve(steps[0], check); // Verified present, then verified absent.
+        await resolve(steps[1], check); // Still absent before the simulated approval.
+        ax.button.AXTitle = "Renamed";
+        ax.win.AXChildren = [ax.button]; // Same AX reference, not a replacement.
+        rechecked = true;
+        await guard.observation.beforeInput(); // No input driver in this fixture.
+      },
+    }),
+    /workflow target changed/i,
+  );
+  assert(rechecked);
+  assert.deepEqual(ax.performed, []);
+  guard.reset(false, { keepWarm: true });
+  assert.equal(ax.refs.size, 0);
+});
+
+test("a Mac window or node must explicitly report not busy both during and after the strict walk", (t) => {
+  const ax = fixture(t);
+  ax.win.AXMinimized = false;
+  ax.button.AXChildren = [];
+  const strict = () => ax.snapshot({ named: true, strict: true });
+  assert.equal(strict()?.complete, true);
+  for (const el of [ax.win, ax.button]) {
+    ax.win.AXChildren = el === ax.win ? [] : [ax.button];
+    for (const value of [
+      true,
+      undefined,
+      "false",
+      { kind: 5, pair: [-25204] },
+    ]) {
+      el.AXElementBusy = value;
+      assert.notEqual(strict()?.complete, true);
+    }
+    let reads = 0;
+    Object.defineProperty(el, "AXElementBusy", {
+      configurable: true,
+      get: () => ++reads >= 2,
+    });
+    assert.notEqual(strict()?.complete, true);
+    assert(reads >= 2);
+    Object.defineProperty(el, "AXElementBusy", {
+      configurable: true,
+      writable: true,
+      value: false,
+    });
+  }
+  ax.button.AXElementBusy = true;
+  assert.deepEqual(names(ax.snapshot({ named: true })), ["Save"]);
+});
+
+test("strict Mac titles are literal; normal named scans can still normalize them", (t) => {
+  const ax = fixture(t);
+  ax.win.AXMinimized = false;
+  ax.button.AXChildren = [];
+  ax.button.AXTitle = "Save now";
+  const raw = ax.snapshot({ named: true, strict: true });
+  ax.button.AXTitle = "Save  now";
+  assert.equal(
+    ax.matches({ window: raw.window, control: raw.controls[0] }),
+    false,
+  );
+  for (const title of [
+    "Save  now",
+    " Save now",
+    "Save now ",
+    "Save\u00a0now",
+  ]) {
+    ax.button.AXTitle = title;
+    assert.notEqual(
+      ax.snapshot({ named: true, strict: true })?.complete,
+      true,
+      title,
+    );
+    assert.deepEqual(names(ax.snapshot({ named: true })), ["Save now"]);
+  }
+});
+
+test("strict Mac observations and live matches never request AXValue or a field's content", (t) => {
+  const ax = fixture(t);
+  ax.win.AXMinimized = false;
+  ax.button.AXChildren = [];
+  ax.button.AXRole = "AXCheckBox";
+  ax.button.AXValue = "private fixture";
+  const strict = () => ax.snapshot({ named: true, strict: true });
+  const view = strict();
+  assert.equal(view?.complete, true);
+  assert.equal(
+    ax.matches({ window: view.window, control: view.controls[0] }),
+    true,
+  );
+  assert(!ax.reads.some(({ keys }) => keys.includes("AXValue")));
+  ax.button.AXRole = "AXTextField";
+  ax.button.AXSubrole = "AXSecureTextField";
+  ax.reads.length = 0;
+  assert.equal(strict(), null);
+  assert(
+    !ax.reads.some(
+      ({ el, keys }) =>
+        el === ax.button &&
+        keys.some((k) => ["AXValue", "AXTitle", "AXDescription"].includes(k)),
+    ),
+  );
+  assert.equal(ax.refs.size, 0);
+  // The existing positive named state scan is unchanged.
+  ax.button.AXRole = "AXCheckBox";
+  delete ax.button.AXSubrole;
+  ax.button.AXValue = true;
+  assert.equal(ax.snapshot({ named: true }).controls[0].state, true);
+});
+
+test("Mac strict identities stay in one window and fail closed rather than evicting a missing reference", (t) => {
+  const ax = fixture(t);
+  ax.win.AXMinimized = false;
+  ax.button.AXChildren = [];
+  const strict = () => ax.snapshot({ named: true, strict: true });
+  const first = strict();
+  ax.win.AXChildren = [];
+  assert.equal(strict()?.complete, true);
+  // A non-strict observation between checks must not erase the strict identity.
+  ax.snapshot();
+  ax.win.AXChildren = [ax.button];
+  assert.equal(strict().controls[0].id, first.controls[0].id);
+  const other = { ...ax.win };
+  ax.app.AXFocusedWindow = ax.button.AXWindow = other;
+  assert.equal(strict(), null);
+  assert.equal(ax.refs.size, 0);
+  ax.app.AXFocusedWindow = ax.button.AXWindow = ax.win;
+  assert.notEqual(strict().controls[0].id, first.controls[0].id);
+  let exhausted = false;
+  for (let i = 0; i <= 256; i++) {
+    ax.win.AXChildren = [{ ...ax.button }];
+    if (strict()?.complete !== true) {
+      exhausted = true;
+      break;
+    }
+  }
+  assert(exhausted, "distinct native refs across reads must be bounded");
+  assert.equal(
+    ax.refs.size,
+    0,
+    "budget failure releases the entire observation",
+  );
+});
+
+test("a strict Mac read releases previously missing identities on cancellation or its native deadline", (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const ax = fixture(t);
+  ax.win.AXMinimized = false;
+  ax.button.AXChildren = [];
+  const strict = (signal) => ax.snapshot({ named: true, strict: true, signal });
+  for (const cancel of [true, false]) {
+    ax.win.AXChildren = [ax.button];
+    assert.equal(strict()?.complete, true);
+    ax.win.AXChildren = [];
+    assert.equal(strict()?.complete, true);
+    assert(ax.refs.has(ax.button));
+    const stop = new AbortController();
+    ax.onFocus = () => (cancel ? stop.abort() : (now += 200));
+    assert.equal(strict(stop.signal), null);
+    assert.equal(ax.refs.size, 0);
+    ax.onFocus = null;
+  }
+});
 
 test("a strict Mac read accounts for every AX child, not just the visible list", async (t) => {
   const { ax, access } = screenOf(t);

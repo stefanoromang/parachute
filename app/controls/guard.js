@@ -1080,7 +1080,11 @@ class Guard {
         if (observation?.beforeInput) await observation.beforeInput();
         signal.throwIfAborted();
         if (paused) throw paused;
-        return this.access.run("press", { ...target, check: verify });
+        return this.access.run("press", {
+          ...target,
+          check: verify,
+          ...(observation?.beforeInput && { conditioned: true }),
+        });
       };
       try {
         ok = await press(item.target);

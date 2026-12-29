@@ -103,7 +103,7 @@ function macAdapter() {
       return null;
     return { ...found, controls };
   }
-  async function check(method, options) {
+  async function check(method, { conditioned, ...options }) {
     const { at, control } = options;
     const points = [middle(control), ...(at ? [at] : [])];
     const clear = () => onTop(points).every((pid) => pid === owner);
@@ -116,6 +116,8 @@ function macAdapter() {
         if (!clear()) return false;
       }
       ok = await invoke(method, { ...options, owner });
+      // A delayed second try would be outside the workflow's final check.
+      if (method === "press" && conditioned === true) break;
     }
     if (ok === "late") return false;
     // A press is done by now. It reached this very button, whatever came over it.
