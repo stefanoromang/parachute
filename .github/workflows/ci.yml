@@ -17,6 +17,10 @@ on:
         description: Run only the Apple silicon checks on the standard macOS 15 ARM64 image
         type: boolean
         default: false
+      ubuntu_only:
+        description: Run the full Ubuntu desktop job without repeating Windows and Mac checks
+        type: boolean
+        default: false
       everyday_only:
         description: Run only the offline Linux modes, history, help and Orca smoke
         type: boolean
@@ -26,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.everyday_only && '-everyday' || inputs.intel_mac_only && '-intel-only' || inputs.arm_mac_only && '-arm-only' || '' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.everyday_only && '-everyday' || inputs.intel_mac_only && '-intel-only' || inputs.arm_mac_only && '-arm-only' || inputs.ubuntu_only && '-ubuntu-only' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -38,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.intel_mac_only && '["macos-26-intel"]' || inputs.arm_mac_only && '["macos-15"]' || '["ubuntu-22.04","macos-latest","windows-latest"]') }}
+        os: ${{ fromJSON(inputs.intel_mac_only && '["macos-26-intel"]' || inputs.arm_mac_only && '["macos-15"]' || inputs.ubuntu_only && '["ubuntu-22.04"]' || '["ubuntu-22.04","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

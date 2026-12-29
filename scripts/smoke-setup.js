@@ -341,6 +341,7 @@ module.exports = async function checkSetup({
       width: innerWidth,
       height: innerHeight,
       bodyHeight: document.body.offsetHeight,
+      hidden: document.hidden,
       buttons: buttons.map((button) => {
         const { left, top, right, bottom, width, height } =
           button.getBoundingClientRect();
@@ -360,16 +361,43 @@ module.exports = async function checkSetup({
       }),
     };
   };
+  // Observe only this fixture window. Preserve the order across renderer IPC,
+  // native size requests and actual configure events, without logging content.
+  const events = [];
+  const sizeEvent = (kind, ...size) => {
+    if (!size.every(Number.isFinite)) return;
+    events.push([kind, ...size]);
+    if (events.length > 16) events.shift();
+  };
+  const received = (event, height) => {
+    if (
+      event.sender === coach.webContents &&
+      event.senderFrame === coach.webContents.mainFrame
+    )
+      sizeEvent("height-ipc", height);
+  };
+  const configured = () => sizeEvent("resize", ...coach.getContentSize());
+  const override = Object.getOwnPropertyDescriptor(coach, "setBounds");
+  const setBounds = coach.setBounds;
+  coach.setBounds = function (bounds, ...args) {
+    sizeEvent("setBounds", bounds.width, bounds.height);
+    return setBounds.call(this, bounds, ...args);
+  };
+  ipcMain.prependListener("setup:height", received);
+  coach.on("resize", configured);
   try {
     for (const [width, panelWidth] of [
       [320, 304],
       [240, 224],
     ]) {
-      screen.getDisplayMatching = () => ({
+      const synthetic = {
         ...display,
         workArea: { ...display.workArea, width },
-      });
-      await guide('sky.send("height", document.body.offsetHeight)');
+      };
+      events.length = 0;
+      sizeEvent("start", ...coach.getContentSize());
+      screen.getDisplayMatching = () => synthetic;
+      screen.emit("display-metrics-changed", {}, synthetic, ["workArea"]);
       let view;
       try {
         await until(async () => {
@@ -402,6 +430,8 @@ module.exports = async function checkSetup({
             resizable: coach.isResizable(),
             minimum: coach.getMinimumSize(),
             maximum: coach.getMaximumSize(),
+            backgroundThrottling: coach.webContents.getBackgroundThrottling(),
+            events,
             view,
           }),
         );
@@ -410,6 +440,10 @@ module.exports = async function checkSetup({
     }
   } finally {
     screen.getDisplayMatching = match;
+    ipcMain.off("setup:height", received);
+    coach.off("resize", configured);
+    if (override) Object.defineProperty(coach, "setBounds", override);
+    else delete coach.setBounds;
   }
   await pressCoach("I saw it");
   await until(
