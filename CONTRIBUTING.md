@@ -46,7 +46,9 @@ The same job [checks typing](scripts/windows-readback.js) in a fresh profile. It
 
 On GNOME with Wayland, also run `npm run test:gnome` after changing screen sharing. It opens the real app, asks for GNOME’s permission once and checks that sharing ends on Stop, after the permission check and when you stop while GNOME is still opening. It only draws a label and makes no model calls.
 
-Two optional tests contact providers. `npm run test:chatgpt` sends a fixed question and the bundled icon through your signed-in Codex account and uses some of your allowance. The Gemini Live test sends a changing test image, simulates desktop actions and may incur API charges.
+Optional tests can contact providers. `npm run test:chatgpt` sends a fixed question and the bundled icon through your signed-in Codex account and uses some of your allowance. The Gemini Live test sends a changing test image, simulates desktop actions and may incur API charges.
+
+To check the custom gateway with a task, use `node scripts/provider-task.js --live collectiviq` or `--live local` on a machine with Playwright and its headless Chromium already available. Set `PARACHUTE_TEST_MODEL` to the exact ID and `PARACHUTE_CUSTOM_BASE_URL` to the matching CollectivIQ gateway or loopback address. Supply a key through `PARACHUTE_CUSTOM_API_KEY` if needed. If Playwright is installed outside this repository, `PARACHUTE_TEST_PLAYWRIGHT` may point to that installation. The check sends only generated fixture images, permits one click inside the offline test page, and compares the updated selection and a random receipt with the model’s answer. It caps each run at three model requests with a 256-token output limit per request; the regular test suite makes no such calls. Do not put real credentials in a command, test fixture or commit.
 
 ## Find your way around
 
