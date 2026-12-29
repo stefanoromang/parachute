@@ -459,6 +459,108 @@ test("leaving an update notice settles just that check, once", async () => {
   ]);
 });
 
+test("hiding a focused update notice acts as Later; a tray recheck shows a fresh offer", async () => {
+  const view = loadBar();
+  const opens = [],
+    requests = [];
+  let visible = true,
+    focused = true,
+    restored = 0;
+  const bar = {
+    isDestroyed: () => false,
+    isVisible: () => visible,
+    isFocused: () => focused,
+    hide: () => {
+      focused = visible = false;
+    },
+    showInactive: () => {
+      visible = true;
+    },
+  };
+  const context = vm.createContext({
+    Updates: require("../app/updates").Updates,
+    app: { getVersion: () => "1.0.0" },
+    tr: (s, v) => translate("en", s, v),
+    shell: { openExternal: (url) => opens.push(url) },
+    bar,
+    mac: true,
+    guard: { signal: {} },
+    setup: null,
+    lastApp: { restore: async () => restored++ },
+    updateSequence: 0,
+    confirmUpdate: null,
+    open: () => {
+      focused = visible = true;
+    },
+    show: ({ listen }) => {
+      assert.equal(listen, false);
+      focused = visible = true;
+    },
+    end: (kind, notice) => view.ui("end", { kind, notice }),
+    refreshSettings() {},
+    stop: () => view.ui("reset"),
+    ui: view.ui,
+  });
+  // Run only the real update wiring and shortcut in Node, never the desktop bootstrap.
+  const main = fs.readFileSync(require.resolve("../app/main"), "utf8");
+  const code = (pattern) => vm.runInContext(main.match(pattern)[0], context);
+  code(/^const updates = [\s\S]*?^}\);/m);
+  const updates = vm.runInContext("updates", context);
+  Object.assign(updates, {
+    platform: "darwin",
+    arch: "arm64",
+    request: (url) => {
+      requests.push(url);
+      return Response.json([
+        {
+          tag_name: "v2.0.0",
+          assets: [
+            { name: "Parachute-2.0.0-mac-arm64.dmg", state: "uploaded" },
+          ],
+        },
+      ]);
+    },
+  });
+  code(/^function hideBar\([\s\S]*?^}/m);
+  code(/^function checkForUpdates\([\s\S]*?^}/m);
+  code(/^function choose\([\s\S]*?^}/m);
+  code(/const toggle = \(\) => \{[\s\S]*?\n    };/);
+  const toggle = vm.runInContext("toggle", context);
+  const first = context.choose("updates");
+  await new Promise(setImmediate);
+  const old = view.buttons()[1];
+  focused = false;
+  const capture = new (require("../app/visibility").Visibility)(bar);
+  assert.ok(capture.park());
+  capture.restore();
+  toggle(); // A shortcut from another app brings the bar forward instead of hiding it.
+  assert.ok(visible && focused && !view.get("sheet").hidden);
+  assert.equal(restored, 0);
+  toggle();
+  assert.equal(visible, false);
+  assert.equal(restored, 1);
+  assert.equal(view.get("sheet").hidden, true);
+  await first;
+  const again = context.choose("updates");
+  await new Promise(setImmediate);
+  assert.equal(requests.length, 2);
+  await view.ui("dismissUpdate", 1); // A late dismissal cannot close the new notice.
+  assert.ok(visible && focused && !view.get("sheet").hidden);
+  old.onclick({ isTrusted: true });
+  assert.ok(!view.sent.some((message) => message[1] === "update"));
+  assert.deepEqual(opens, []);
+  view.buttons()[1].onclick({ isTrusted: true });
+  const [, action, id] = view.sent.at(-1);
+  assert.deepEqual([action, id], ["update", 2]);
+  context.confirmUpdate(action === "update");
+  await again;
+  assert.deepEqual(opens, [
+    "https://github.com/stefanoromang/parachute/releases/latest",
+  ]);
+  context.hideBar(false); // --stop must not switch foreground apps on a Mac.
+  assert.equal(restored, 1);
+});
+
 test("spoken words show in the bar and never land in the typed draft", async () => {
   const { get, sent, ui, submit } = loadBar();
   await submit();
@@ -584,6 +686,25 @@ test("obsolete download messages never replace what the bar is showing", async (
   for (const percent of [0, 80])
     await ui("update", { title: "Old download", text: "", percent });
   assert.equal(text("sheet"), "Here it is");
+});
+
+test("old daily and restart offers cannot reappear in the idle bar", async () => {
+  const { get, ui, sent } = loadBar({ prefs: {} });
+  for (const data of [
+    { title: "Daily updates", seen: "daily:on" },
+    {
+      title: "Restart to update",
+      close: "update:later",
+      right: { label: "Restart", act: "update:restart" },
+    },
+  ]) {
+    await ui("offer", data);
+    assert.equal(get("sheet").hidden, true);
+    assert.deepEqual(sent, []);
+  }
+  await ui("offer", { title: "Parachute asks less now", seen: "asks:seen" });
+  assert.equal(get("sheet").hidden, false);
+  assert.deepEqual(sent, [["next", "asks:seen"]]);
 });
 
 test("voice stops if a microphone opens but never delivers audio", async (t) => {

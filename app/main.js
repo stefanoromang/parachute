@@ -1514,9 +1514,15 @@ const lastApp =
     delay,
   });
 // Without this, the keyboard stays with Parachute after somebody clicked the bar.
-function hideBar() {
+function hideBar(restoreFocus = true) {
+  // Only a deliberate hide declines the open notice. Capture also hides the bar temporarily.
+  if (confirmUpdate) {
+    confirmUpdate(false);
+    confirmUpdate = null;
+    ui("dismissUpdate", updateSequence);
+  }
   bar.hide();
-  if (mac) lastApp.restore(guard.signal, 1).catch(() => {});
+  if (mac && restoreFocus) lastApp.restore(guard.signal, 1).catch(() => {});
 }
 // The window that gets the keyboard back. A click on Parachute's icon puts the
 // taskbar in front, and text typed there would go to Windows Search. People mean
@@ -4386,7 +4392,7 @@ else
     app.on("second-instance", (_, argv, _cwd, data) => {
       if (argv.includes("--stop")) {
         stop();
-        if (!bar.isDestroyed()) bar.hide();
+        if (!bar.isDestroyed()) hideBar(false);
       } else if (argv.includes("--settings") && !waylandOnly)
         choose("settings");
       else if (

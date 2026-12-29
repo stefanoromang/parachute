@@ -11,9 +11,10 @@ const screen = Object.assign(new EventEmitter(), {
   getDisplayMatching: () => display,
 });
 const load = Module._load;
+const ipc = new EventEmitter();
 Module._load = function (name, ...rest) {
   return name === "electron"
-    ? { screen, ipcMain: new EventEmitter() }
+    ? { screen, ipcMain: ipc }
     : load.call(this, name, ...rest);
 };
 const { Setup, whenDrawn } = require("../app/setup-window");
@@ -135,6 +136,9 @@ function renderSetup(prefs, invoke) {
     querySelector() {
       return context.headingNode;
     },
+    querySelectorAll() {
+      return [];
+    },
     classList: { toggle() {} },
     style: {},
   };
@@ -161,7 +165,7 @@ function renderSetup(prefs, invoke) {
         return (context.link = { ...props, textContent: value });
       return {
         getBoundingClientRect() {},
-        querySelector: () => ({}),
+        querySelector: () => ({ focus() {} }),
         firstChild: {},
         lastChild: {},
         style: {},
@@ -187,6 +191,22 @@ function renderSetup(prefs, invoke) {
   context.emit("prefs", prefs);
   return context;
 }
+
+test("only this practice coach's main frame can report confirming an outcome", () => {
+  const setup = new Setup({});
+  const sender = { mainFrame: {} };
+  setup.coach = { webContents: sender, isDestroyed: () => false };
+  setup.step = "practice";
+  const sent = [];
+  setup.send = (...args) => sent.push(args);
+  for (const event of [
+    { sender: {}, senderFrame: sender.mainFrame },
+    { sender, senderFrame: {} },
+    { sender, senderFrame: sender.mainFrame },
+  ])
+    ipc.emit("setup:coach", event, { action: "confirm", card: 2 });
+  assert.deepEqual(sent, [["coach", { action: "confirm", card: 2 }]]);
+});
 
 test("viewing a ready ChatGPT step leaves the current AI until Use ChatGPT", async () => {
   const calls = [];

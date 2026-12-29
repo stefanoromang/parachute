@@ -67,9 +67,11 @@ Parachute reads your OpenCode settings to find model names and addresses on this
 
 ## Stay in control
 
+**Learn a command before running it.** Open the gear in the bar and choose **What you can say**. Search for a phrase or an effect, such as “clipboard”. Select an example to read its preview. The guide works offline and leaves your desktop and command draft alone.
+
 - **Stop** always works. Press it in the bar, or press Esc twice.
-- Before it sends, buys, deletes, moves or records something, Parachute shows what it is about to do and waits for you.
-- Close anything private first. Once an AI is connected, it can see your screen.
+- With the default **Ask before** setting, Parachute pauses for actions it identifies as sensitive, such as sending, buying, deleting, moving or recording. Check the target and details before pressing **Allow**. It can’t know the effect of every click or shortcut.
+- Close anything private before asking an AI to look. A normal request can include a picture of the selected screen; live conversation can keep sharing until you stop.
 - A web page can hide text that gives orders to an AI. Only take it to sites you trust.
 
 <p align="center">

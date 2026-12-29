@@ -47,7 +47,7 @@ Nothing is asked for, installed or sent on this screen.
 
 ### 3. Choose your AI
 
-Four ways in. All of them end with a model already chosen. People can press back and pick another at any time without losing the first one.
+CollectivIQ is recommended. Its gateway address is fixed. In CollectivIQ, choose **Settings → Developer Access → Create API key → Developer API** (not Standard). Paste the key in Parachute and press **Connect**. The model list is announced and its selected usable model receives focus. A custom server that needs a typed model name focuses that field instead. Back lets people choose another AI.
 
 | Person | Parachute | Screen |
 | --- | --- | --- |
@@ -67,6 +67,7 @@ Four ways in. All of them end with a model already chosen. People can press back
 | Person | Parachute | Screen |
 | --- | --- | --- |
 | Chooses it | Checks memory and storage before offering anything | `local` |
+| Sees models from OpenCode | Each row names its local server and whether the settings list picture support. **Use this model** tests just that choice with a sample picture. Changing the choice discards the earlier test result. | `local` |
 | Presses **Download** | Shows real progress, **Cancel** and **Continue while it downloads**. Cancel also works during verification | `local-getting` |
 | Presses **Cancel** | Keeps the downloaded bytes for **Resume**. Only finished, verified files reduce the space required | `local-stopped` |
 | Loses the connection | Keeps what’s there. **Resume** | `local-stopped` |
@@ -121,7 +122,7 @@ macOS may need Parachute to restart after seeing the screen is allowed. Parachut
 
 ### 6. Practice
 
-Three short tasks on the person’s own desktop, so they finish with something done.
+Three optional tasks on the person’s own desktop.
 
 | Task | What it teaches | Screens |
 | --- | --- | --- |
@@ -129,9 +130,9 @@ Three short tasks on the person’s own desktop, so they finish with something d
 | “How do I make text bigger?” | It can show you instead | `practice-2` |
 | “Put my screenshots in a folder” | It checks with you first | `practice-3`, `practice-3-done` |
 
-Each task can be skipped. The bar announces the practice instructions. Tab moves from the last button in the bar to the practice heading, then Back, Skip and the command field again. Shift+Tab from the command field goes straight to Skip. After a task, Continue takes the place of Skip.
+The bar announces the instructions. Tab reaches the practice heading; Shift+Tab from the command field reaches **Skip**. A reply, completion or notice can prompt a question about the specific result, never mark the task done. **Try again** returns to the same instructions without sending anything. **I saw it** shows the completion card, where **Continue** replaces Skip. Back revisits the instructions. Skip advances without claiming success.
 
-If there are no screenshots on the desktop, task 3 makes a folder called “Practice” and asks before removing it. If a permission is off, the task stops to offer it, then carries on from the same place: `off-task`.
+The third question asks whether the person saw a move request, not whether files moved. The coach never answers a permission or approval prompt (`off-task`). No files need to move to finish setup.
 
 ### 7. Ready
 
@@ -288,5 +289,6 @@ After any of these, the original request is kept, so nobody has to say it again.
 | No compatible release is newer | Shows the installed version and says it is up to date | `update-daily` |
 | GitHub can’t be reached or checked | Explains that the check failed. No page opens; they can check again themselves | `update-getting` |
 | Their browser cannot open the release page | Shows the address so they can open it themselves | `update-ready` |
+| They hide the focused bar with its shortcut while a release notice is open | Dismisses that notice without opening GitHub. A new tray check brings back a fresh result. Temporarily hiding the bar for capture is not a dismissal | |
 
 The prototype keeps the old screen identifiers and historical pictures. The running app has no daily notice, update download or restart prompt.

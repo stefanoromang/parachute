@@ -15,7 +15,8 @@ let prefs,
   accessChecked = false,
   token = 0,
   task = 0,
-  taskDone = false,
+  taskState = "ask",
+  cardId = 0,
   download,
   wave;
 const mac = () => prefs.platform === "darwin";
@@ -149,7 +150,10 @@ function go(next, problem = "") {
   sky.send("step", next);
   screens[next]();
   // Keyboard and screen reader start at the heading, then the main button.
-  (view.querySelector("input") || view.querySelector("h1"))?.focus();
+  const field = [...view.querySelectorAll("input")].find(
+    (node) => !node.disabled && node.checkVisibility(),
+  );
+  (field || view.querySelector("h1"))?.focus();
 }
 function after() {
   if (single) return sky.send("close");
@@ -375,9 +379,7 @@ const screens = {
           "big",
           "collectiviq",
           tr("Use CollectivIQ"),
-          tr(
-            "Add your CollectivIQ API key. The server is already set up for you.",
-          ),
+          tr("Use your Developer API key. The gateway address is set for you."),
           "collectiviq",
           tr("Recommended"),
         ),
@@ -900,13 +902,16 @@ const screens = {
   // here, which is then tested like any other before it's used.
   yours(models) {
     const mine = token;
-    let chosen = (models.find((m) => m.sees) || models[0]).id;
+    let chosen = models.find((m) => m.sees) || models[0];
+    let attempt = 0;
     const tag = h("span.tag");
     const below = h("div");
-    const pick = () => models.find((m) => m.id === chosen);
     const next = primary(tr("Use this model"), use);
     async function use() {
-      const model = pick();
+      if (next.disabled || mine !== token) return;
+      const model = chosen;
+      const run = ++attempt;
+      const current = () => mine === token && run === attempt;
       next.disabled = true;
       tag.replaceChildren(h("i.st.go"), tr("Testing"));
       below.replaceChildren();
@@ -917,23 +922,21 @@ const screens = {
           "",
           model.id,
         );
-        if (mine !== token) return;
+        if (!current()) return;
         if (checked.models[0]?.id !== model.id || !checked.models[0].sees)
-          throw Error(
-            "This model can’t see pictures, so it can’t help on screen.",
-          );
+          throw Error(tr("This model didn’t pass the picture test."));
         const saved = await sky.invoke("connect", {
           connection: "custom",
           model: model.id,
           key: "",
           address: checked.root,
         });
-        if (mine !== token) return;
+        if (!current()) return;
         if (!saved) throw Error("That couldn’t be saved.");
         prefs = saved;
         after();
       } catch (error) {
-        if (mine !== token) return;
+        if (!current()) return;
         const text = reason(error);
         const silent = text === tr("No answer from this address.");
         tag.replaceChildren(
@@ -945,7 +948,9 @@ const screens = {
             ".from",
             { role: "alert" },
             silent
-              ? tr("Its server isn’t running. Start it, then try again.")
+              ? tr(
+                  "No answer. Check that the local server is running and try again.",
+                )
               : tr(text),
           ),
         );
@@ -956,9 +961,9 @@ const screens = {
     show(
       copy(
         tr("Private on {computer}", { computer: here() }),
-        tr("Already on {computer}. Your screen and voice stay here.", {
-          computer: here(),
-        }),
+        tr(
+          "“Use this model” tests a sample picture with the selected server. Your screen and voice stay here.",
+        ),
         true,
       ),
       h(
@@ -973,15 +978,20 @@ const screens = {
         choices(
           tr("Model"),
           models.map((m) => ({
-            value: m.id,
+            value: m,
             title: m.name,
-            detail: m.sees
-              ? tr("{service}. Can see your screen.", { service: m.service })
-              : tr("{service}. May not see pictures.", { service: m.service }),
+            detail: tr(
+              m.sees
+                ? "{service} ({address}) · Picture support listed"
+                : "{service} ({address}) · Picture support not listed",
+              m,
+            ),
           })),
           chosen,
-          (id) => {
-            chosen = id;
+          (model) => {
+            if (model === chosen) return;
+            attempt++;
+            chosen = model;
             tag.replaceChildren();
             below.replaceChildren();
             next.disabled = false;
@@ -1156,6 +1166,10 @@ const screens = {
               },
             ),
           );
+          announce(tr("Connected. Choose a model, then continue."));
+          below
+            .querySelector('[role="radio"][aria-checked="true"]:enabled')
+            ?.focus();
         }
         showModels();
         save = async () => {
@@ -1219,16 +1233,22 @@ const screens = {
         h(
           ".from",
           { role: "alert" },
-          silent
+          silent && fixed
             ? tr(
-                "Nothing answered there. Check that the server is on, allows connections from other computers, and is on the same network.",
+                "Couldn’t reach {service}. Check your internet connection, then try again.",
+                { service: "CollectivIQ" },
               )
-            : tr(text),
+            : silent
+              ? tr(
+                  "Nothing answered there. Check that the server is on, allows connections from other computers, and is on the same network.",
+                )
+              : tr(text),
         ),
       );
       next.disabled = false;
       step();
       if (!nameable) next.textContent = tr("Try again");
+      if (nameable) named.focus();
     }
     address.oninput = read;
     key.oninput = forget;
@@ -1247,15 +1267,15 @@ const screens = {
       address.value = fixed.address;
       address.hidden = true;
       key.classList.remove("short");
-      key.setAttribute("aria-label", tr("CollectivIQ API key"));
-      key.placeholder = tr("Paste your CollectivIQ API key");
+      key.setAttribute("aria-label", tr("CollectivIQ Developer API key"));
+      key.placeholder = tr("Paste your Developer API key");
     }
     show(
       fixed
         ? copy(
             tr("Use CollectivIQ"),
             tr(
-              "Paste your CollectivIQ API key. Then choose a model from your list.",
+              "In CollectivIQ: Settings → Developer Access → Create API key. Choose Developer API, not Standard.",
             ),
             true,
           )
@@ -1398,7 +1418,7 @@ const screens = {
       foot(primary(tr("Continue"), () => go("ready"))),
     );
     task = 0;
-    coach(false);
+    coach("ask");
   },
   ready() {
     const { input, screen, mic } = prefs.permissions;
@@ -1647,48 +1667,64 @@ const tasks = [
   {
     ask: "Turn on dark mode",
     text: "This one happens on your real computer, and it’s easy to undo.",
+    check: "Did dark mode turn on?",
     done: ["Done", "Ask to switch it back whenever you like."],
   },
   {
     ask: "How do I make text bigger?",
     text: "Ask how, and it shows you where to click.",
+    check: "Found the text size control?",
     done: ["There it is", "Click it yourself, or ask Parachute to do it."],
   },
   {
     ask: "Put my screenshots in a folder",
-    text: "Before it moves, sends or buys anything, it checks with you.",
+    text: "This can move real files. You can skip this task instead.",
+    check: "Did you see the move request?",
     done: [
       "That’s all it takes",
-      "Parachute always asks before a step like that.",
+      "You don’t need to move any files to finish practice.",
     ],
   },
 ];
-function coach(done) {
-  taskDone = done;
+function coach(state) {
+  taskState = state;
+  const done = state === "done";
   const current = tasks[task];
   const phrase = say(tr(current.ask));
   sky.send("guide", {
-    title: done
-      ? tr(current.done[0])
-      : tr(spoken() ? "Say {phrase}" : "Type {phrase}", { phrase }),
-    text: tr(done ? current.done[1] : current.text),
+    id: ++cardId,
+    title:
+      state === "check"
+        ? tr(current.check)
+        : done
+          ? tr(current.done[0])
+          : tr(spoken() ? "Say {phrase}" : "Type {phrase}", { phrase }),
+    text:
+      state === "check"
+        ? tr("If not, try again or skip this task.")
+        : tr(done ? current.done[1] : current.text),
     at: task,
     done,
+    confirm: state === "check" && tr("I saw it"),
+    retry: tr("Try again"),
     next: tr("Continue"),
     skip: tr("Skip"),
     back: tr("Back"),
   });
 }
-function coachButton(action) {
-  if (step !== "practice") return;
+function coachButton({ action, card }) {
+  if (step !== "practice" || card !== cardId) return;
+  if (action === "confirm" && taskState === "check") return coach("done");
+  if (action === "retry" && taskState === "check") return coach("ask");
   if (action === "back") {
-    if (taskDone) return coach(false);
+    if (taskState !== "ask") return coach("ask");
     if (!task) return go("shortcut");
     task--;
-    return coach(false);
+    return coach("ask");
   }
+  if (action !== "next") return;
   if (++task >= tasks.length) return go("ready");
-  coach(false);
+  coach("ask");
 }
 
 let onConnector = () => {};
@@ -1703,7 +1739,8 @@ sky.on((name, data) => {
   else if (name === "onDevice" && step === "local") download?.(data);
   else if (name === "coach") coachButton(data);
   else if (name === "ended" && step === "practice") {
-    if (["done", "reply"].includes(data) && !taskDone) coach(true);
+    if (["done", "reply", "notice"].includes(data) && taskState === "ask")
+      coach("check");
   } else if (name === "granted" && step === "access") {
     sky.invoke("settings").then((next) => {
       prefs = next;

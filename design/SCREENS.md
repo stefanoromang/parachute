@@ -503,7 +503,7 @@
 
 ### Updates
 
-`settings-updates` · The version, when it last checked, one button.
+`settings-updates` · Installed version and Check now. The historical picture still shows the retired switch.
 
 <img src="screens/settings-updates.jpg" width="500" alt="Updates" />
 
@@ -651,29 +651,29 @@
 
 <img src="screens/update-asks-less.jpg" width="500" alt="Fewer questions" />
 
-### Automatic updates
+### No newer release
 
-`update-daily` · Names GitHub before Parachute contacts it for the first time.
+`update-daily` · An explicit check found nothing newer. The picture is the retired daily notice.
 
-<img src="screens/update-daily.jpg" width="500" alt="Automatic updates" />
+<img src="screens/update-daily.jpg" width="500" alt="No newer release" />
 
-### Downloading
+### Couldn’t check for updates
 
-`update-getting` · Never in the way. People keep working.
+`update-getting` · A failed check never downloads or retries. The picture shows the retired download bar.
 
-<img src="screens/update-getting.jpg" width="500" alt="Downloading" />
+<img src="screens/update-getting.jpg" width="500" alt="Couldn’t check for updates" />
 
-### Ready to restart
+### Couldn’t open the release page
 
-`update-ready` · Never restarts by itself.
+`update-ready` · Shows the fixed address without retrying. The picture is the retired restart prompt.
 
-<img src="screens/update-ready.jpg" width="500" alt="Ready to restart" />
+<img src="screens/update-ready.jpg" width="500" alt="Couldn’t open the release page" />
 
-### Can’t update itself
+### New version available
 
-`update-manual` · For a copy that runs from a disk image or an unpacked archive.
+`update-manual` · Every copy offers View release or Later. The picture predates the new wording.
 
-<img src="screens/update-manual.jpg" width="500" alt="Can’t update itself" />
+<img src="screens/update-manual.jpg" width="500" alt="New version available" />
 
 ## Windows
 

@@ -245,17 +245,28 @@ module.exports = async function checkSetup({
     () => ask("document.hasFocus() && document.activeElement === input"),
     "focus to return to the bar",
   );
-  // A finished request moves the practice on. Nothing is sent to an AI here.
-  await bar.webContents.executeJavaScript('sky.send("command","label Ready")');
+  // An unrelated local command can prompt a question, never answer it.
+  await ask('sky.send("command","label Ready")');
   await until(
-    () =>
-      guide(
-        '$("title").textContent === "There it is" && $("row").lastElementChild.innerText === "Continue"',
-      ),
-    "the practice to notice a finished request",
+    () => guide('$("title").textContent === "Found the text size control?"'),
+    "the coach to ask what was seen",
   );
-  // Large text on a portrait display can leave very little room. The panel
-  // can fit on the screen while Continue is outside the panel itself.
+  assert.equal(await guide('$("row").lastElementChild.innerText'), "Skip");
+  const pressCoach = (label) =>
+    guide(
+      `[...$("row").querySelectorAll("button")].find(b => b.innerText === ${JSON.stringify(label)}).click()`,
+    );
+  await pressCoach("Try again");
+  await until(
+    () => guide('$("title").textContent.includes("make text bigger")'),
+    "retry to restore the same prompt",
+  );
+  await ask('sky.send("command","label Ready")');
+  await until(
+    () => guide('$("title").textContent === "Found the text size control?"'),
+    "the next result to wait for confirmation",
+  );
+  // Every confirmation control must fit even on a narrow portrait screen.
   const match = screen.getDisplayMatching;
   const display = screen.getDisplayMatching(coach.getBounds());
   try {
@@ -268,15 +279,25 @@ module.exports = async function checkSetup({
       await until(
         () =>
           guide(`(() => {
-            const rect = $("row").lastElementChild.getBoundingClientRect();
-            return innerWidth <= ${width} && rect.right <= innerWidth && rect.bottom <= innerHeight;
+             return innerWidth <= ${width} && [...$("row").querySelectorAll("button")].every(b => {
+               const r = b.getBoundingClientRect();
+               return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+             });
           })()`),
-        `Continue to fit on a screen ${width} wide`,
+        `practice controls to fit on a screen ${width} wide`,
       );
     }
   } finally {
     screen.getDisplayMatching = match;
   }
+  await pressCoach("I saw it");
+  await until(
+    () =>
+      guide(
+        '$("title").textContent === "There it is" && $("row").lastElementChild.innerText === "Continue"',
+      ),
+    "confirmation to finish only this task",
+  );
   await run('go("ready")');
   await title("Parachute is ready");
   await until(() => !find("coach"), "the practice panel to close");

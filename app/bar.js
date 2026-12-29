@@ -298,19 +298,18 @@ function notice({ title, text, left, right, updateRequest: request }) {
 // Something to say when the bar has nothing else to show. It never covers a
 // reply, a problem or Settings, and never interrupts listening.
 let offered,
-  closing,
   settled = false;
 function offer(data = offered) {
-  offered = data;
-  if (!data || !settled) return;
+  // Release notices belong to an explicit check, never an idle-bar offer.
+  offered = data?.seen === "asks:seen" ? data : undefined;
+  if (!offered || !settled) return;
   if (lesson || voice || busy || starting !== undefined || mode !== "idle")
     return;
   if (!$("settings").hidden || !$("sheet").hidden || input.value.trim()) return;
   offered = undefined;
   notice(data);
   $("sheet").dataset.kind = "offer";
-  closing = data.close;
-  if (data.seen) sky.send("next", data.seen);
+  sky.send("next", data.seen);
 }
 function fail(e) {
   notice({
@@ -625,7 +624,6 @@ document.onkeydown = (e) => {
     const { kind } = $("sheet").dataset;
     if (kind === "notice" && updateRequest === undefined)
       sky.send("next", "dismiss");
-    if (kind === "offer" && closing) sky.send("next", closing);
     closeSheet();
     refresh();
   } else sky.send("hide");
@@ -938,6 +936,14 @@ sky.on("ui", async (name, data) => {
     case "offer":
       if (!data && $("sheet").dataset.kind === "offer") closeSheet();
       offer(data ?? null);
+      break;
+    case "dismissUpdate":
+      if (updateRequest !== undefined && updateRequest === data) {
+        // The main process already declined this one. Leave any newer sheet alone.
+        updateRequest = undefined;
+        closeSheet();
+        refresh();
+      }
       break;
     case "reset":
       reset();

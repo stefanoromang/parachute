@@ -411,6 +411,12 @@ const korean = {
     "데스크톱에서 한 번 묻습니다. 화면을 선택하고 원격 상호작용을 켠 뒤 공유를 누르세요.",
   "This one happens on your real computer, and it’s easy to undo.":
     "실제 컴퓨터에서 실행되며 쉽게 되돌릴 수 있습니다.",
+  "Did dark mode turn on?": "다크 모드가 켜졌나요?",
+  "Found the text size control?": "글자 크기 설정을 찾았나요?",
+  "Did you see the move request?": "파일을 옮길지 묻는 창을 보셨나요?",
+  "If not, try again or skip this task.":
+    "그렇지 않다면 다시 시도하거나 이 연습을 건너뛰세요.",
+  "I saw it": "봤어요",
   "Ask to switch it back whenever you like.":
     "언제든지 다시 바꿔 달라고 하세요.",
   "How do I make text bigger?": "글자를 크게 하려면 어떻게 해?",
@@ -418,11 +424,11 @@ const korean = {
     "방법을 물으면 클릭할 곳을 보여 줍니다.",
   "Click it yourself, or ask Parachute to do it.":
     "직접 클릭하거나 Parachute에게 부탁하세요.",
-  "Before it moves, sends or buys anything, it checks with you.":
-    "무언가를 옮기거나 보내거나 구매하기 전에 먼저 확인합니다.",
+  "This can move real files. You can skip this task instead.":
+    "실제 파일이 이동할 수 있습니다. 이 연습은 건너뛰어도 됩니다.",
   "That’s all it takes": "이게 전부입니다",
-  "Parachute always asks before a step like that.":
-    "Parachute는 이런 단계 전에 항상 확인합니다.",
+  "You don’t need to move any files to finish practice.":
+    "파일을 옮기지 않아도 연습을 마칠 수 있습니다.",
   "Menu bar": "메뉴 막대",
   Dock: "Dock",
   Tray: "트레이",
@@ -1103,8 +1109,8 @@ const korean = {
   "Codex request failed.":
     "ChatGPT 연결 프로그램이 요청을 처리하지 못했습니다.",
   "Use CollectivIQ": "CollectivIQ 사용",
-  "Add your CollectivIQ API key. The server is already set up for you.":
-    "CollectivIQ API 키를 추가하세요. 서버는 이미 설정되어 있습니다.",
+  "Use your Developer API key. The gateway address is set for you.":
+    "Developer API 키를 사용하세요. 게이트웨이 주소는 이미 설정되어 있습니다.",
   Recommended: "추천",
   "Sign in with the account you have.": "가지고 있는 계정으로 로그인하세요.",
   "Another key or server": "다른 키 또는 서버",
@@ -1114,22 +1120,25 @@ const korean = {
     "다른 회사의 키나 내 서버를 사용할 때.",
   "Your screen and requests go only to {address}. Voice stays on {computer}.":
     "화면과 요청은 {address}(으)로만 전송됩니다. 음성은 {computer}에 남습니다.",
-  "CollectivIQ API key": "CollectivIQ API 키",
-  "Paste your CollectivIQ API key": "CollectivIQ API 키 붙여넣기",
-  "Paste your CollectivIQ API key. Then choose a model from your list.":
-    "CollectivIQ API 키를 붙여넣은 다음 목록에서 모델을 선택하세요.",
+  "CollectivIQ Developer API key": "CollectivIQ Developer API 키",
+  "Paste your Developer API key": "Developer API 키 붙여넣기",
+  "In CollectivIQ: Settings → Developer Access → Create API key. Choose Developer API, not Standard.":
+    "CollectivIQ에서 Settings → Developer Access → Create API key로 이동하세요. Standard가 아닌 Developer API를 선택하세요.",
+  "Connected. Choose a model, then continue.":
+    "연결되었습니다. 모델을 선택한 후 계속하세요.",
   "Use this model": "이 모델 사용",
-  "Already on {computer}. Your screen and voice stay here.":
-    "이미 {computer}에 있습니다. 화면과 음성은 여기에 남습니다.",
+  "“Use this model” tests a sample picture with the selected server. Your screen and voice stay here.":
+    "‘이 모델 사용’을 누르면 선택한 서버에서 예제 이미지로 테스트합니다. 화면과 음성은 이 컴퓨터에 남습니다.",
   "From your OpenCode settings": "OpenCode 설정에서 찾음",
   "Download a small one instead": "대신 작은 모델 다운로드",
-  "Its server isn’t running. Start it, then try again.":
-    "서버가 실행되고 있지 않습니다. 서버를 시작한 다음 다시 시도하세요.",
-  "{service}. Can see your screen.": "{service}. 화면을 볼 수 있습니다.",
-  "{service}. May not see pictures.":
-    "{service}. 이미지를 보지 못할 수 있습니다.",
-  "This model can’t see pictures, so it can’t help on screen.":
-    "이 모델은 이미지를 볼 수 없어 화면에서 도울 수 없습니다.",
+  "No answer. Check that the local server is running and try again.":
+    "응답이 없습니다. 로컬 서버가 실행 중인지 확인한 후 다시 시도하세요.",
+  "{service} ({address}) · Picture support listed":
+    "{service} ({address}) · 설정에 이미지 지원이 표시됨",
+  "{service} ({address}) · Picture support not listed":
+    "{service} ({address}) · 설정에 이미지 지원이 표시되지 않음",
+  "This model didn’t pass the picture test.":
+    "이 모델은 이미지 테스트를 통과하지 못했습니다.",
   "That couldn’t be saved.": "저장하지 못했습니다.",
   "Recommended. Add your CollectivIQ API key":
     "추천. CollectivIQ API 키를 추가하세요",
@@ -1524,16 +1533,21 @@ const simplifiedChinese = {
     "桌面只会询问一次。选择屏幕，打开远程交互，然后按“共享”。",
   "This one happens on your real computer, and it’s easy to undo.":
     "这会在你的电脑上真实执行，也很容易撤销。",
+  "Did dark mode turn on?": "深色模式打开了吗？",
+  "Found the text size control?": "找到文字大小设置了吗？",
+  "Did you see the move request?": "看到移动文件的确认提示了吗？",
+  "If not, try again or skip this task.": "如果没有，可以重试或跳过这项练习。",
+  "I saw it": "看到了",
   "Ask to switch it back whenever you like.": "随时可以让它切换回来。",
   "How do I make text bigger?": "怎么把文字放大？",
   "Ask how, and it shows you where to click.": "问它怎么做，它会告诉你点哪里。",
   "Click it yourself, or ask Parachute to do it.":
     "你可以自己点按，或让 Parachute 来做。",
-  "Before it moves, sends or buys anything, it checks with you.":
-    "在移动、发送或购买任何内容之前，它会先询问你。",
+  "This can move real files. You can skip this task instead.":
+    "这可能会移动实际文件。你也可以跳过这项练习。",
   "That’s all it takes": "就这么简单",
-  "Parachute always asks before a step like that.":
-    "执行这类步骤前，Parachute 总会先询问。",
+  "You don’t need to move any files to finish practice.":
+    "不必移动任何文件也能完成练习。",
   "Menu bar": "菜单栏",
   Dock: "程序坞",
   Tray: "托盘",
@@ -2206,8 +2220,8 @@ const simplifiedChinese = {
     "请使用以 https:// 开头的地址。否则只能连接你自己网络中的服务器。",
   "Codex request failed.": "ChatGPT 连接器未能处理请求。",
   "Use CollectivIQ": "使用 CollectivIQ",
-  "Add your CollectivIQ API key. The server is already set up for you.":
-    "添加你的 CollectivIQ API 密钥。服务器已经为你设置好了。",
+  "Use your Developer API key. The gateway address is set for you.":
+    "使用你的 Developer API 密钥。网关地址已设置好。",
   Recommended: "推荐",
   "Sign in with the account you have.": "用你现有的账号登录。",
   "Another key or server": "其他密钥或服务器",
@@ -2217,21 +2231,24 @@ const simplifiedChinese = {
     "适用于其他公司的密钥，或你自己的服务器。",
   "Your screen and requests go only to {address}. Voice stays on {computer}.":
     "你的屏幕和请求只会发送到 {address}。语音留在{computer}上。",
-  "CollectivIQ API key": "CollectivIQ API 密钥",
-  "Paste your CollectivIQ API key": "粘贴你的 CollectivIQ API 密钥",
-  "Paste your CollectivIQ API key. Then choose a model from your list.":
-    "粘贴你的 CollectivIQ API 密钥，然后从列表中选择一个模型。",
+  "CollectivIQ Developer API key": "CollectivIQ Developer API 密钥",
+  "Paste your Developer API key": "粘贴你的 Developer API 密钥",
+  "In CollectivIQ: Settings → Developer Access → Create API key. Choose Developer API, not Standard.":
+    "在 CollectivIQ 中打开 Settings → Developer Access → Create API key。选择 Developer API，而不是 Standard。",
+  "Connected. Choose a model, then continue.":
+    "已连接。请选择一个模型，然后继续。",
   "Use this model": "使用这个模型",
-  "Already on {computer}. Your screen and voice stay here.":
-    "已经在{computer}上了。你的屏幕和语音都留在这里。",
+  "“Use this model” tests a sample picture with the selected server. Your screen and voice stay here.":
+    "点按“使用这个模型”后，系统会用示例图片测试所选服务器。你的屏幕和语音都留在本机。",
   "From your OpenCode settings": "来自你的 OpenCode 设置",
   "Download a small one instead": "改为下载一个小模型",
-  "Its server isn’t running. Start it, then try again.":
-    "它的服务器没有运行。请启动后重试。",
-  "{service}. Can see your screen.": "{service}。可以看到你的屏幕。",
-  "{service}. May not see pictures.": "{service}。可能看不到图片。",
-  "This model can’t see pictures, so it can’t help on screen.":
-    "这个模型看不到图片，所以无法在屏幕上帮忙。",
+  "No answer. Check that the local server is running and try again.":
+    "没有响应。请确认本地服务器正在运行，然后重试。",
+  "{service} ({address}) · Picture support listed":
+    "{service}（{address}）· 设置中标明支持图片",
+  "{service} ({address}) · Picture support not listed":
+    "{service}（{address}）· 设置中未注明是否支持图片",
+  "This model didn’t pass the picture test.": "这个模型没有通过图片测试。",
   "That couldn’t be saved.": "无法保存。",
   "Recommended. Add your CollectivIQ API key":
     "推荐。添加你的 CollectivIQ API 密钥",
@@ -2625,16 +2642,21 @@ const traditionalChinese = {
     "桌面只會詢問一次。選擇螢幕，開啟遠端互動，然後按「分享」。",
   "This one happens on your real computer, and it’s easy to undo.":
     "這會實際在你的電腦上執行，也很容易復原。",
+  "Did dark mode turn on?": "深色模式開啟了嗎？",
+  "Found the text size control?": "找到文字大小設定了嗎？",
+  "Did you see the move request?": "看到移動檔案的確認提示了嗎？",
+  "If not, try again or skip this task.": "如果沒有，可以重試或略過這項練習。",
+  "I saw it": "看到了",
   "Ask to switch it back whenever you like.": "隨時可以讓它切換回來。",
   "How do I make text bigger?": "怎麼把文字放大？",
   "Ask how, and it shows you where to click.": "問它怎麼做，它會告訴你按哪裡。",
   "Click it yourself, or ask Parachute to do it.":
     "你可以自己點按，或讓 Parachute 來做。",
-  "Before it moves, sends or buys anything, it checks with you.":
-    "在移動、傳送或購買任何內容之前，它會先詢問你。",
+  "This can move real files. You can skip this task instead.":
+    "這可能會移動實際檔案。你也可以略過這項練習。",
   "That’s all it takes": "就這麼簡單",
-  "Parachute always asks before a step like that.":
-    "執行這類步驟前，Parachute 總會先詢問。",
+  "You don’t need to move any files to finish practice.":
+    "不必移動任何檔案也能完成練習。",
   "Menu bar": "選單列",
   Dock: "Dock",
   Tray: "系統匣",
@@ -3307,8 +3329,8 @@ const traditionalChinese = {
     "請使用以 https:// 開頭的位址。否則只能連接你自己網路中的伺服器。",
   "Codex request failed.": "ChatGPT 連接器無法處理請求。",
   "Use CollectivIQ": "使用 CollectivIQ",
-  "Add your CollectivIQ API key. The server is already set up for you.":
-    "加入你的 CollectivIQ API 金鑰。伺服器已經為你設定好了。",
+  "Use your Developer API key. The gateway address is set for you.":
+    "使用你的 Developer API 金鑰。閘道位址已設定好。",
   Recommended: "推薦",
   "Sign in with the account you have.": "用你現有的帳號登入。",
   "Another key or server": "其他金鑰或伺服器",
@@ -3318,21 +3340,23 @@ const traditionalChinese = {
     "適用於其他公司的金鑰，或你自己的伺服器。",
   "Your screen and requests go only to {address}. Voice stays on {computer}.":
     "你的螢幕和請求只會傳送到 {address}。語音留在{computer}上。",
-  "CollectivIQ API key": "CollectivIQ API 金鑰",
-  "Paste your CollectivIQ API key": "貼上你的 CollectivIQ API 金鑰",
-  "Paste your CollectivIQ API key. Then choose a model from your list.":
-    "貼上你的 CollectivIQ API 金鑰，然後從清單中選擇一個模型。",
+  "CollectivIQ Developer API key": "CollectivIQ Developer API 金鑰",
+  "Paste your Developer API key": "貼上你的 Developer API 金鑰",
+  "In CollectivIQ: Settings → Developer Access → Create API key. Choose Developer API, not Standard.":
+    "在 CollectivIQ 中開啟 Settings → Developer Access → Create API key。請選 Developer API，而不是 Standard。",
+  "Connected. Choose a model, then continue.": "已連線。請選擇模型，再按繼續。",
   "Use this model": "使用這個模型",
-  "Already on {computer}. Your screen and voice stay here.":
-    "已經在{computer}上了。你的螢幕和語音都留在這裡。",
+  "“Use this model” tests a sample picture with the selected server. Your screen and voice stay here.":
+    "按下「使用這個模型」後，系統會用範例圖片測試所選的伺服器。你的螢幕和語音都留在本機。",
   "From your OpenCode settings": "來自你的 OpenCode 設定",
   "Download a small one instead": "改為下載一個小模型",
-  "Its server isn’t running. Start it, then try again.":
-    "它的伺服器沒有在執行。請啟動後重試。",
-  "{service}. Can see your screen.": "{service}。可以看到你的螢幕。",
-  "{service}. May not see pictures.": "{service}。可能看不到圖片。",
-  "This model can’t see pictures, so it can’t help on screen.":
-    "這個模型看不到圖片，所以無法在螢幕上幫忙。",
+  "No answer. Check that the local server is running and try again.":
+    "沒有回應。請確認本機的伺服器正在執行，然後再試一次。",
+  "{service} ({address}) · Picture support listed":
+    "{service}（{address}）· 設定中標明支援圖片",
+  "{service} ({address}) · Picture support not listed":
+    "{service}（{address}）· 設定中未註明是否支援圖片",
+  "This model didn’t pass the picture test.": "這個模型未通過圖片測試。",
   "That couldn’t be saved.": "無法儲存。",
   "Recommended. Add your CollectivIQ API key":
     "推薦。加入你的 CollectivIQ API 金鑰",

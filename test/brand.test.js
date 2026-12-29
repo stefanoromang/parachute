@@ -212,7 +212,13 @@ test("the icon is a parachute in the brand's colors", () => {
 
 // The real setup page and the real scripts it loads, run without a window.
 // Each element remembers what was put into it, so a screen can be read back.
-async function page(prefs, answer = async () => ({})) {
+async function page(
+  prefs,
+  answer = async () => ({}),
+  entry = "setup",
+  send = () => {},
+) {
+  let receive;
   const make = (tag) => {
     const node = {
       tag,
@@ -300,7 +306,13 @@ async function page(prefs, answer = async () => ({})) {
         ),
       width: 720,
       height: 596,
-      focus() {},
+      checkVisibility() {
+        return !this.hidden && !this.parentNode?.hidden;
+      },
+      focus() {
+        if (!this.disabled && this.checkVisibility())
+          context.document.activeElement = this;
+      },
       click() {
         return this.onclick?.({});
       },
@@ -310,6 +322,12 @@ async function page(prefs, answer = async () => ({})) {
   // Enough of a selector for what these tests ask: a tag, a class, or both.
   const matcher = (selector) => (node) =>
     selector.split(",").some((one) => {
+      if (one === '[role="radio"][aria-checked="true"]:enabled')
+        return (
+          node.getAttribute("role") === "radio" &&
+          node.ariaChecked === "true" &&
+          !node.disabled
+        );
       const [, tag, cls] =
         /^\s*([a-z0-9]*)(?:\.([\w-]+))?\s*$/i.exec(one) ?? [];
       return (
@@ -345,6 +363,9 @@ async function page(prefs, answer = async () => ({})) {
     performance,
     URL,
     AbortSignal,
+    ResizeObserver: class {
+      observe() {}
+    },
     navigator: { language: "en-US", languages: ["en-US"], clipboard: {} },
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
@@ -363,16 +384,19 @@ async function page(prefs, answer = async () => ({})) {
       querySelector: () => null,
       querySelectorAll: () => [],
       addEventListener() {},
+      hasFocus: () => false,
       hidden: false,
     },
     addEventListener() {},
     sky: {
-      on() {},
-      send() {},
+      on(fn) {
+        receive = fn;
+      },
+      send,
       async invoke(name, ...args) {
         calls.push([name, ...args]);
         if (name === "settings") return prefs;
-        if (name === "setup") return {};
+        if (name === "setup") return args[0] === "card" ? null : {};
         return answer(name, ...args);
       },
     },
@@ -380,9 +404,9 @@ async function page(prefs, answer = async () => ({})) {
   context.window = context;
   context.globalThis = context;
   const scripts = [
-    ...read("app/setup.html").matchAll(/<script[^>]*src="([^"]+)"/g),
+    ...read(`app/${entry}.html`).matchAll(/<script[^>]*src="([^"]+)"/g),
   ];
-  assert.ok(scripts.length > 3, "The page loads its scripts");
+  assert.ok(scripts.length >= 3, "The page loads its scripts");
   for (const [, file] of scripts)
     runInNewContext(read("app/" + file), context, { filename: "app/" + file });
   // The page asks for its settings, then draws the first screen.
@@ -390,6 +414,9 @@ async function page(prefs, answer = async () => ({})) {
   const run = (code) => runInNewContext(code, context);
   return {
     view: byId.get("view"),
+    get: (id) => byId.get(id),
+    focused: () => context.document.activeElement,
+    emit: (...args) => receive(...args),
     calls,
     text,
     find: (node, wanted) =>
@@ -407,6 +434,61 @@ const fresh = {
   onboarded: false,
 };
 
+test("practice asks what the person saw; replies, notices and skips never confirm a task", async () => {
+  const prefs = { ...fresh, shortcutKeys: [] };
+  const coach = await page(prefs, undefined, "coach", (...args) =>
+    setup.emit(...args),
+  );
+  const setup = await page(prefs, undefined, "setup", (...args) =>
+    coach.emit(...args),
+  );
+  const title = () => coach.get("title").textContent;
+  const buttons = () => coach.find(coach.get("row"), "button");
+  const button = (label) => {
+    const found = buttons().find(
+      (b) => (b.getAttribute("aria-label") || b.textContent) === label,
+    );
+    assert.ok(found, `Missing ${label} on ${title()}`);
+    return found;
+  };
+  setup.go("practice");
+  const prompt = title();
+  assert.match(prompt, /Turn on dark mode/);
+  setup.emit("ended", "reply"); // An answer to something else in the bar.
+  assert.equal(title(), "Did dark mode turn on?");
+  assert.equal(buttons().at(-1).textContent, "Skip");
+  const oldConfirmation = button("I saw it");
+  button("Try again").click();
+  assert.equal(title(), prompt);
+  setup.emit("ended", "done");
+  button("Skip").click();
+  assert.match(title(), /make text bigger/);
+  setup.emit("ended", "reply");
+  assert.equal(title(), "Found the text size control?");
+  oldConfirmation.click();
+  assert.equal(title(), "Found the text size control?");
+  button("I saw it").click();
+  assert.equal(title(), "There it is");
+  button("Back").click();
+  assert.match(title(), /make text bigger/);
+  button("Back").click();
+  assert.equal(title(), prompt);
+  button("Skip").click();
+  button("Skip").click();
+  assert.match(title(), /screenshots/);
+  setup.emit("ended", "notice"); // Includes a declined move; nothing had to move.
+  assert.equal(title(), "Did you see the move request?");
+  button("Skip").click();
+  assert.equal(
+    setup.find(setup.view, "h1")[0].textContent,
+    "Parachute is ready",
+  );
+  for (const renderer of [setup, coach])
+    assert.ok(
+      renderer.calls.every(([name]) => name === "settings" || name === "setup"),
+    );
+});
+
 test("CollectivIQ is the big, recommended way to choose an AI", async () => {
   const { view, text, find, go } = await page(fresh);
   go("ai");
@@ -417,7 +499,7 @@ test("CollectivIQ is the big, recommended way to choose an AI", async () => {
   assert.equal(ways[0], big[0], "It comes first");
   assert.match(text(big[0]), /Use CollectivIQ/);
   assert.match(text(big[0]), /Recommended/);
-  assert.match(text(big[0]), /API key/);
+  assert.match(text(big[0]), /Developer API key/);
   // ChatGPT is still there for whoever wants it, as one of the small ones.
   assert.ok(ways.slice(1).some((way) => /ChatGPT/.test(text(way))));
   assert.doesNotMatch(text(big[0]), /ChatGPT/);
@@ -495,9 +577,45 @@ test("the CollectivIQ step already has the server, and asks only for the key", a
   assert.equal(fields.length, 1, "One box to fill in");
   // What they paste is hidden, like any password.
   assert.equal(fields[0].getAttribute("type"), "password");
-  assert.match(fields[0].attributes["aria-label"], /key/i);
+  assert.match(fields[0].attributes["aria-label"], /Developer API key/);
+  assert.match(fields[0].placeholder, /Paste.*Developer API key/);
+  assert.match(text(view), /Settings → Developer Access → Create API key/);
+  assert.match(text(view), /Developer API, not Standard/);
   // The address is shown, so they know where their screen goes. It isn't a box.
   assert.ok(text(view).includes("api.prod.collectiviq.ai"));
+});
+
+test("setup focus skips hidden and disabled inputs and falls back to the heading", async () => {
+  const { view, find, go, focused } = await page(fresh);
+  const replace = view.replaceChildren.bind(view);
+  view.replaceChildren = (...nodes) => {
+    replace(...nodes);
+    const key = find(view, "input")[0];
+    if (key) key.disabled = true;
+  };
+  go("collectiviq");
+  assert.ok(focused() === find(view, "h1")[0]);
+  go("server");
+  assert.ok(focused() === find(view, "input")[1]);
+});
+
+test("only the fixed gateway offers internet advice when its address doesn't answer", async () => {
+  for (const step of ["collectiviq", "server"]) {
+    const { view, text, find, go } = await page(fresh, async () => {
+      throw Error("No answer from this address.");
+    });
+    go(step);
+    const [field] = find(view, "input").filter((node) => !node.hidden);
+    field.value =
+      step === "collectiviq" ? "synthetic" : "http://192.168.0.2:8080/v1";
+    field.oninput();
+    await find(view, "button.btn").at(-1).onclick();
+    const message = text(find(view, ".from")[0]);
+    if (step === "collectiviq") {
+      assert.match(message, /CollectivIQ.*internet connection/);
+      assert.doesNotMatch(message, /same network/);
+    } else assert.match(message, /same network/);
+  }
 });
 
 test("the key goes to CollectivIQ's own address and to no other", async () => {
@@ -518,6 +636,42 @@ test("the key goes to CollectivIQ's own address and to no other", async () => {
   const asked = calls.filter(([name]) => name === "inspectServer");
   assert.equal(asked.length, 1);
   assert.deepEqual(asked[0].slice(1, 3), [gateway, "sample-key"]);
+});
+
+test("Enter on a gateway key announces the list and focuses its selected usable model", async () => {
+  const { view, get, find, go, focused, settle } = await page(
+    fresh,
+    async () => ({
+      root: gateway,
+      models: [
+        { id: "text-only", sees: false },
+        { id: "vision", sees: true },
+      ],
+    }),
+  );
+  go("collectiviq");
+  const [key] = find(view, "input").filter((node) => !node.hidden);
+  key.value = "synthetic";
+  key.oninput();
+  key.onkeydown({ key: "Enter" });
+  await settle();
+  assert.match(get("live").textContent, /Connected.*[Cc]hoose a model/);
+  assert.ok(focused() === find(view, ".md")[1]);
+});
+
+test("a server without a model list focuses the visible name field", async () => {
+  const { view, find, go, focused } = await page(fresh, async () => {
+    throw Error(
+      "This server didn’t list any models. Load one, or type its name.",
+    );
+  });
+  go("server");
+  const fields = find(view, "input");
+  fields[0].value = "http://127.0.0.1:8080/v1";
+  fields[0].oninput();
+  await find(view, "button.btn").at(-1).click();
+  assert.equal(fields[2].hidden, false);
+  assert.ok(focused() === fields[2]);
 });
 
 test("a changed hidden address can't send the CollectivIQ key somewhere else", async () => {
@@ -637,8 +791,87 @@ test("a model already on this computer is offered before any download", async ()
   await settle();
   assert.match(text(view), /Qwen4 35B/);
   assert.match(text(view), /OpenCode/);
+  assert.match(text(view), /sample picture/i);
+  assert.match(text(find(view, ".md")[0]), /picture support listed/i);
+  assert.doesNotMatch(text(view), /can see your screen|already on this Mac/i);
   assert.match(text(find(view, "button.btn").at(-1)), /Use this model/);
   assert.doesNotMatch(text(view), /1\.9 GB/);
+});
+
+test("same-ID local choices probe and save only their selected server, ignoring stale results", async () => {
+  const other = { ...qwen, address: "http://127.0.0.1:8082/v1", sees: false };
+  const probes = [];
+  const { view, find, go, calls, settle } = await page(
+    fresh,
+    async (name, address) => {
+      if (name === "localModels") return [qwen, other];
+      if (name === "inspectServer") {
+        const pending = Promise.withResolvers();
+        probes.push({ address, ...pending });
+        return pending.promise;
+      }
+      return name === "connect" ? fresh : device;
+    },
+  );
+  go("local");
+  await settle();
+  const [a, b] = find(view, ".md");
+  const use = find(view, "button.btn").at(-1);
+  const saved = () =>
+    calls
+      .filter(([name]) => name === "connect")
+      .map(([, choice]) => choice.address);
+  const result = (root) => ({ root, models: [{ id: qwen.id, sees: true }] });
+  assert.deepEqual([a.ariaChecked, b.ariaChecked], ["true", "false"]);
+  assert.ok(a.textContent.includes(qwen.address));
+  assert.ok(b.textContent.includes(other.address));
+  assert.match(b.textContent, /picture support not listed/i);
+  const first = use.click();
+  await b.click();
+  const second = use.click();
+  await a.click();
+  const third = use.click();
+  assert.deepEqual(
+    probes.map((p) => p.address),
+    [qwen.address, other.address, qwen.address],
+  );
+  probes[0].resolve(result(qwen.address)); // A → B → A: same selection, obsolete check.
+  await first;
+  probes[1].reject(Error("No answer from this address."));
+  await second;
+  assert.deepEqual(saved(), []);
+  assert.equal(use.disabled, true);
+  await b.click();
+  const last = use.click();
+  assert.equal(probes[3].address, other.address);
+  probes[3].resolve(result(other.address));
+  await last;
+  probes[2].resolve(result(qwen.address));
+  await third;
+  assert.deepEqual(saved(), [other.address]);
+});
+
+test("an inconclusive local picture test keeps the current AI and offers a retry", async () => {
+  const { view, text, find, go, calls, settle } = await page(
+    fresh,
+    async (name) =>
+      name === "localModels"
+        ? [qwen]
+        : name === "inspectServer"
+          ? {
+              root: qwen.address,
+              models: [{ id: qwen.id, sees: null, named: true }],
+            }
+          : device,
+  );
+  go("local");
+  await settle();
+  const use = find(view, "button.btn").at(-1);
+  await use.click();
+  assert.match(text(view), /didn’t pass the picture test/);
+  assert.equal(use.textContent, "Try again");
+  assert.equal(use.disabled, false);
+  assert.ok(!calls.some(([name]) => name === "connect"));
 });
 
 test("choosing it tests its own server, then saves it without a key", async () => {
@@ -681,7 +914,7 @@ test("a model whose server is off says so, and saves nothing", async () => {
   await settle();
   await find(view, "button.btn").at(-1).onclick({});
   await settle();
-  assert.match(text(view), /isn’t running/);
+  assert.match(text(view), /Check that the local server is running/);
   assert.equal(calls.filter(([name]) => name === "connect").length, 0);
 });
 

@@ -93,7 +93,7 @@ class Setup {
         return;
       if (action === "bar" || action === "bar:last") {
         if (this.coach.isFocused()) this.focusBar(action === "bar:last");
-      } else if (action === "back" || action === "next")
+      } else if (["back", "next", "confirm", "retry"].includes(action?.action))
         this.send("coach", action);
     });
     on("guide", (card, event) => {

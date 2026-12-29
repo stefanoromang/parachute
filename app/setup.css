@@ -682,9 +682,13 @@ h1 {
 #row {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
-  height: 42px;
+  min-height: 42px;
   margin-top: 15px;
+}
+#row .link {
+  min-height: 38px;
 }
 #row .pips {
   margin-right: auto;

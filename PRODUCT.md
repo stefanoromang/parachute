@@ -160,7 +160,7 @@ An AI behind an API key or your own server can also correct a reply that was cut
 
 ## Setup
 
-The first few minutes. Setup shows what Parachute does, tries your microphone, helps you choose an AI, turns on what your computer needs to allow, teaches the shortcut and lets you practice three short requests on your own desktop. By the end, you’ve used it for real.
+Setup introduces the bar, microphone, AI connection, permissions and shortcut. You can try three requests on your own desktop or skip practice entirely.
 
 The order matters. Voice comes before the AI, because hearing it work is the moment Parachute makes sense, and it works on Mac and Windows before you’ve signed in to anything.
 
@@ -183,7 +183,7 @@ The order matters. Voice comes before the AI, because hearing it work is the mom
 | **SETUP-2** | Nothing is downloaded, installed or sent until someone presses the button for it. |
 | **SETUP-3** | Closing the window keeps what’s done. Opening Parachute again, also with a click on its icon, returns to the same step. |
 | **SETUP-4** | While you try your voice, nothing reaches an AI, and nothing you say is acted on outside the setup window. Closing setup, leaving this step or pressing Stop cancels the trial even while Whisper starts or transcribes a clip. |
-| **SETUP-5** | Practice uses the real bar and the real questions. The bar announces the instructions. Tab reaches the practice panel and Shift+Tab from the command field reaches **Skip** directly. No request is required to continue. The panel and its buttons stay on the screen at every display scale and text size, also when that changes while it’s open. On a narrow screen the panel first gives up the space on its sides. Then everything in it gets smaller. |
+| **SETUP-5** | Practice uses the real bar and its normal approvals. When a request ends, the coach can ask whether you saw the expected result. Only **I saw it** marks that task done; **Try again** repeats the instructions, not the command. **Skip** moves on without recording success. The bar announces the instructions. Tab reaches the coach; Shift+Tab from the command field reaches **Skip** (or **Continue** after confirmation). The panel and buttons stay on screen when its size or scale changes. |
 | **SETUP-6** | Someone who updates keeps their AI, keys and settings. They can open setup again under **Settings → More → Set up again**. Signing in to ChatGPT again, or entering a new key for the same service or server, keeps the model they chose. If their ChatGPT plan no longer has it, Parachute picks another one and names it. Turning **Live conversation** on or off keeps the model they chose for each. |
 
 ### Screens
@@ -225,12 +225,13 @@ The order matters. Voice comes before the AI, because hearing it work is the mom
 
 ## Your AI
 
-Parachute doesn’t have an AI of its own. You choose one, and you can change it whenever you like. There are four ways in, and each one ends with a model already picked.
+Parachute doesn’t have an AI of its own. Choose CollectivIQ, a local model, ChatGPT or **Another key or server**. You can change your choice later.
 
 | Way in | What it means | What it costs |
 | --- | --- | --- |
-| **Use ChatGPT** | Sign in with the account you have. Best for most people | Counts toward your plan |
-| **Keep it on this Mac** or **this PC** | A model called Qwen3-VL 2B runs on your computer. Nothing you say or show leaves it. Mac and Windows | Free, after one 1.9 GB download. Needs about 8 GB of memory and 3 GB of space |
+| **Use CollectivIQ** (recommended) | In CollectivIQ, open **Settings → Developer Access → Create API key** and choose **Developer API**, not Standard. Paste the key in Parachute and choose a model from the fixed gateway’s list. | Uses your CollectivIQ allowance |
+| **Use ChatGPT** | Sign in with the account you have | Counts toward your plan |
+| **Keep it on this computer** | If OpenCode lists local models, each choice shows its server and whether its settings list picture support. **Use this model** tests a sample picture, not your screen. Only the selected server and model can replace your connection after a pass. | No Parachute download for a configured model. The optional Qwen3-VL 2B download on Mac and Windows is 1.9 GB and needs about 8 GB of memory and 3 GB of space. |
 | **Use an API key** | Paste a key. Parachute recognizes whose it is | You pay that company |
 | **Connect your own server** | Ollama, MonstarX Studio, LM Studio, vLLM, Azure OpenAI or anything else that speaks the OpenAI API | Up to you |
 
@@ -1115,7 +1116,7 @@ Choose **Settings → More → Updates → Check now**, or **Check for updates**
 | **UPD-4** | The check contains nothing about you, your settings or what you do. GitHub sees your IP address, as any website does. |
 | **UPD-5** | Only **View release** on the current offer opens [Parachute’s release page](https://github.com/stefanoromang/parachute/releases/latest). The app never follows a link from the catalog. Choose the offered version and your platform before downloading in the browser. |
 | **UPD-6** | No newer compatible release and a failed check give different messages. Neither opens a page or schedules a retry. |
-| **UPD-7** | **Later**, Escape, or leaving the notice dismisses it. Two simultaneous checks share one lookup and one decision. A dismissed button cannot answer another check. |
+| **UPD-7** | **Later**, Escape, leaving the notice or hiding the bar with the shortcut dismisses that offer. A tray check after hiding gets a fresh result. Two simultaneous checks share one lookup and decision; an old button cannot answer a new check. |
 
 ### Screens
 

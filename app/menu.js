@@ -22,7 +22,8 @@ menuBridge.items(({ platform, state, kind, items }) => {
             {
               role: "menuitem",
               onclick: (event) => {
-                if (item.id !== "updates" || event.isTrusted) menuBridge.choose(item.id);
+                if (item.id !== "updates" || event.isTrusted)
+                  menuBridge.choose(item.id);
               },
             },
             item.label,
