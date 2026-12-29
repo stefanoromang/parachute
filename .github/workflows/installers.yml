@@ -111,7 +111,10 @@ jobs:
           echo "Debian: podman run returned after automatic disposal."
       - name: Checksums
         shell: bash
-        run: cd dist && sha256sum Parachute-*-linux-* > SHA256SUMS-linux && cat SHA256SUMS-linux
+        run: |
+          cd dist
+          sha256sum Parachute-*-linux-*.deb Parachute-*-linux-*.AppImage Parachute-*-linux-*.tar.gz > SHA256SUMS-linux
+          sha256sum --check SHA256SUMS-linux
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: parachute-linux-x64
@@ -153,7 +156,10 @@ jobs:
         run: ./scripts/test-windows-install.ps1
       - name: Checksums
         shell: bash
-        run: cd dist && sha256sum Parachute-*-win-* > SHA256SUMS-windows && cat SHA256SUMS-windows
+        run: |
+          cd dist
+          sha256sum Parachute-*-win-*-Setup.exe Parachute-*-win-*.zip > SHA256SUMS-windows
+          sha256sum --check SHA256SUMS-windows
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: parachute-windows-x64
