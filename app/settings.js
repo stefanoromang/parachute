@@ -647,20 +647,55 @@ const pages = {
         return;
       if (!credential?.env && !(id === "anthropic" && credential?.saved))
         return;
+      const visit = navigation;
+      const busy = h("span", { role: "status" });
+      const errorId = "reconnect-error-" + id;
+      let problem;
       const choice = opens(
         name,
         credential.env
           ? tr("Key from {variable}", { variable: credential.env })
           : tr("Key saved on {computer}", { computer: here() }),
-        quietly(async () => {
-          choice.disabled = true;
+        async (event) => {
+          if (
+            !event?.isTrusted ||
+            visit !== navigation ||
+            choice.getAttribute("aria-busy") === "true"
+          )
+            return;
+          choice.setAttribute("aria-disabled", "true");
+          choice.setAttribute("aria-busy", "true");
+          busy.textContent = tr("Checking…");
+          problem?.remove();
+          choice.removeAttribute("aria-describedby");
           try {
-            if ((await connect(id, prefs.models[id])) && page === "switch")
+            if (
+              (await connect(id, prefs.models[id])) &&
+              visit === navigation &&
+              page === "switch"
+            )
               go("ai");
+          } catch (error) {
+            if (visit !== navigation || page !== "switch") return;
+            problem = h(
+              "p.problem",
+              { id: errorId, role: "alert" },
+              tr(reason(error)),
+            );
+            choice.after(problem);
+            choice.setAttribute("aria-describedby", errorId);
+            if (document.activeElement === choice)
+              problem.scrollIntoView({
+                block: "nearest",
+                container: "nearest",
+              });
           } finally {
-            choice.disabled = false;
+            choice.setAttribute("aria-busy", "false");
+            choice.setAttribute("aria-disabled", "false");
+            busy.textContent = "";
           }
-        }),
+        },
+        { value: busy },
       );
       return choice;
     }
@@ -1612,6 +1647,7 @@ function applyPrefs(next) {
     !page ||
     (helpReturn?.restored && $("settings").hidden) ||
     recording ||
+    (page === "switch" && $("settings").querySelector('[aria-busy="true"]')) ||
     ["instructions", "models", "language", "commands", "activity"].includes(
       page,
     )

@@ -380,11 +380,26 @@ for (const [name, id, variable, key, model] of [
       window: panel,
       $: () => panel,
       fail: assert.fail,
-      h() {},
+      h: () => ({ remove() {} }),
       tip() {},
       reason: (e) => e.message,
       tr: (s, args) => s.replace("{variable}", args?.variable),
-      opens: (title, detail, onclick) => ({ title, detail, onclick }),
+      opens: (title, detail, onclick) => ({
+        title,
+        detail,
+        onclick,
+        setAttribute(key, value) {
+          this[key] = value;
+        },
+        getAttribute(key) {
+          return this[key];
+        },
+        after() {},
+        removeAttribute(key) {
+          delete this[key];
+        },
+      }),
+      document: {},
       prefs: {
         ...initial,
         models: modelSettings(initial, env),
@@ -411,16 +426,20 @@ for (const [name, id, variable, key, model] of [
     const choice = row();
     assert.equal(choice?.detail, "Key from " + variable);
     assert.equal(checks.length, 0);
-    const failed = choice.onclick();
-    assert.ok(choice.disabled);
+    const failed = choice.onclick({ isTrusted: true });
+    assert.equal(choice["aria-disabled"], "true");
+    assert.ok(
+      !choice.disabled,
+      "a pending reconnect remains keyboard focusable",
+    );
     assert.deepEqual(payloads, [{ connection: id, model }]);
     assert.deepEqual(checks[0].args, [id, model, key]);
     checks[0].reject(Error("Refused"));
     await failed;
-    assert.equal(choice.disabled, false);
+    assert.equal(choice["aria-disabled"], "false");
     assert.deepEqual(writes, []);
     assert.equal(ui.prefs.provider, "chatgpt");
-    const accepted = choice.onclick();
+    const accepted = choice.onclick({ isTrusted: true });
     checks[1].resolve();
     await accepted;
     assert.equal(writes[0].provider, id);

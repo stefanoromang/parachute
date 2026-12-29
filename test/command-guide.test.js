@@ -45,6 +45,19 @@ function guide(saved = {}) {
         this.children = [];
         this.append(...nodes);
       },
+      after(node) {
+        node.parent = this.parent;
+        this.parent.children.splice(
+          this.parent.children.indexOf(this) + 1,
+          0,
+          node,
+        );
+      },
+      remove() {
+        if (!this.parent) return;
+        this.parent.children.splice(this.parent.children.indexOf(this), 1);
+        this.parent = null;
+      },
       closest(selector) {
         assert.equal(selector, "[hidden]");
         return this.hidden ? this : this.parent?.closest(selector);
@@ -61,6 +74,9 @@ function guide(saved = {}) {
       },
       getAttribute(k) {
         return this.attributes.get(k) ?? null;
+      },
+      removeAttribute(k) {
+        this.attributes.delete(k);
       },
       querySelectorAll(selector) {
         return this.children.flatMap((n) => {
@@ -90,6 +106,9 @@ function guide(saved = {}) {
         tag === "section" ? { top: 0, bottom: 160 } : { top: 80, bottom: 118 },
       focus() {
         document.activeElement = this;
+      },
+      scrollIntoView(options) {
+        this.scrolled = options.block;
       },
       click() {
         if (!this.disabled) return this.onclick?.();
@@ -311,6 +330,98 @@ test("the control selector waits for main to accept a mode, and keeps the draft 
   assert.match(detail(), /sensitive.*approval/i);
   assert.equal(input.value, "unfinished request");
 });
+
+for (const [id, name] of [
+  ["anthropic", "Anthropic"],
+  ["openrouter", "OpenRouter"],
+])
+  test(`${name} reconnect stays focusable through a refused check and never follows the user away`, async () => {
+    const g = guide({
+      locale: "ko",
+      provider: "chatgpt",
+      models: { [id]: "fixture" },
+      credentials: {
+        [id]:
+          id === "anthropic" ? { saved: true } : { env: "OPENROUTER_API_KEY" },
+      },
+    });
+    const calls = [],
+      refusal = "This key can’t use that model. Choose another one.";
+    let check;
+    g.context.sky.invoke = (...args) => {
+      calls.push(args);
+      return (check = Promise.withResolvers()).promise;
+    };
+    g.open("switch");
+    const choice = g.button(name),
+      elsewhere = g.button("ChatGPT");
+    const press = () => choice.onclick({ isTrusted: true, detail: 0 });
+    choice.focus();
+    const pending = press();
+    assert.ok(
+      !choice.disabled,
+      "a pending button must keep its native tab stop",
+    );
+    assert.equal(choice.getAttribute("aria-busy"), "true");
+    assert.equal(choice.getAttribute("aria-disabled"), "true");
+    assert.ok(choice.textContent.includes(translate("ko", "Checking…")));
+    g.context.applyPrefs({ ...g.prefs, sound: false });
+    assert.equal(
+      g.button(name),
+      choice,
+      "unrelated preferences must not recreate a pending row",
+    );
+    await press();
+    assert.equal(calls.length, 1, "held Enter does not start a second check");
+    check.reject(
+      Error("Error invoking remote method 'connect': Error: " + refusal),
+    );
+    await pending;
+    assert.equal(g.document.activeElement, choice);
+    assert.equal(choice.getAttribute("aria-busy"), "false");
+    assert.equal(choice.getAttribute("aria-disabled"), "false");
+    const notice = g.root.querySelector('[role="alert"]');
+    assert.equal(notice?.textContent, translate("ko", refusal));
+    assert.ok(!notice.hidden);
+    assert.equal(notice.scrolled, "nearest");
+    assert.equal(
+      g.root.children[g.root.children.indexOf(choice) + 1],
+      notice,
+      "the failure appears just after its choice",
+    );
+    assert.equal(
+      choice.getAttribute("aria-describedby"),
+      notice.getAttribute("id"),
+    );
+    assert.equal(g.context.prefs.provider, "chatgpt");
+    await choice.onclick({ isTrusted: false });
+    assert.equal(calls.length, 1, "programmatic clicks cannot check a key");
+    const retry = press();
+    assert.ok(
+      !g.root.querySelector('[role="alert"]'),
+      "retry clears the previous refusal",
+    );
+    elsewhere.focus();
+    check.reject(Error(refusal));
+    await retry;
+    assert.equal(g.document.activeElement, elsewhere);
+    assert.equal(
+      g.root.querySelector('[role="alert"]').scrolled,
+      undefined,
+      "a late error must not scroll away from another focused choice",
+    );
+    const late = press();
+    g.open("main");
+    g.open("switch");
+    const title = g.document.activeElement;
+    check.reject(Error(refusal));
+    await late;
+    assert.equal(g.document.activeElement, title);
+    assert.ok(
+      !g.root.textContent.includes(translate("ko", refusal)),
+      "the old visit does not write into a new page",
+    );
+  });
 
 test("the existing command guide explains the active control mode without resetting search or running an example", () => {
   const { open, root, button, preview, prefs, context, effects, document } =
