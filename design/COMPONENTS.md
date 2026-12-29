@@ -33,7 +33,7 @@ Parachute’s home. Everything in daily use grows out of it and returns to it.
 | Height | 42 |
 | Width | 240 idle or pointed at, 320 typing, otherwise fitted to its words, 400 at most |
 | Corner | `sheet` |
-| Fill | `surface-top` to `surface-bottom`, edge `line` |
+| Fill | `surface-top` to `surface-bottom`; a one-pixel brand rim inside the bounds, or a solid edge for increased contrast |
 | Text | `label`, cut with … only as a last resort |
 | Place | Centered at the top of the work area, 7 below the menu bar. People can drag it, and it returns there |
 
@@ -258,7 +258,7 @@ A title, an optional second line in `caption`, and a value or control on the rig
 
 `.where` · see `settings`
 
-Two or three short words, for choices that are easy to compare. 26 high, set into `well`. For anything longer, use a choice list. Arrow keys move between segments.
+Two or three short words, for choices that are easy to compare. 26 high, set into `well`. For anything longer, use a choice list. Arrow keys move between segments. Appearance uses Light, Dark, System in that order; the checked choice is the group’s single Tab stop.
 
 ## Choice list
 

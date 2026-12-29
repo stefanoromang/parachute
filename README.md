@@ -69,8 +69,10 @@ Parachute reads your OpenCode settings to find model names and addresses on this
 
 **Learn a command before running it.** Open the gear in the bar and choose **What you can say**. Search for a phrase or an effect, such as “clipboard”. Select an example to read its preview. The guide works offline and leaves your desktop and command draft alone.
 
+**Appearance** is on the main Settings page. Choose **Light**, **Dark** or **System**. System follows your computer while Parachute is open; the other two choices affect only Parachute’s windows. The **Sound** switch mutes the recorded Light and Dark confirmations. [See the two themes and command guide](REPORT.md#visual-evidence).
+
 - **Stop** always works. Press it in the bar, or press Esc twice.
-- With the default **Ask before** setting, Parachute pauses for actions it identifies as sensitive, such as sending, buying, deleting, moving or recording. Check the target and details before pressing **Allow**. It can’t know the effect of every click or shortcut.
+- With the default **Ask before** setting, Parachute pauses for AI-proposed actions it identifies as sensitive, such as sending, buying, deleting, moving or recording. Check the target and details before pressing **Allow**. An explicit command such as `Record 10` starts recording when you submit it; it doesn’t ask a second time.
 - Close anything private before asking an AI to look. A normal request can include a picture of the selected screen; live conversation can keep sharing until you stop.
 - A web page can hide text that gives orders to an AI. Only take it to sites you trust.
 

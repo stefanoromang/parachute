@@ -19,18 +19,18 @@ This is how Parachute looks, reads and behaves, and why. Follow it for anything 
 
 Parachute is for people who don’t want to learn another app. They say what they want, see it happen and stay in charge.
 
-The look comes from the name. Setup is a climb: it starts at night among dark peaks and ends above the clouds in daylight. After that Parachute gets out of the way and becomes one small bar in the color of the night sky. The peaks stay as the shape of your voice while it listens.
+Setup is a climb that ends above the clouds. After that Parachute becomes one small bar. Its brand-colored edge distinguishes it from the window underneath in either appearance. The peaks stay as the shape of your voice while it listens.
 
 ## Rules
 
 Cite these by number in reviews.
 
-1. **One main button per screen.** It’s white, sits at the bottom right and says what happens next: “Turn on microphone”, not “OK”.
+1. **One main button per screen.** It sits at the bottom right and says what happens next: “Turn on microphone”, not “OK”. Use the theme’s `action` and `on-action` tokens.
 2. **Never a dead end.** Every refusal, wrong click, lost connection and expired key has a screen that says what happened and offers the next step. Setup can always be finished.
 3. **Parachute picks, people can change it.** Show one recommendation, with “Suggested” on it. Keep the rest one level down. Nobody should have to know what a model is.
 4. **Ask only when a mistake would cost something.** Opening, finding, reading and filling in never ask. The question names the action, and the line under it shows exactly what will be sent, moved or paid. Silence means no.
 5. **Anything you can click, you can say,** except approving a payment or a deletion. Anything you can say, you can type. Any visible button can be reached with the keyboard.
-6. **Stop is always one step away** while Parachute is listening, working, recording or waiting. It’s a white circle in the same place every time.
+6. **Stop is always one step away** while Parachute is listening, working, recording or waiting. It’s a circle with a square stop symbol in the same place every time.
 7. **Say where things go.** When a voice, screen, key or message leaves the computer, name who receives it on the same screen.
 8. **Whole rows are buttons.** If a row has a switch or a “Turn on”, clicking anywhere on it works, including the circle.
 9. **Small until needed.** The bar is 240 by 42. It grows only to show something, and shrinks back.
@@ -64,7 +64,7 @@ Write as if you’re helping a friend who is good at their job and has no intere
 
 ### Color
 
-Parachute’s own surfaces are always night blue with white text, in light mode and dark mode, so they’re easy to tell apart from the window underneath. The colors below are names in [tokens.json](design/tokens.json).
+**Settings → Appearance** offers Light, Dark and System. System follows the computer, including a change while a window is open. Light and Dark override only Parachute’s own pages, including the consent sheet, custom menu and screen labels. Native menus, other apps and sites opened by browser commands keep their own appearance. The bar’s edge changes to a solid line under increased contrast or reduced transparency. Both palettes come from [tokens.json](design/tokens.json).
 
 | Use | Token |
 | --- | --- |
@@ -72,7 +72,7 @@ Parachute’s own surfaces are always night blue with white text, in light mode 
 | Bar, sheets and menus | `surface-top` to `surface-bottom`, top to bottom |
 | Fields set into a surface | `well` |
 | Quiet buttons and their hover | `fill`, `fill-hover` |
-| The main button | `primary` with `on-light` text |
+| The main button and its text | `action` and `on-action` |
 | Switches that are on, a selected menu item, marks on the screen | `accent` |
 | Listening, and the field you’re typing in | `ice` |
 | It worked | `ok` with a tick |
@@ -85,7 +85,7 @@ Red is rare on purpose. If something is merely off, it’s amber and there’s a
 
 ### Type
 
-Use the system font: San Francisco on a Mac, Segoe UI on Windows, the desktop’s own on Linux. It’s already on the computer, covers every language and looks at home.
+Use bundled Inter for controls and reading, Zen Dots for setup headings and IBM Plex Mono for keys and addresses. The system font covers scripts the bundled faces don’t contain; no fonts are fetched.
 
 | Token | Size | Weight | Used for |
 | --- | --- | --- | --- |
@@ -97,7 +97,7 @@ Use the system font: San Francisco on a Mac, Segoe UI on Windows, the desktop’
 | `label` | 14 | 400, 600 on buttons | Bar, sheets, settings, menus |
 | `caption` | 13 | 400 | Second lines. The smallest allowed |
 
-Headings tighten slightly (−0.012 to −0.026 em). Numbers that change or line up use tabular figures. Keys and addresses use the system monospace font.
+Headings tighten slightly (−0.012 to −0.026 em). Numbers that change or line up use tabular figures. Keys and addresses use the bundled monospace face with a system fallback.
 
 ### Space, corners and depth
 
@@ -128,14 +128,14 @@ Draw icons on a 24 px grid with a 1.8 px rounded line and no fill. Always pair a
 
 A screen isn’t finished until all of this is true.
 
-- Every control has a role, a name and a visible focus outline (2 px white, 3 px away).
+- Every control has a role, a name and a visible focus outline. Use `focus` for ordinary surfaces and fixed dark `on-light` over Ready’s bright clouds, in either theme.
 - Tab follows reading order. Return presses the main button, except in an approval, where focus starts on the way out. Escape closes the top layer, and during a task it stops Parachute.
 - Changes of state are announced politely: “Listening”, “Working”, “Done”, the question, the reply. Progress isn’t announced more than once every few seconds.
 - Click targets are at least 30 px high in the bar and 38 px in setup.
 - Reduce Transparency and Increase Contrast swap the gradient for `surface-solid` and remove blur.
 - At 200% text size, sheets grow downward and scroll. Nothing is cut off.
 - Dragging always has another way. In the permission step, people can press Return on the tile.
-- Sound is never the only signal.
+- The selected appearance stays visible and keyboard-readable. With Sound on, only an explicit change to Light or Dark can play its bundled confirmation. Startup, choosing System and changes made by the OS are silent.
 
 ## Each system
 

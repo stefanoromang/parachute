@@ -13,6 +13,63 @@ const here = () =>
   );
 const set = async (name, value) =>
   applyPrefs(await sky.invoke("set", name, value));
+let appearanceClip,
+  cueVisit = 0;
+function quietAppearance() {
+  cueVisit++;
+  appearanceClip?.pause();
+  appearanceClip = null;
+}
+// The existing bar owns the microphone, screen stream and recording. A mode
+// change must never start any of them, or speak into an active session.
+async function chooseAppearance(value) {
+  quietAppearance();
+  const visit = cueVisit;
+  const saved = await sky.invoke("set", "appearance", value);
+  applyPrefs(saved);
+  if (
+    visit !== cueVisit ||
+    saved.appearanceCue !== value ||
+    !["light", "dark"].includes(value) ||
+    !saved.sound ||
+    page !== "main" ||
+    document.hidden ||
+    !document.hasFocus() ||
+    voice ||
+    busy ||
+    starting === version ||
+    stream ||
+    opening ||
+    display ||
+    recorder?.state === "recording" ||
+    mode !== "idle" ||
+    [...document.querySelectorAll("audio, video")].some(
+      (el) => !el.paused && !el.ended,
+    )
+  )
+    return;
+  appearanceClip = new Audio(`brand/${value}-mode.mp3`);
+  await appearanceClip.play().catch(() => {}); // Audio refusal doesn't undo a saved theme.
+}
+sky.on?.("ui", (name) => {
+  if (
+    [
+      "quietAppearance",
+      "listen",
+      "media",
+      "record",
+      "review",
+      "busy",
+      "reset",
+    ].includes(name)
+  )
+    quietAppearance();
+});
+window.addEventListener("blur", quietAppearance);
+window.addEventListener("visibilitychange", () => {
+  if (document.hidden) quietAppearance();
+});
+window.addEventListener("play", quietAppearance, true);
 // Run something from a page and show its problem there, not over it.
 const attempt = (fn) => async (value) => {
   $("settings").querySelector(".problem")?.remove();
@@ -267,8 +324,17 @@ const pages = {
             ["system", tr("System")],
           ],
           prefs.appearance ?? "system",
-          attempt((value) => set("appearance", value)),
+          attempt(chooseAppearance),
         ),
+      ),
+      toggles(
+        tr("Sound"),
+        tr("Spoken appearance changes"),
+        prefs.sound !== false,
+        attempt((on) => {
+          quietAppearance();
+          return set("sound", on);
+        }),
       ),
       prefs.startAtLoginAvailable &&
         toggles(
@@ -434,7 +500,7 @@ const pages = {
       ),
       opens(
         tr("On {computer}", { computer: here() }),
-        tr("Private and free. Your screen and voice stay here."),
+        tr("Use your local server or Parachute’s offline model."),
         setup("local"),
       ),
       opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),

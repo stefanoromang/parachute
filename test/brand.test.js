@@ -766,6 +766,101 @@ test("saving CollectivIQ keeps the address and the model that was chosen", async
   });
 });
 
+for (const outcome of ["pass", "inconclusive", "unavailable", "stale"])
+  test(`Continue checks only the untested CollectivIQ selection: ${outcome}`, async () => {
+    const { inspectServer } = require("../app/connections");
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    const pending = Promise.withResolvers();
+    const probed = [];
+    const picture = (content) =>
+      Response.json({ choices: [{ message: { content } }] });
+    const request = async (url, init) => {
+      assert.equal(init.headers.Authorization, "Bearer sample-key");
+      if (!init.body) {
+        assert.equal(url, gateway + "/models");
+        return Response.json({ data: ids.map((id) => ({ id })) });
+      }
+      assert.equal(url, gateway + "/chat/completions");
+      const { model } = JSON.parse(init.body);
+      probed.push(model);
+      return model === "e" ? pending.promise : picture("red blue");
+    };
+    const { view, find, go, calls } = await page(
+      fresh,
+      (op, root, key, model) =>
+        op === "inspectServer"
+          ? inspectServer(root, key, request, model)
+          : fresh,
+    );
+    go("collectiviq");
+    const [key] = find(view, "input").filter((node) => !node.hidden);
+    key.value = "sample-key";
+    key.oninput();
+    const next = find(view, "button.btn").at(-1);
+    await next.click();
+    const rows = find(view, ".md");
+    assert.match(rows[4].textContent, /Not tested yet/);
+    await rows[4].click();
+    assert.deepEqual(probed, ["a", "b", "c", "d"]);
+    const saving = next.click();
+    const saves = () =>
+      calls
+        .filter(([op]) => op === "connect")
+        .map(([, choice]) => [choice.address, choice.model, choice.key]);
+    assert.deepEqual(saves(), []);
+    assert.deepEqual(probed, ["a", "b", "c", "d", "e"]);
+    if (outcome === "stale") await rows[5].click();
+    pending.resolve(
+      outcome === "unavailable"
+        ? new Response(null, { status: 503 })
+        : picture(outcome === "inconclusive" ? "unsure" : "red blue"),
+    );
+    await saving;
+    assert.deepEqual(
+      saves(),
+      outcome === "pass" ? [[gateway, "e", "sample-key"]] : [],
+    );
+    if (outcome === "inconclusive")
+      assert.match(find(view, ".md")[4].textContent, /Can’t see pictures/);
+    if (outcome === "unavailable") assert.equal(next.textContent, "Try again");
+    if (outcome === "stale") assert.equal(rows[5].ariaChecked, "true");
+  });
+
+test("an explicitly named custom model with uncertain vision keeps its warning and needs no second probe", async () => {
+  const root = "https://gateway.example.com/v1";
+  const { view, find, go, calls } = await page(
+    fresh,
+    (op, address, key, name) => {
+      if (op !== "inspectServer") return fresh;
+      if (!name)
+        throw Error(
+          "This server didn’t list any models. Load one, or type its name.",
+        );
+      return { root, models: [{ id: name, sees: null, named: true }] };
+    },
+  );
+  go("server");
+  const [address, , named] = find(view, "input");
+  const next = find(view, "button.btn").at(-1);
+  address.value = root;
+  address.oninput();
+  await next.click();
+  named.value = "custom-id";
+  named.oninput();
+  await next.click();
+  assert.match(
+    find(view, ".md")[0].textContent,
+    /It answers, but may not see pictures/,
+  );
+  assert.ok(!calls.some(([op]) => op === "connect"));
+  await next.click();
+  assert.deepEqual(
+    calls.filter(([op]) => op === "inspectServer").map((call) => call[3]),
+    ["", "custom-id"],
+  );
+  assert.equal(calls.find(([op]) => op === "connect")[1].model, "custom-id");
+});
+
 // What the app says about the model it can download, before any download.
 const device = {
   supported: true,
@@ -795,6 +890,8 @@ test("a model already on this computer is offered before any download", async ()
   assert.match(text(view), /Qwen4 35B/);
   assert.match(text(view), /OpenCode/);
   assert.match(text(view), /sample picture/i);
+  assert.match(text(view), /server.*can forward/i);
+  assert.doesNotMatch(text(view), /your screen and voice stay here/i);
   assert.match(text(find(view, ".md")[0]), /picture support listed/i);
   assert.doesNotMatch(text(view), /can see your screen|already on this Mac/i);
   assert.match(text(find(view, "button.btn").at(-1)), /Use this model/);

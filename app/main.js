@@ -107,7 +107,11 @@ const {
 } = require("./window-only");
 const { computerCheck, desktopCommand } = require("./diagnostics");
 const { appearance, setOption } = require("./options");
-const { installAppearance } = require("./appearance");
+const {
+  installAppearance,
+  permitAppearanceCue,
+  watchAppearanceSound,
+} = require("./appearance");
 const { checkKey, inspectServer, localServer } = require("./connections");
 const { localModels } = require("./opencode-models");
 const { trouble, unanswered, unsure } = require("./trouble");
@@ -851,12 +855,17 @@ function change(name, value) {
     return settings();
   }
   const next = setOption(config, name, value);
+  const explicitTheme =
+    name === "appearance" &&
+    value !== "system" &&
+    value !== appearance(config.appearance);
   if (name === "autoListen" && value && config.voice === false)
     throw Error("Turn on Voice first.");
   write(next);
   if (name === "oneWindow" || name === "shareControls") request = undefined;
   if (name === "show") applyPresence();
   if (name === "appearance") refreshAppearance();
+  if (name === "sound" && !value) ui("quietAppearance");
   // These shape a session, so the next request starts a new one.
   if (
     [
@@ -871,7 +880,24 @@ function change(name, value) {
   )
     stop();
   refreshSettings();
-  return settings();
+  const saved = settings();
+  // Only the initiating Settings action gets a cue, not prefs broadcasts,
+  // startup, System changes or a repeat click on the selected segment.
+  if (
+    explicitTheme &&
+    permitAppearanceCue({
+      bar,
+      sound: saved.sound,
+      voice,
+      busy,
+      waiting,
+      trial: setup?.trial,
+      review: reviewing(),
+      browserOpen: browser.isOpen(),
+    })
+  )
+    saved.appearanceCue = value;
+  return saved;
 }
 function settings() {
   if (waylandOnly)
@@ -913,6 +939,7 @@ function settings() {
     shortcutFixed: !!driver.gnome,
     show: config.show || "both",
     appearance: appearance(config.appearance),
+    sound: config.sound !== false,
     screens: manyScreens && !windowOnly.active ? workScreen.options() : [],
     oneWindow: windowOnly.active,
     windowSupported,
@@ -976,7 +1003,7 @@ function handle(name, fn) {
 setupHandler("set", (event, name, value) => {
   if (
     !ours(event) ||
-    (name === "appearance" && !fromBar(event)) ||
+    (["appearance", "sound"].includes(name) && !fromBar(event)) ||
     (name === "oneWindow" && (!fromBar(event) || (value && !windowSupported)))
   )
     throw Error("That setting couldn’t be changed.");
@@ -3564,6 +3591,9 @@ ipcMain.handle("voice", async (event, automatic = false, trialId) => {
     }
     return { capture: false, rate: 16000 };
   }
+  // Setup already sent “listen”, which silences the cue before its trial.
+  // A regular start from the bar need not have received that event.
+  ui("quietAppearance");
   const requested = epoch;
   try {
     return await startListening(requested, automatic === true);
@@ -4304,6 +4334,7 @@ else
       });
     if (mac) redraw = new Redraw(overlay, coverScreen);
     bar = windowFor("bar", compact);
+    watchAppearanceSound(app, bar, () => ui("quietAppearance"));
     if (windows) trueFocus(bar, () => driver.active());
     toBar = mail(bar.webContents);
     visibility = new Visibility(bar, driver, driver.leaving && barLeaves);

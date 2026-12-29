@@ -32,4 +32,45 @@ function installAppearance(session, ipcMain, windows, read) {
     }
   };
 }
-module.exports = { installAppearance };
+function permitAppearanceCue({
+  bar,
+  sound,
+  voice,
+  busy,
+  waiting,
+  trial,
+  review,
+  browserOpen,
+}) {
+  return !!(
+    sound &&
+    bar?.isVisible() &&
+    bar.isFocused() &&
+    !voice &&
+    !busy &&
+    !waiting &&
+    !trial &&
+    !review &&
+    !browserOpen
+  );
+}
+function watchAppearanceSound(app, bar, quiet) {
+  // A transparent window hidden for a screenshot can still report visible
+  // to its document (backgroundThrottling is off). Never show it to play.
+  bar.on("hide", quiet);
+  bar.on("blur", quiet);
+  const created = (_, wc) => {
+    if (wc === bar.webContents) return;
+    wc.on("media-started-playing", quiet);
+    wc.on("audio-state-changed", ({ audible }) => {
+      if (audible) quiet();
+    });
+  };
+  app.on("web-contents-created", created);
+  bar.once("closed", () => app.off("web-contents-created", created));
+}
+module.exports = {
+  installAppearance,
+  permitAppearanceCue,
+  watchAppearanceSound,
+};

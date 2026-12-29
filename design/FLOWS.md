@@ -91,7 +91,7 @@ If the computer can’t encrypt, Parachute doesn’t save the key. It says it wi
 | Person | Parachute | Screen |
 | --- | --- | --- |
 | Chooses it | Asks for an address, and a key if there is one | `server` |
-| Presses **Connect** | Lists the models. For a server on this computer or the local network, waits for **Continue** to test just the chosen model. For a public server, checks up to four likely models. Grays out models that can’t see the test picture. | `server-done` |
+| Presses **Connect** | Lists the models. For a server on this computer or the local network, waits for **Continue** to test just the chosen model. For a public server, checks up to four models first. If the chosen model is still untested, **Continue** checks just that one before saving. Grays out models that fail the picture test. | `server-done` |
 | Has a model that isn’t listed, a server that rejects listing or no listed model that can see | Offers a field for its name and tests that one. A rejected key or an unreachable server still shows the error. | `server-done`, `server-name` |
 | Changes the address, key, name or model after a test starts | Ignores the old result. **Connect** checks the new details. **Continue** tests a new local selection | `server` |
 | Names a model that answers with nothing, an error or half a reply | Says it didn’t give a usable answer, and keeps the AI they had | `server-name` |
@@ -246,6 +246,7 @@ Settings opens inside the bar, one page at a time. The × on every page closes i
 | Page | Contains | Screen |
 | --- | --- | --- |
 | Settings | Rows show current values. **What you can say** opens the command guide directly. | `settings`, `win-settings` |
+| Appearance and Sound | Tab to the selected appearance; arrow keys choose Light, Dark or System. System follows the desktop live. An explicit Light or Dark change can speak when Sound is on. Both choices are saved locally. | `settings`, `win-settings` |
 | Your AI | The account, the model, speed on ChatGPT plans, live conversation where it exists. On a local server, **More models** lists and searches without loading any model. Switching checks only the new choice and keeps the previous model on failure | `settings-ai`, `settings-ai-google` |
 | Switch AI | Offers the four setup options. Back on any of them shows all four, and **Keep** there closes setup. If an OpenRouter environment key is available, choosing its row checks the key before switching. The old AI stays connected until the new one works | `settings-switch` |
 | Voice | On or off, language, listen when opened. With ChatGPT, whether speech becomes text on this computer. If that’s off and the model can’t hear, the page says so and offers another model. With any other AI, one line says who hears you | `settings-voice`, `settings-voice-chatgpt`, `settings-voice-deaf`, `settings-voice-google` |

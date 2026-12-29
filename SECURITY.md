@@ -247,6 +247,7 @@ No package or manifest is fetched by this check. It never loads the installation
 - On startup, Parachute keeps its provider credentials in the main process and removes variables ending in `_API_KEY` from the environment it passes to other apps. This leaves your shell unchanged. If an app needs its own key, launch it separately.
 - Both OpenRouter connections use the same key. Removing it affects both. TrustedRouter, Vercel AI Gateway, DeepSeek, Google and OpenAI each have their own key.
 - Parachute also stores how far you got in setup, your shortcut, where its icon appears and whether voice is on.
+- Appearance (`light`, `dark` or `system`) and Sound (on or off) are local preferences. Only Parachute’s packaged pages receive the appearance. No theme change is sent to a website, and a spoken confirmation uses a bundled clip, not the microphone or a speech service.
 - Parachute stores custom instructions and connection preferences in plain text in Electron’s user data directory. Keep secrets out of custom instructions.
 - To save settings, Parachute creates a temporary file named `preferences.json.<random ID>` in that directory with the same key encryption and owner-only file mode. It replaces `preferences.json` only after flushing the new file to the disk and closing it. A failed save removes the temporary file. An abrupt process exit can leave a temporary copy behind.
 

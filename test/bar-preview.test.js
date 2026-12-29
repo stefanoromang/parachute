@@ -134,7 +134,13 @@ function loadBar(options = {}) {
         (async (name) =>
           name === "voice" ? { rate: 24000, capture: false } : {}),
       on: (name, fn) => {
-        if (name === "ui") emit = fn;
+        if (name === "ui") {
+          const previous = emit;
+          emit = (...args) => {
+            const result = previous?.(...args);
+            return Promise.all([result, fn(...args)]);
+          };
+        }
       },
     },
     tr: (text, values) => translate("en", text, values),

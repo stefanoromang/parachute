@@ -211,7 +211,7 @@ function checkCompactBounds(bar) {
 // the catalog is intercepted here; no check in this test may reach GitHub.
 fs.writeFileSync(
   require("node:path").join(dir, "preferences.json"),
-  JSON.stringify({ automaticUpdates: true }),
+  JSON.stringify({ automaticUpdates: true, sound: false }),
 );
 let catalogRequests = 0;
 const fetchBeforeUpdates = global.fetch;
@@ -1011,9 +1011,18 @@ app
     {
       const firstOpen = shell.opened.length;
       const press = async (button) => {
+        // Setup had the keyboard. Focusing a DOM button alone doesn't focus its window.
+        bar.show();
+        bar.focus();
+        bar.webContents.focus();
+        await check(`document.hasFocus() && ${button}?.checkVisibility()`);
         await run(`${button}.focus()`);
+        await check(
+          `document.hasFocus() && document.activeElement === ${button}`,
+        );
+        // Space activates a button on keyUp; Enter would also need a char event.
         for (const type of ["keyDown", "keyUp"])
-          bar.webContents.sendInputEvent({ type, keyCode: "Enter" });
+          bar.webContents.sendInputEvent({ type, keyCode: "Space" });
       };
       await open("updates");
       assert.equal(catalogRequests, 0);
@@ -1029,16 +1038,25 @@ app
       await run(
         'for (const act of ["daily:on", "update:page", "update:restart"]) sky.send("next", act)',
       );
+      await run(`${row("Check now")}.click()`); // An untrusted click cannot start a check.
       await prefs();
       assert.equal(shell.opened.length, firstOpen);
       assert.equal(catalogRequests, 0);
 
       await press(row("Check now"));
+      await until(
+        () => catalogRequests === 1,
+        "Check now to request the release catalog",
+      );
       await notice("99.0.0");
       const old = await run("updateRequest");
       await open("updates"); // Leaving the offer means no.
       await check("!prefs.updateProgress");
       await press(row("Check now"));
+      await until(
+        () => catalogRequests === 2,
+        "Check now to request a fresh catalog",
+      );
       await notice("99.0.0");
       assert.equal(catalogRequests, 2);
       await run(

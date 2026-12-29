@@ -18,6 +18,51 @@ test("a missing or invalid preference follows System; only an explicit valid cho
     assert.equal(appearance(restored.appearance), value);
     assert.equal(restored.voice, false);
   }
+  assert.throws(() => setOption({}, ["appearance"], "light"));
+  for (const sound of [true, false])
+    assert.equal(setOption({}, "sound", sound).sound, sound);
+  for (const sound of ["yes", 1, null])
+    assert.throws(() => setOption({}, "sound", sound));
+});
+
+test("native hide cancels cues without showing a parked window; no cue is granted during media or capture", () => {
+  const {
+    permitAppearanceCue,
+    watchAppearanceSound,
+  } = require("../app/appearance");
+  const app = new EventEmitter(),
+    wc = new EventEmitter();
+  let quiet = 0;
+  const bar = Object.assign(new EventEmitter(), {
+    webContents: wc,
+    isVisible: () => true,
+    isFocused: () => true,
+    show: assert.fail,
+  });
+  watchAppearanceSound(app, bar, () => quiet++);
+  const other = new EventEmitter();
+  app.emit("web-contents-created", {}, other);
+  other.emit("media-started-playing");
+  other.emit("audio-state-changed", { audible: false });
+  other.emit("audio-state-changed", { audible: true });
+  bar.emit("hide");
+  assert.equal(quiet, 3);
+  wc.emit("media-started-playing"); // The cue itself is not other media.
+  assert.equal(quiet, 3);
+  const idle = { bar, sound: true };
+  assert.equal(permitAppearanceCue(idle), true);
+  for (const blocked of [
+    { sound: false },
+    { voice: true },
+    { busy: true },
+    { browserOpen: true },
+    { trial: true },
+    { review: true },
+    { waiting: true },
+    { bar: { ...bar, isVisible: () => false } },
+    { bar: { ...bar, isFocused: () => false } },
+  ])
+    assert.equal(permitAppearanceCue({ ...idle, ...blocked }), false);
 });
 
 test("only local app documents receive appearance, on first paint, changes and reload", () => {
@@ -100,6 +145,17 @@ test("only local app documents receive appearance, on first paint, changes and r
     },
     isDestroyed: () => false,
   });
+  const allowed = windows[0].webContents;
+  for (const [sender, senderFrame] of [
+    [allowed, { url: allowed.mainFrame.url }],
+    [{ ...allowed, session: {} }, allowed.mainFrame],
+    [windows.at(-1).webContents, windows.at(-1).webContents.mainFrame],
+    [external, { url: "https://example.test/" }],
+  ]) {
+    const event = { sender, senderFrame };
+    ipcMain.emit("appearance:read", event);
+    assert.equal(event.returnValue, null);
+  }
   const check = (theme) =>
     app.forEach((page) => assert.equal(page.theme(), theme));
   check("dark");
@@ -118,6 +174,11 @@ test("only local app documents receive appearance, on first paint, changes and r
   check("light");
   app[0].load();
   check("light");
+  assert.equal(
+    app[0].reads(),
+    2,
+    "reload reads current memory; OS changes never re-read settings",
+  );
 });
 
 test("both generated palettes keep action and badge labels readable, and Ready focus visible over clouds", () => {
@@ -144,6 +205,13 @@ test("both generated palettes keep action and badge labels readable, and Ready f
       ["text", "well", 4.5],
       ["ok", "surface-solid", 4.5],
       ["warn", "surface-solid", 4.5],
+      ...[
+        "rim-pink",
+        "brand-magenta",
+        "rim-purple",
+        "rim-indigo",
+        "brand-blue",
+      ].map((stop) => [stop, "surface-solid", 3]),
     ]) {
       const [lo, hi] = [
         luminance(color(fg, mode)),
@@ -162,4 +230,185 @@ test("both generated palettes keep action and badge labels readable, and Ready f
     app("label.css"),
     /\.number,\s*\.mark span\s*\{[^}]*color: var\(--color-on-accent\)/,
   );
+});
+
+test("the main Settings radio group saves by arrow key; sound never substitutes for the visual choice", async () => {
+  const nodes = new Map();
+  const calls = [],
+    played = [],
+    paused = [];
+  const doc = Object.assign(new EventTarget(), {
+    hidden: false,
+    hasFocus: () => true,
+  });
+  const window = new EventTarget();
+  const element = () => ({
+    children: [],
+    attributes: {},
+    append(...nodes) {
+      this.children.push(...nodes);
+    },
+    setAttribute(k, v) {
+      this.attributes[k] = v;
+    },
+    getAttribute(k) {
+      return this.attributes[k];
+    },
+    querySelector() {},
+    focus() {
+      doc.activeElement = this;
+    },
+    click() {
+      return this.onclick();
+    },
+    addEventListener() {},
+  });
+  doc.createElement = doc.createElementNS = element;
+  doc.querySelectorAll = () => [];
+  const prefs = {
+    permissions: {},
+    shortcutKeys: [],
+    platform: "linux",
+    languages: [],
+    appearance: "system",
+    sound: true,
+  };
+  let reply, ui;
+  const context = vm.createContext({
+    window,
+    document: doc,
+    $: (id) => {
+      if (!nodes.has(id)) nodes.set(id, element());
+      return nodes.get(id);
+    },
+    panel: element(),
+    prefs,
+    input: {},
+    tr: (s) => s,
+    refresh() {},
+    fail: assert.fail,
+    sky: {
+      invoke(name, ...args) {
+        if (name === "settings") return new Promise(() => {});
+        calls.push(args);
+        return Promise.resolve(reply(args[1]));
+      },
+      on: (_, fn) => (ui = fn),
+    },
+    Audio: class {
+      constructor(src) {
+        this.src = src;
+      }
+      async play() {
+        played.push(this.src);
+      }
+      pause() {
+        paused.push(this.src);
+      }
+    },
+    voice: false,
+    starting: undefined,
+    version: 0,
+    busy: false,
+    mode: "idle",
+    stream: null,
+    display: null,
+    opening: null,
+    recorder: null,
+  });
+  for (const file of ["ui", "settings"])
+    vm.runInContext(
+      fs.readFileSync(require.resolve("../app/" + file), "utf8"),
+      context,
+    );
+  vm.runInContext(
+    'page = "main"; applyPrefs = (next) => Object.assign(prefs, next)',
+    context,
+  );
+  const group = () =>
+    vm
+      .runInContext("pages.main()", context)
+      .flatMap((r) => r?.children?.flatMap((c) => c?.children ?? []) ?? [])
+      .find((c) => c?.attributes?.["aria-label"] === "Appearance");
+  const radios = group();
+  assert.equal(radios.getAttribute("role"), "radiogroup");
+  assert.deepEqual(
+    Array.from(radios.children, (r) => [
+      r.children[0],
+      r.ariaChecked,
+      r.tabIndex,
+    ]),
+    [
+      ["Light", "false", -1],
+      ["Dark", "false", -1],
+      ["System", "true", 0],
+    ],
+  );
+  assert.deepEqual(played, []);
+  reply = (value) => ({ ...prefs, appearance: value, appearanceCue: value });
+  radios.children[2].focus();
+  radios.onkeydown({ key: "ArrowRight", preventDefault() {} });
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [["appearance", "light"]]);
+  assert.equal(group().children[0].ariaChecked, "true");
+  assert.deepEqual(played, ["brand/light-mode.mp3"]);
+  ui("quietAppearance");
+  assert.deepEqual(paused, played);
+  // A pending save must not speak after the microphone or another window took over.
+  const ready = Promise.withResolvers();
+  reply = () => ready.promise;
+  const stale = group().children[1].click();
+  ui("quietAppearance");
+  ready.resolve({ ...prefs, appearance: "dark", appearanceCue: "dark" });
+  await stale;
+  assert.equal(played.length, 1);
+  prefs.appearance = "light";
+  reply = (value) => ({ ...prefs, appearance: value, appearanceCue: value });
+  await group().children[1].click();
+  assert.deepEqual(played, ["brand/light-mode.mp3", "brand/dark-mode.mp3"]);
+  const digest = (src) =>
+    require("node:crypto")
+      .createHash("sha256")
+      .update(fs.readFileSync(path.join(__dirname, "../app", src)))
+      .digest("hex");
+  assert.deepEqual(
+    played.map(digest),
+    [
+      "fdadf7211acc89391237c49eae01abcde7d04de6163fac4bf125efef8bc6729b",
+      "e438199f78a57453c828e994d4762c71877761796e03ac18b9fe995a52124621",
+    ],
+    "official Light and Dark recordings, not synthesized substitutes",
+  );
+  doc.hidden = true;
+  window.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(paused, played);
+  const count = played.length;
+  const change = () =>
+    group().children[prefs.appearance === "light" ? 1 : 0].click();
+  await change();
+  doc.hidden = false;
+  doc.querySelectorAll = () => [{ paused: false, ended: false }];
+  await change();
+  doc.querySelectorAll = () => [];
+  for (const [name, active] of [
+    ["voice", true],
+    ["starting", 0],
+    ["busy", true],
+    ["stream", {}],
+    ["opening", {}],
+    ["display", {}],
+    ["recorder", { state: "recording" }],
+  ]) {
+    const before = context[name];
+    context[name] = active;
+    await change();
+    context[name] = before;
+  }
+  prefs.sound = false;
+  await change();
+  prefs.sound = true;
+  reply = (value) => ({ ...prefs, appearance: value }); // Native hide or media elsewhere withheld permission.
+  await change();
+  await group().children[2].click();
+  assert.equal(played.length, count);
 });

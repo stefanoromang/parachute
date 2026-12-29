@@ -574,8 +574,8 @@ const korean = {
   "Nothing found. Only models that can see are listed.":
     "찾을 수 없습니다. 이미지를 볼 수 있는 모델만 표시됩니다.",
   "Uses the plan you already have": "이미 사용 중인 요금제를 사용합니다",
-  "Private and free. Your screen and voice stay here.":
-    "비공개이며 무료입니다. 화면과 음성은 여기에 남습니다.",
+  "Use your local server or Parachute’s offline model.":
+    "로컬 서버나 Parachute의 오프라인 모델을 사용하세요.",
   "API key": "API 키",
   "OpenAI, Google, OpenRouter, Vercel and more":
     "OpenAI, Google, OpenRouter, Vercel 등",
@@ -927,6 +927,8 @@ const korean = {
   Command: "명령",
   Settings: "설정",
   Appearance: "화면 모드",
+  Sound: "소리",
+  "Spoken appearance changes": "화면 모드 변경 시 음성 안내",
   Light: "라이트",
   Dark: "다크",
   System: "시스템",
@@ -1131,8 +1133,9 @@ const korean = {
   "Connected. Choose a model, then continue.":
     "연결되었습니다. 모델을 선택한 후 계속하세요.",
   "Use this model": "이 모델 사용",
-  "“Use this model” tests a sample picture with the selected server. Your screen and voice stay here.":
-    "‘이 모델 사용’을 누르면 선택한 서버에서 예제 이미지로 테스트합니다. 화면과 음성은 이 컴퓨터에 남습니다.",
+  "Models on {computer}": "{computer}의 모델",
+  "Test the selected server with a sample picture. This server can forward later requests and screenshots, depending on its settings.":
+    "예제 이미지로 선택한 서버를 테스트하세요. 서버 설정에 따라 이후의 요청과 스크린샷이 다른 곳으로 전송될 수 있습니다.",
   "From your OpenCode settings": "OpenCode 설정에서 찾음",
   "Download a small one instead": "대신 작은 모델 다운로드",
   "No answer. Check that the local server is running and try again.":
@@ -1685,8 +1688,8 @@ const simplifiedChinese = {
   "Nothing found. Only models that can see are listed.":
     "未找到。仅列出能看图的模型。",
   "Uses the plan you already have": "使用你已有的套餐",
-  "Private and free. Your screen and voice stay here.":
-    "私密且免费。你的屏幕和语音都留在这里。",
+  "Use your local server or Parachute’s offline model.":
+    "使用你的本地服务器或 Parachute 的离线模型。",
   "API key": "API 密钥",
   "OpenAI, Google, OpenRouter, Vercel and more":
     "OpenAI、Google、OpenRouter、Vercel 等",
@@ -1986,6 +1989,8 @@ const simplifiedChinese = {
   Command: "指令",
   Settings: "设置",
   Appearance: "外观",
+  Sound: "声音",
+  "Spoken appearance changes": "切换外观时播放语音提示",
   Light: "浅色",
   Dark: "深色",
   System: "跟随系统",
@@ -2246,8 +2251,9 @@ const simplifiedChinese = {
   "Connected. Choose a model, then continue.":
     "已连接。请选择一个模型，然后继续。",
   "Use this model": "使用这个模型",
-  "“Use this model” tests a sample picture with the selected server. Your screen and voice stay here.":
-    "点按“使用这个模型”后，系统会用示例图片测试所选服务器。你的屏幕和语音都留在本机。",
+  "Models on {computer}": "{computer}上的模型",
+  "Test the selected server with a sample picture. This server can forward later requests and screenshots, depending on its settings.":
+    "用示例图片测试所选服务器。根据服务器设置，之后的请求和屏幕截图可能会被转发。",
   "From your OpenCode settings": "来自你的 OpenCode 设置",
   "Download a small one instead": "改为下载一个小模型",
   "No answer. Check that the local server is running and try again.":
@@ -2798,8 +2804,8 @@ const traditionalChinese = {
   "Nothing found. Only models that can see are listed.":
     "找不到。僅列出能看圖的模型。",
   "Uses the plan you already have": "使用你現有的方案",
-  "Private and free. Your screen and voice stay here.":
-    "私密且免費。你的螢幕和語音都留在這裡。",
+  "Use your local server or Parachute’s offline model.":
+    "使用你的本機伺服器或 Parachute 的離線模型。",
   "API key": "API 金鑰",
   "OpenAI, Google, OpenRouter, Vercel and more":
     "OpenAI、Google、OpenRouter、Vercel 等",
@@ -3099,6 +3105,8 @@ const traditionalChinese = {
   Command: "指令",
   Settings: "設定",
   Appearance: "外觀",
+  Sound: "聲音",
+  "Spoken appearance changes": "切換外觀時播放語音提示",
   Light: "淺色",
   Dark: "深色",
   System: "跟隨系統",
@@ -3358,8 +3366,9 @@ const traditionalChinese = {
     "在 CollectivIQ 中開啟 Settings → Developer Access → Create API key。請選 Developer API，而不是 Standard。",
   "Connected. Choose a model, then continue.": "已連線。請選擇模型，再按繼續。",
   "Use this model": "使用這個模型",
-  "“Use this model” tests a sample picture with the selected server. Your screen and voice stay here.":
-    "按下「使用這個模型」後，系統會用範例圖片測試所選的伺服器。你的螢幕和語音都留在本機。",
+  "Models on {computer}": "{computer}上的模型",
+  "Test the selected server with a sample picture. This server can forward later requests and screenshots, depending on its settings.":
+    "用範例圖片測試所選的伺服器。視伺服器設定而定，之後的請求和螢幕截圖可能會被轉送。",
   "From your OpenCode settings": "來自你的 OpenCode 設定",
   "Download a small one instead": "改為下載一個小模型",
   "No answer. Check that the local server is running and try again.":

@@ -38,3 +38,5 @@ The images below show bundled app pages with synthetic preferences in an offline
 | Command preview (390px) | [Guide, light](docs/screenshots/first-use/guide-light.png) | [Guide, dark](docs/screenshots/first-use/guide-dark.png) |
 
 On Node 24.24.0, the local suite run excluding `test/mac-identity.test.js` to avoid the developer’s signing keychain reported **1,998 passed, 11 skipped, 0 failed**. Formatting passed. The guide was exercised in both themes at 390, 768 and 1,440px, with no page errors or HTTP requests. Axe reported zero automatic violations on the chooser, main Settings, guide and Updates in both themes; it could not automatically resolve all gradient contrast, so those checks were also addressed by palette tests. This is not a blanket accessibility certification.
+
+The independent accessibility retest found the Ready screen’s “Open at login” keyboard ring improved from **1.05:1** to **17.32:1 in Light / 15.12:1 in Dark**. “Start using Parachute” measured **14.25:1 / 13.64:1**. In four appearance cases the model picker placed focus on the checked model and updated the polite live region. Screen-reader speech was not tested.

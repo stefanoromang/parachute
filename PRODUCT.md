@@ -229,7 +229,7 @@ Parachute doesn’t have an AI of its own. Choose CollectivIQ, a local model, Ch
 
 | Way in | What it means | What it costs |
 | --- | --- | --- |
-| **Use CollectivIQ** (recommended) | In CollectivIQ, open **Settings → Developer Access → Create API key** and choose **Developer API**, not Standard. Paste the key in Parachute and choose a model from the fixed gateway’s list. | Uses your CollectivIQ allowance |
+| **Use CollectivIQ** (recommended) | In CollectivIQ, open **Settings → Developer Access → Create API key** and choose **Developer API**, not Standard. Paste the key in Parachute and choose a model from the fixed gateway’s list. If it says **Not tested yet**, **Continue** checks that model with a sample picture before saving it. | Uses your CollectivIQ allowance |
 | **Use ChatGPT** | Sign in with the account you have | Counts toward your plan |
 | **Keep it on this computer** | If OpenCode lists local models, each choice shows its server and whether its settings list picture support. **Use this model** tests a sample picture, not your screen. Only the selected server and model can replace your connection after a pass. | No Parachute download for a configured model. The optional Qwen3-VL 2B download on Mac and Windows is 1.9 GB and needs about 8 GB of memory and 3 GB of space. |
 | **Use an API key** | Paste a key. Parachute recognizes whose it is | You pay that company |
@@ -363,7 +363,7 @@ Parachute can only see and click if your computer allows it. Each system does th
 
 ## The bar
 
-The bar is Parachute, most of the time. It’s a small strip near the top of the screen, 240 by 42, in the color of the night sky. It gets bigger only when it has something to show, and it shrinks back.
+The bar is Parachute, most of the time. It’s a small strip near the top of the screen, 240 by 42, with a brand-colored edge. It gets bigger only when it has something to show, and it shrinks back.
 
 Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a Mac) and it opens and starts listening. Talk, or just type and it stops listening. Drag the Parachute icon to move the bar, including on GNOME with Wayland.
 
@@ -956,6 +956,8 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | **Access** | [Each permission](#permissions), and one test for all of them | |
 | **Shortcut** | The keys that open Parachute | Ctrl + Space |
 | **Show Parachute in** | Menu bar or tray, Dock or taskbar, or both | Both |
+| **Appearance** | Light, Dark or System for Parachute’s windows, without changing sites or the computer | System |
+| **Sound** | Speak explicit Light and Dark changes. Stays quiet during microphone use and in-app media, when the browser-command window is open, or when Settings is hidden | On |
 | **Open at login** | Whether it starts with your computer | Off |
 | **What you can say** (also in **More**) | First-use steps and offline previews. Search by phrase or effect. Where available, the four quick phrases also appear in your chosen command language, or the interface language on Automatic. Use command words such as `type` in English. | All examples, none running |
 | **More → Instructions** | Up to 3,000 characters that go with every request | Empty |
@@ -976,6 +978,7 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | **SET-3** | A setting that doesn’t do anything for you isn’t shown. |
 | **SET-4** | Anything that changes who gets your voice, screen or words says so on the same page. |
 | **SET-5** | An update never changes something you chose, unless it tells you. |
+| **SET-7** | The app stores the selected appearance, not the last system color. Missing or invalid preferences follow System. An appearance change does not start a session, show a hidden window or change what is captured. |
 | **SET-6** | One window only remembers the restriction across restarts. Each new selection needs a typed command and a unique native window. Stop forgets the selection. A missing or ambiguous source, a move or a change of focus cannot authorize a display or another window. |
 
 ### Screens

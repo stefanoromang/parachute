@@ -150,15 +150,27 @@ module.exports = async function firstUse({ bar, run, check, saved }) {
     ["Light", "Dark", "System"].includes(original),
     "Settings must expose its selected appearance",
   );
-  // Some builds have no interface sounds. Never switch on voice to test them.
-  const sound = `[...${settings}.querySelectorAll('[role=switch]')].find(b => /\\bsounds?\\b/i.test(b.ariaLabel || b.innerText))`;
-  if (await run(`!!${sound}`)) {
-    assert.equal(await run(`${sound}.ariaChecked`), "false", "Sound is opt-in");
-    for (const state of ["true", "false"]) {
-      await run(`${sound}.click()`);
-      await run('sky.invoke("settings")');
-      await check(`!${sound}.disabled && ${sound}.ariaChecked === '${state}'`);
-    }
+  // An unset Sound preference defaults on; a profile can already be muted.
+  const sound = `[...${settings}.querySelectorAll('[role=switch]')].find(b => /^Sound\\b/.test(b.ariaLabel || b.innerText))`;
+  const hasSound = await run(`!!${sound}`);
+  const originalSound = saved().sound ?? true;
+  const soundIs = (on) =>
+    `${sound}?.ariaChecked === '${on}' && prefs.sound === ${on}`;
+  const toggleSound = async (on) => {
+    await run(`${sound}.click()`);
+    await check(soundIs(on));
+    assert.equal(saved().sound, on, "Sound preference not persisted");
+  };
+  let playbackStarts = 0;
+  const countPlayback = () => playbackStarts++;
+  if (hasSound) {
+    assert(
+      await run(soundIs(originalSound)),
+      "Sound must match the saved choice or default on",
+    );
+    if (!originalSound) await toggleSound(true);
+    await toggleSound(false);
+    web.on("media-started-playing", countPlayback);
   }
   const palettes = {};
   for (const label of ["Light", "Dark", "System"]) {
@@ -186,6 +198,7 @@ module.exports = async function firstUse({ bar, run, check, saved }) {
       await check("settled");
       await settingsFromBar();
       await check(selected(label));
+      if (hasSound) await check(soundIs(false));
       assert.deepEqual(
         await run(`(${settingsColors})()`),
         colors,
@@ -202,6 +215,12 @@ module.exports = async function firstUse({ bar, run, check, saved }) {
   assert.notEqual(palettes.Light.text, palettes.Dark.text);
   assert.notDeepEqual(palettes.Light.stops, palettes.Dark.stops);
   await select(original);
+  if (hasSound) {
+    web.off("media-started-playing", countPlayback);
+    if (originalSound) await toggleSound(true);
+    await check(soundIs(originalSound));
+    assert.equal(playbackStarts, 0, "Muted appearance changes started audio");
+  }
   await run(
     `document.querySelector('#command button[aria-label="Close"]').click()`,
   );

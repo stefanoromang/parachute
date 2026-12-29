@@ -457,8 +457,14 @@ test("a new key for the same server keeps the model somebody chose", async () =>
         models: { custom: had },
         customBaseUrl: root,
       },
-      async (name, value) => {
-        if (name === "inspectServer") return { root: value, models };
+      async (name, value, _key, selected) => {
+        if (name === "inspectServer")
+          return {
+            root: value,
+            models: selected
+              ? [{ id: selected, sees: true, named: true }]
+              : models,
+          };
         if (name === "connect") choice = value;
         return new Promise(() => {});
       },
@@ -485,6 +491,7 @@ test("a new key for the same server keeps the model somebody chose", async () =>
     assert.equal(list.options.filter((o) => o.value === connects).length, 1);
     assert.equal(list.options.find((o) => o.badge).value, "model-0");
     page.button.onclick();
+    await new Promise(setImmediate);
     assert.equal(choice.model, connects);
     assert.equal(choice.address, address);
   }

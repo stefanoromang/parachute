@@ -388,7 +388,7 @@ const screens = {
           "",
           "here",
           tr("Keep it on {computer}", { computer: here() }),
-          tr("Private and free. Your screen and voice stay here."),
+          tr("Use your local server or Parachute’s offline model."),
           "local",
         ),
         way(
@@ -961,9 +961,9 @@ const screens = {
     }
     show(
       copy(
-        tr("Private on {computer}", { computer: here() }),
+        tr("Models on {computer}", { computer: here() }),
         tr(
-          "“Use this model” tests a sample picture with the selected server. Your screen and voice stay here.",
+          "Test the selected server with a sample picture. This server can forward later requests and screenshots, depending on its settings.",
         ),
         true,
       ),
@@ -1175,7 +1175,9 @@ const screens = {
         showModels();
         save = async () => {
           const model = chosen;
-          const untested = deferred || visible.find((m) => m.id === model).busy;
+          const selected = visible.find((m) => m.id === model);
+          const untested =
+            selected.sees !== true && (!selected.named || !!fixed);
           const valid = begin(untested && tr("Testing"));
           try {
             if (untested) {
@@ -1186,8 +1188,11 @@ const screens = {
                 model,
               );
               if (!valid()) return;
-              if (checked.models[0]?.id !== model || !checked.models[0].sees) {
-                visible.find((m) => m.id === model).sees = false;
+              if (
+                checked.models[0]?.id !== model ||
+                checked.models[0].sees !== true
+              ) {
+                selected.sees = false;
                 showModels();
                 next.disabled = false;
                 return;
