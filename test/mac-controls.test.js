@@ -241,6 +241,8 @@ test("a visible Mac button on another screen stays bound to its window without f
 });
 
 test("a sheet that asks something has the keyboard and names its buttons", (t) => {
+  // These mock AX calls reply immediately; a runner pause isn't a partial tree.
+  t.mock.method(performance, "now", () => 0);
   const ax = fixture(t);
   const sheet = {
     pid: ax.app.pid,
