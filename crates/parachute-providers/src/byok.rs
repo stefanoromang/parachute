@@ -86,6 +86,9 @@ impl WarmByokClient {
 
     fn with_idle_timeout(idle: Duration) -> Self {
         let http = reqwest::Client::builder()
+            // Parachute rule: never follow a redirect. The request carries the person's words and
+            // screen pictures, and a server must not be able to send them somewhere else.
+            .redirect(reqwest::redirect::Policy::none())
             .pool_idle_timeout(Duration::from_secs(90))
             .pool_max_idle_per_host(4)
             .tcp_keepalive(Duration::from_secs(30))
@@ -985,11 +988,19 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(2), "{err:#}");
     }
 
+    /// Parachute rule: a redirect is never followed. The request carries the person's words and
+    /// screen pictures, so a server that answers "go elsewhere" must not be able to move them.
     #[tokio::test]
-    async fn openai_byok_key_is_not_forwarded_on_a_cross_host_redirect() {
-        let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"done\\\":\\\"ok\\\"}\"}}]}\n\ndata: [DONE]\n\n".to_string();
-        let (other, other_srv) = spawn_mock_http(vec![("text/event-stream", sse)]).await;
-        let other_port = other.rsplit(':').next().unwrap().to_string();
+    async fn a_redirect_is_refused_and_nothing_reaches_the_second_server() {
+        let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let other_port = other.local_addr().unwrap().port();
+        let reached = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = Arc::clone(&reached);
+        tokio::spawn(async move {
+            if other.accept().await.is_ok() {
+                seen.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        });
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
@@ -997,13 +1008,12 @@ mod tests {
             let (mut sock, _) = listener.accept().await.unwrap();
             let mut buf = [0u8; 8192];
             let n = sock.read(&mut buf).await.unwrap();
-            let req = String::from_utf8_lossy(&buf[..n]).to_string();
             let resp = format!(
                 "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://localhost:{other_port}/chat/completions\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             );
             sock.write_all(resp.as_bytes()).await.unwrap();
             let _ = sock.shutdown().await;
-            req
+            String::from_utf8_lossy(&buf[..n]).to_string()
         });
 
         let cfg = ByokConfig {
@@ -1011,7 +1021,7 @@ mod tests {
             openai_base_url: base,
             ..Default::default()
         };
-        let r = WarmByokClient::new()
+        let err = WarmByokClient::new()
             .send_turn(
                 &ProviderKind::OpenAiByok,
                 &cfg,
@@ -1027,15 +1037,14 @@ mod tests {
                 None,
             )
             .await
-            .unwrap();
-        assert_eq!(r.raw_text, "{\"done\":\"ok\"}");
+            .expect_err("a redirect is an error, not a place to go");
+        let said = format!("{err:#}");
+        assert!(said.contains("HTTP 307"), "{said}");
+        assert!(!said.contains("sk-test"), "{said}");
 
-        let first_req = first.await.unwrap().to_ascii_lowercase();
-        assert!(first_req.contains("authorization: bearer sk-test"));
-        let redirected = other_srv.await.unwrap().remove(0).to_ascii_lowercase();
-        assert!(redirected.starts_with("post /chat/completions"));
-        assert!(!redirected.contains("authorization"));
-        assert!(!redirected.contains("sk-test"));
+        assert!(first.await.unwrap().to_ascii_lowercase().contains("authorization: bearer sk-test"));
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert!(!reached.load(std::sync::atomic::Ordering::SeqCst), "the second server was contacted");
     }
 
     #[tokio::test]

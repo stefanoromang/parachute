@@ -33,6 +33,7 @@ async fn empty_plan_waits_for_the_rest_of_the_sentence() {
     cfg.provider = ProviderKind::OpenAiByok;
     cfg.byok.openai_base_url = format!("http://{}", listener.local_addr().unwrap());
     cfg.byok.openai_api_key = "test".into();
+    cfg.model = "test-model".into();
     cfg.animate_cursor = false;
 
     let server = async {

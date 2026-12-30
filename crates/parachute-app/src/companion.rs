@@ -4539,7 +4539,7 @@ mod tests {
         state.openai_key_edit = TextEdit::new("test-key");
         let mut rt = preview_runtime(state, (1140., 720.), 1.);
         rt.frame(0.);
-        assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, "");
+        assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, parachute_core::COLLECTIVIQ_GATEWAY);
 
         rt.click("byok-preset-AI/ML API");
         rt.frame(0.1);

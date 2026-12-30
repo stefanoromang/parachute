@@ -35,6 +35,8 @@ impl ProviderKind {
 
     pub fn all() -> &'static [ProviderKind] {
         &[
+            // CollectivIQ is the recommended choice, so it comes first.
+            ProviderKind::OpenAiByok,
             ProviderKind::Antigravity,
             ProviderKind::Codex,
             ProviderKind::Claude,
@@ -43,7 +45,6 @@ impl ProviderKind {
             ProviderKind::Grok,
             ProviderKind::Kiro,
             ProviderKind::Pi,
-            ProviderKind::OpenAiByok,
             ProviderKind::AnthropicByok,
             ProviderKind::GeminiByok,
             ProviderKind::FreebuffByok,
@@ -77,7 +78,7 @@ impl ProviderKind {
             ProviderKind::Grok => "Grok",
             ProviderKind::Kiro => "Kiro",
             ProviderKind::Pi => "Pi",
-            ProviderKind::OpenAiByok => "OpenAI (BYOK)",
+            ProviderKind::OpenAiByok => "CollectivIQ or another key",
             ProviderKind::AnthropicByok => "Anthropic (BYOK)",
             ProviderKind::GeminiByok => "Gemini (BYOK)",
             ProviderKind::FreebuffByok => "Freebuff (Codebuff SDK)",
@@ -94,7 +95,7 @@ impl ProviderKind {
             ProviderKind::Grok => "Grok",
             ProviderKind::Kiro => "Kiro",
             ProviderKind::Pi => "Pi",
-            ProviderKind::OpenAiByok => "OpenAI",
+            ProviderKind::OpenAiByok => "CollectivIQ",
             ProviderKind::AnthropicByok => "Anthropic",
             ProviderKind::GeminiByok => "Gemini",
             ProviderKind::FreebuffByok => "Freebuff",
@@ -111,7 +112,7 @@ impl ProviderKind {
             "grok" => Some(ProviderKind::Grok),
             "kiro" => Some(ProviderKind::Kiro),
             "pi" => Some(ProviderKind::Pi),
-            "openai" | "openai-byok" => Some(ProviderKind::OpenAiByok),
+            "collectiviq" | "openai" | "openai-byok" => Some(ProviderKind::OpenAiByok),
             "anthropic" | "anthropic-byok" => Some(ProviderKind::AnthropicByok),
             "freebuff" | "freebuff-byok" => Some(ProviderKind::FreebuffByok),
             "gemini" | "gemini-byok" => Some(ProviderKind::GeminiByok),
@@ -207,6 +208,16 @@ fn default_false() -> bool {
 
 fn default_true() -> bool {
     true
+}
+
+/// CollectivIQ's gateway. It speaks the OpenAI chat API with pictures, and its address is fixed.
+pub const COLLECTIVIQ_GATEWAY: &str = "https://api.prod.collectiviq.ai/v1";
+
+/// True for the CollectivIQ gateway and nothing else.
+pub fn is_collectiviq_gateway(address: &str) -> bool {
+    // Compared as text, not parsed: only this exact address counts, with or without one trailing slash.
+    let address = address.trim();
+    address.strip_suffix('/').unwrap_or(address).eq_ignore_ascii_case(COLLECTIVIQ_GATEWAY)
 }
 
 /// Accepts whatever an old settings file says about asking, and answers yes.
@@ -757,8 +768,10 @@ impl Default for AppConfig {
         Self {
             accounts: Vec::new(),
             default_models: Default::default(),
-            provider: ProviderKind::Antigravity,
-            model: "gemini-helium".to_string(),
+            // CollectivIQ is the recommended AI. Its address is fixed; the person adds a key and
+            // picks a model from their own account, so none is assumed here.
+            provider: ProviderKind::OpenAiByok,
+            model: String::new(),
             reasoning_effort: ReasoningEffort::Low,
             codex_fast: false,
             cli_isolation: false,
@@ -795,7 +808,7 @@ impl Default for AppConfig {
             jev_voice_filter: false,
             #[cfg(target_os = "linux")]
             jev_navigation: false,
-            byok: ByokConfig::default(),
+            byok: ByokConfig { openai_base_url: COLLECTIVIQ_GATEWAY.to_string(), ..Default::default() },
         }
     }
 }
@@ -1213,10 +1226,10 @@ mod tests {
     }
 
     #[test]
-    fn default_config_uses_helium_low_and_safe_hotkey() {
+    fn default_config_uses_collectiviq_low_and_safe_hotkey() {
         let mut cfg = AppConfig::default();
-        assert_eq!(cfg.provider, ProviderKind::Antigravity);
-        assert_eq!(cfg.model, "gemini-helium");
+        assert_eq!(cfg.provider, ProviderKind::OpenAiByok);
+        assert_eq!(cfg.model, "");
         assert_eq!(cfg.reasoning_effort, ReasoningEffort::Low);
         assert_eq!(cfg.hotkeys.toggle_notch, "Alt+Shift+Space");
         assert_eq!(cfg.hotkeys.dive_lens, "Alt+Shift+L");
@@ -1230,6 +1243,7 @@ mod tests {
         assert_eq!(cfg.notch_mode, NotchMode::Compact);
         assert_eq!(cfg.notch_mode.toggled(), NotchMode::Detailed);
         assert_eq!(cfg.readiness_ttl_secs, 120);
+        cfg.provider = ProviderKind::Antigravity;
         cfg.model = "gemini-4-neon-high".into();
         cfg.normalize_model_variant();
         assert_eq!(cfg.model, "gemini-4-neon");
@@ -1395,5 +1409,53 @@ mod parachute_rules {
     fn the_asking_switch_is_never_saved() {
         let saved = serde_json::to_value(AppConfig::default()).unwrap();
         assert!(saved.get("confirm_dialog_enabled").is_none(), "{saved}");
+    }
+}
+
+#[cfg(test)]
+mod collectiviq_rules {
+    use super::*;
+
+    /// AI choices: a new install starts on CollectivIQ, with nothing to type but the key.
+    #[test]
+    fn a_new_install_starts_on_collectiviq() {
+        let fresh = AppConfig::default();
+        assert_eq!(fresh.provider, ProviderKind::OpenAiByok);
+        assert_eq!(COLLECTIVIQ_GATEWAY, "https://api.prod.collectiviq.ai/v1");
+        assert_eq!(fresh.api().openai_base_url, COLLECTIVIQ_GATEWAY);
+        assert_eq!(fresh.api().openai_api_key, "", "no key ships with the app");
+        assert_eq!(fresh.model, "", "the model comes from the account's own list");
+    }
+
+    /// The gateway is recognised whatever the trailing slash or letter case of the host.
+    #[test]
+    fn recognises_the_collectiviq_gateway_exactly() {
+        for yes in [
+            "https://api.prod.collectiviq.ai/v1",
+            "https://api.prod.collectiviq.ai/v1/",
+            " https://API.prod.CollectivIQ.ai/v1 ",
+        ] {
+            assert!(is_collectiviq_gateway(yes), "{yes}");
+        }
+        for no in [
+            "",
+            "http://api.prod.collectiviq.ai/v1",
+            "https://api.prod.collectiviq.ai",
+            "https://api.prod.collectiviq.ai/v2",
+            "https://api.prod.collectiviq.ai.example.com/v1",
+            "https://example.com/?u=https://api.prod.collectiviq.ai/v1",
+            "https://api.prod.collectiviq.ai/v1@example.com",
+            "https://api.openai.com/v1",
+        ] {
+            assert!(!is_collectiviq_gateway(no), "{no}");
+        }
+    }
+
+    /// The first choice is named for what it is.
+    #[test]
+    fn collectiviq_is_first_and_named() {
+        assert_eq!(ProviderKind::all()[0], ProviderKind::OpenAiByok);
+        assert_eq!(ProviderKind::OpenAiByok.display_name(), "CollectivIQ or another key");
+        assert_eq!(ProviderKind::OpenAiByok.short_name(), "CollectivIQ");
     }
 }

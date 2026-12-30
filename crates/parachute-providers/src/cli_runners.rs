@@ -342,6 +342,7 @@ pub async fn run_byok_turn(
 ) -> Result<TurnResponse> {
     let started = Instant::now();
     let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(60))
         .build()?;
 
@@ -498,6 +499,7 @@ pub async fn test_byok_connection(
 ) -> Result<String> {
     let started = Instant::now();
     let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(15))
         .build()?;
 
