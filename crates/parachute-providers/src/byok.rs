@@ -246,47 +246,7 @@ impl WarmByokClient {
             byok.openai_base_url.trim_end_matches('/')
         };
 
-        let mut messages: Vec<Value> = Vec::with_capacity(history.len() * 2 + 2);
-        if !req.system_prompt.is_empty() {
-            messages.push(json!({ "role": "system", "content": req.system_prompt }));
-        }
-        for (u, a) in history {
-            messages.push(json!({ "role": "user", "content": u }));
-            messages.push(json!({ "role": "assistant", "content": a }));
-        }
-        if req.images.is_empty() {
-            messages.push(json!({ "role": "user", "content": req.prompt }));
-        } else {
-            let mut user_parts = vec![json!({ "type": "text", "text": req.prompt })];
-            for img in &req.images {
-                let detail = if img.base64_data.len() <= 24_000 { "low" } else { "auto" };
-                user_parts.push(json!({
-                    "type": "image_url",
-                    "image_url": {
-                        "url": format!("data:{};base64,{}", img.mime_type, img.base64_data),
-                        "detail": detail
-                    }
-                }));
-            }
-            messages.push(json!({ "role": "user", "content": user_parts }));
-        }
-
-        let mut body = json!({
-            "model": req.model,
-            "messages": messages,
-            "stream": true
-        });
-        if is_openai_reasoning_model(&req.model) {
-            body["reasoning_effort"] = json!(openai_reasoning_effort(&req.model, req.effort));
-            if req.effort == ReasoningEffort::None {
-                body["max_completion_tokens"] = json!(byok_max_output_tokens(&req.prompt));
-            }
-        } else {
-            body["temperature"] = json!(0.1);
-            if req.effort == ReasoningEffort::None {
-                body["max_tokens"] = json!(byok_max_output_tokens(&req.prompt));
-            }
-        }
+        let body = openai_request_body(base, req, history);
 
         let resp = self
             .http
@@ -646,6 +606,7 @@ async fn read_sse_or_json(
             let Ok(evt) = serde_json::from_str::<Value>(data) else {
                 continue;
             };
+            stream_error(&evt)?;
             consume_sse_event(&evt, vendor, &mut text, &mut thoughts, delta_tx);
         }
     }
@@ -655,12 +616,31 @@ async fn read_sse_or_json(
     if let Some(data) = tail.trim().strip_prefix("data:").map(str::trim) {
         if !data.is_empty() && data != "[DONE]" {
             if let Ok(evt) = serde_json::from_str::<Value>(data) {
+                stream_error(&evt)?;
                 consume_sse_event(&evt, vendor, &mut text, &mut thoughts, delta_tx);
             }
         }
     }
 
     Ok((text, thoughts))
+}
+
+/// A server can answer HTTP 200 and report a refusal inside the stream, as the CollectivIQ
+/// gateway does. Without this the person would see an empty reply and no reason.
+fn stream_error(evt: &Value) -> Result<()> {
+    let Some(error) = evt.get("error").filter(|e| !e.is_null()) else {
+        return Ok(());
+    };
+    let reason = error
+        .get("message")
+        .and_then(|m| m.as_str())
+        .or_else(|| error.as_str())
+        .unwrap_or("The AI service refused the request.");
+    let reason: String = reason.chars().take(300).collect();
+    match error.get("code").filter(|c| !c.is_null()) {
+        Some(code) => Err(anyhow!("HTTP {} · {}", code.to_string().trim_matches('"'), reason)),
+        None => Err(anyhow!("{reason}")),
+    }
 }
 
 fn consume_sse_event(
@@ -768,6 +748,56 @@ fn extract_non_stream_text(resp: &Value, vendor: SseVendor) -> String {
             .unwrap_or("")
             .to_string(),
     }
+}
+
+/// The chat request for an OpenAI-compatible server.
+fn openai_request_body(base: &str, req: &TurnRequest, history: &[(String, String)]) -> Value {
+    let mut messages: Vec<Value> = Vec::with_capacity(history.len() * 2 + 2);
+    if !req.system_prompt.is_empty() {
+        messages.push(json!({ "role": "system", "content": req.system_prompt }));
+    }
+    for (u, a) in history {
+        messages.push(json!({ "role": "user", "content": u }));
+        messages.push(json!({ "role": "assistant", "content": a }));
+    }
+    if req.images.is_empty() {
+        messages.push(json!({ "role": "user", "content": req.prompt }));
+    } else {
+        let mut user_parts = vec![json!({ "type": "text", "text": req.prompt })];
+        for img in &req.images {
+            let detail = if img.base64_data.len() <= 24_000 { "low" } else { "auto" };
+            user_parts.push(json!({
+                "type": "image_url",
+                "image_url": {
+                    "url": format!("data:{};base64,{}", img.mime_type, img.base64_data),
+                    "detail": detail
+                }
+            }));
+        }
+        messages.push(json!({ "role": "user", "content": user_parts }));
+    }
+
+    let mut body = json!({
+        "model": req.model,
+        "messages": messages,
+        "stream": true
+    });
+    if is_openai_reasoning_model(&req.model) {
+        body["reasoning_effort"] = json!(openai_reasoning_effort(&req.model, req.effort));
+        if req.effort == ReasoningEffort::None {
+            body["max_completion_tokens"] = json!(byok_max_output_tokens(&req.prompt));
+        }
+    } else {
+        // Claude and GPT models behind the CollectivIQ gateway refuse a request that sets a
+        // temperature (measured December 30, 2026). Every model tried answers without one.
+        if !parachute_core::is_collectiviq_gateway(base) {
+            body["temperature"] = json!(0.1);
+        }
+        if req.effort == ReasoningEffort::None {
+            body["max_tokens"] = json!(byok_max_output_tokens(&req.prompt));
+        }
+    }
+    body
 }
 
 fn is_openai_reasoning_model(model: &str) -> bool {
@@ -1045,6 +1075,75 @@ mod tests {
         assert!(first.await.unwrap().to_ascii_lowercase().contains("authorization: bearer sk-test"));
         tokio::time::sleep(Duration::from_millis(150)).await;
         assert!(!reached.load(std::sync::atomic::Ordering::SeqCst), "the second server was contacted");
+    }
+
+    /// Measured against the live CollectivIQ gateway on December 30, 2026: Claude and GPT models
+    /// refuse a request that sets `temperature`, and every model tried answers without it.
+    #[tokio::test]
+    async fn the_collectiviq_gateway_is_never_sent_a_temperature() {
+        for model in ["claude-haiku-5-5", "gemini-4-neon", "qwen4-max"] {
+            let body = openai_request_body(
+                parachute_core::COLLECTIVIQ_GATEWAY,
+                &TurnRequest {
+                    system_prompt: "SYS".into(),
+                    prompt: "hi".into(),
+                    images: vec![],
+                    model: model.into(),
+                    effort: ReasoningEffort::Low,
+                    codex_fast: false,
+                    new_session: true,
+                },
+                &[],
+            );
+            assert!(body.get("temperature").is_none(), "{model}: {body}");
+            assert_eq!(body["stream"], true);
+            assert_eq!(body["model"], model);
+        }
+        // Another server keeps the low temperature his code chose for it.
+        let other = openai_request_body(
+            "https://api.aimlapi.com/v1",
+            &TurnRequest {
+                system_prompt: String::new(),
+                prompt: "hi".into(),
+                images: vec![],
+                model: "llama-4".into(),
+                effort: ReasoningEffort::Low,
+                codex_fast: false,
+                new_session: true,
+            },
+            &[],
+        );
+        assert_eq!(other["temperature"], 0.1);
+    }
+
+    /// Also measured live: the gateway answers HTTP 200 and puts a refusal inside the stream.
+    /// That must reach the person as an error with its reason, not as an empty reply.
+    #[tokio::test]
+    async fn an_error_inside_the_stream_is_reported_with_its_reason() {
+        let sse = "data: {\"error\": {\"message\": \"The upstream model provider rejected this request.\", \"type\": \"invalid_request_error\", \"code\": 400}}\n\ndata: [DONE]\n\n".to_string();
+        let (base, _srv) = spawn_mock_http(vec![("text/event-stream", sse)]).await;
+        let cfg = ByokConfig { openai_api_key: "sk-test".into(), openai_base_url: base, ..Default::default() };
+        let err = WarmByokClient::new()
+            .send_turn(
+                &ProviderKind::OpenAiByok,
+                &cfg,
+                &TurnRequest {
+                    system_prompt: String::new(),
+                    prompt: "hi".into(),
+                    images: vec![],
+                    model: "any-model".into(),
+                    effort: ReasoningEffort::Low,
+                    codex_fast: false,
+                    new_session: true,
+                },
+                None,
+            )
+            .await
+            .expect_err("a refusal is an error");
+        let said = format!("{err:#}");
+        assert!(said.contains("The upstream model provider rejected this request."), "{said}");
+        assert!(said.contains("400"), "{said}");
+        assert!(!said.contains("sk-test"), "{said}");
     }
 
     #[tokio::test]
