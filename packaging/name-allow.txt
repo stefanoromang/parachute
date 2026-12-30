@@ -1,0 +1,8 @@
+# Lines that keep the old name, as path<TAB>text: on that path, a line containing
+# that text is left as it is. These are his tests' sample data about his own
+# GitHub page, and the credit lines. LICENSE is never edited at all.
+crates/parachute-agent/src/consent.rs	AliSharjeell/BUADive
+crates/parachute-agent/src/harness.rs	AliSharjeell/BUADive
+crates/parachute-agent/src/plan_guard.rs	AliSharjeell/BUADive
+crates/parachute-app/src/updates.rs	AliSharjeell/BUADive
+crates/parachute-core/src/memory.rs	AliSharjeell/BUADive

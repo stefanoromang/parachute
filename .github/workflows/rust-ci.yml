@@ -15,6 +15,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  names:
+    name: Check names
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the rename tool
+        run: python3 -m unittest scripts/test_rename_parachute.py
+      - name: Check that no old name is left outside the licence and credits
+        run: python3 scripts/rename-parachute.py --check .
+
   test-windows:
     name: Test Windows
     runs-on: windows-latest
@@ -26,7 +39,7 @@ jobs:
       - name: Test workspace
         run: cargo test --locked --workspace
       - name: Run Dive Arena replay gates
-        run: cargo run --locked -p buadive-app --bin buadive -- arena --trials 20
+        run: cargo run --locked -p parachute-app --bin parachute -- arena --trials 20
 
   test-macos:
     name: Test macOS (Apple silicon)
@@ -39,7 +52,7 @@ jobs:
       - name: Test workspace
         run: cargo test --locked --workspace
       - name: Run Dive Arena replay gates
-        run: cargo run --locked -p buadive-app --bin buadive -- arena --trials 20
+        run: cargo run --locked -p parachute-app --bin parachute -- arena --trials 20
 
   test-linux:
     name: Test Linux (X11 and AT-SPI)
@@ -61,5 +74,5 @@ jobs:
         run: |
           ln -s /usr/bin/python3 "$RUNNER_TEMP/python3"
           export PATH="$RUNNER_TEMP:$PATH"
-          cargo build --locked -p buadive-app
+          cargo build --locked -p parachute-app
           dbus-run-session -- xvfb-run -a bash scripts/test-linux.sh

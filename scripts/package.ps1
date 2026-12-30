@@ -2,10 +2,10 @@
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
-    cargo rustc --locked --release -p buadive-app --bin buadive -j 2 -- -C target-feature=+crt-static
+    cargo rustc --locked --release -p parachute-app --bin parachute -j 2 -- -C target-feature=+crt-static
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
-    $app = Join-Path $PWD 'target\release\buadive.exe'
-    $setup = Join-Path $PWD 'target\release\BUA-Dive-Setup.exe'
+    $app = Join-Path $PWD 'target\release\parachute.exe'
+    $setup = Join-Path $PWD 'target\release\Parachute-Setup.exe'
     Copy-Item -LiteralPath $app -Destination $setup -Force
     & $setup --version
     if ($LASTEXITCODE -ne 0) { throw 'Installer version check failed' }

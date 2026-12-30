@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 
-WORKER = Path(__file__).resolve().parents[1] / "crates/buadive-uia/src/engine/atspi.py"
+WORKER = Path(__file__).resolve().parents[1] / "crates/parachute-uia/src/engine/atspi.py"
 OBJECTS = itertools.count(1)
 
 
@@ -49,11 +49,11 @@ class Atspi(unittest.TestCase):
         runtime = tempfile.TemporaryDirectory()
         self.addCleanup(runtime.cleanup)
         self.control = accessible("Open", "push button")
-        self.frames = [accessible("BUA Dive docs", "frame", [self.control])]
+        self.frames = [accessible("Parachute docs", "frame", [self.control])]
         app = accessible("chromium", "application", self.frames)
         app.get_child_count.side_effect = lambda: len(self.frames)
         app.get_process_id.return_value = 42
-        self.clients = [client("BUA Dive docs - Chromium")]
+        self.clients = [client("Parachute docs - Chromium")]
         self.calls = []
 
         def run(*argv):
@@ -98,13 +98,13 @@ class Atspi(unittest.TestCase):
     def test_ambiguous_frames_and_duplicate_clients_stay_unbound(self):
         self.frames.append(accessible("Other", "frame"))
         self.assertEqual(self.snapshot()[1], [])
-        self.clients[0]["title"] = "BUA Dive docs"
+        self.clients[0]["title"] = "Parachute docs"
         self.assertEqual(self.snapshot()[1][0]["name"], "Open")
-        self.clients.append(client("BUA Dive docs", "0x2"))
+        self.clients.append(client("Parachute docs", "0x2"))
         self.assertEqual(self.snapshot()[1], [])
 
     def test_same_title_different_process_never_matches(self):
-        self.clients[:] = [client("BUA Dive docs", pid=43)]
+        self.clients[:] = [client("Parachute docs", pid=43)]
         self.assertEqual(self.snapshot()[1], [])
 
     def test_pinned_window_loses_access_when_binding_becomes_ambiguous(self):
@@ -143,7 +143,7 @@ class Atspi(unittest.TestCase):
 
     def test_reused_window_ordinal_rejects_cached_action(self):
         key = self.snapshot()[1][0]["id"]
-        self.frames[0] = accessible("BUA Dive docs", "frame")
+        self.frames[0] = accessible("Parachute docs", "frame")
         with self.assertRaisesRegex(RuntimeError, "Stale AT-SPI window"):
             self.dispatch("act", key, "invoke", "")
         self.control.do_action.assert_not_called()
@@ -164,7 +164,7 @@ class Atspi(unittest.TestCase):
         self.worker["A"].Text.get_text.assert_not_called()
 
     def test_handles_follow_object_identity_not_title_or_order(self):
-        self.clients[0]["title"] = "BUA Dive docs"
+        self.clients[0]["title"] = "Parachute docs"
         self.clients.append(client("Beta", "0x2"))
         other = accessible("Beta", "frame", [accessible("Beta button", "push button")])
         self.frames.append(other)
@@ -188,7 +188,7 @@ class Atspi(unittest.TestCase):
         self.assertNotIn(self.dispatch("windows")[0]["hwnd"], (alpha, beta))
 
     def test_registry_rejects_insecure_directory_and_exhausted_slots(self):
-        directory = Path(os.environ["XDG_RUNTIME_DIR"]) / f"buadive-atspi-{os.getuid()}"
+        directory = Path(os.environ["XDG_RUNTIME_DIR"]) / f"parachute-atspi-{os.getuid()}"
         directory.mkdir()
         directory.chmod(0o777)
         with self.assertRaisesRegex(RuntimeError, "Unsafe accessibility registry"):
@@ -196,7 +196,7 @@ class Atspi(unittest.TestCase):
         directory.chmod(0o700)
         hwnd = self.snapshot()[0]["hwnd"]
         self.worker["registry"].execute("INSERT INTO handles VALUES (42, X'FF', 65535)")
-        self.frames[0] = accessible("BUA Dive docs", "frame")
+        self.frames[0] = accessible("Parachute docs", "frame")
         self.assertEqual(self.dispatch("nodes", hwnd, 10, "observe", False), [])
         self.assertFalse(any(w["hwnd"] > 0 for w in self.dispatch("windows")))
 
@@ -204,10 +204,10 @@ class Atspi(unittest.TestCase):
         os.environ.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
         os.environ.pop("NIRI_SOCKET", None)
         os.environ.pop("WAYLAND_DISPLAY", None)
-        self.frames.append(accessible("BUA Dive docs", "frame"))
+        self.frames.append(accessible("Parachute docs", "frame"))
         first, second = self.dispatch("windows")
         self.assertNotEqual(first["hwnd"], second["hwnd"])
-        listing = "0x1 0 42 host BUA Dive docs\n0x2 0 42 host BUA Dive docs\n"
+        listing = "0x1 0 42 host Parachute docs\n0x2 0 42 host Parachute docs\n"
         with patch.object(subprocess, "check_output", return_value=listing) as query, \
                 patch.object(subprocess, "run") as action:
             with self.assertRaisesRegex(RuntimeError, "Ambiguous X11 window"):
@@ -231,7 +231,7 @@ class Atspi(unittest.TestCase):
         niri_windows = [
             {
                 "id": 7,
-                "title": "BUA Dive docs - Chromium",
+                "title": "Parachute docs - Chromium",
                 "app_id": "chromium",
                 "pid": 42,
                 "workspace_id": 3,
@@ -296,7 +296,7 @@ class GtkWindows(unittest.TestCase):
         return proc
 
     def worker(self):
-        loop = WORKER.parents[3] / "buadive-core/src/worker.py"
+        loop = WORKER.parents[3] / "parachute-core/src/worker.py"
         proc = self.start(WORKER.read_text() + "\n" + loop.read_text())
 
         def dispatch(*args):

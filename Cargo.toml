@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/buadive-core",
-    "crates/buadive-uia",
-    "crates/buadive-cursor",
-    "crates/buadive-providers",
-    "crates/buadive-voice",
-    "crates/buadive-agent",
-    "crates/buadive-app",
+    "crates/parachute-core",
+    "crates/parachute-uia",
+    "crates/parachute-cursor",
+    "crates/parachute-providers",
+    "crates/parachute-voice",
+    "crates/parachute-agent",
+    "crates/parachute-app",
 ]
 
 [workspace.package]
@@ -73,12 +73,12 @@ objc2-screen-capture-kit = "0.3"
 block2 = "0.6"
 dispatch2 = "0.3"
 
-buadive-core = { path = "crates/buadive-core" }
-buadive-uia = { path = "crates/buadive-uia" }
-buadive-cursor = { path = "crates/buadive-cursor" }
-buadive-providers = { path = "crates/buadive-providers" }
-buadive-voice = { path = "crates/buadive-voice" }
-buadive-agent = { path = "crates/buadive-agent" }
+parachute-core = { path = "crates/parachute-core" }
+parachute-uia = { path = "crates/parachute-uia" }
+parachute-cursor = { path = "crates/parachute-cursor" }
+parachute-providers = { path = "crates/parachute-providers" }
+parachute-voice = { path = "crates/parachute-voice" }
+parachute-agent = { path = "crates/parachute-agent" }
 
 [profile.release]
 opt-level = 3

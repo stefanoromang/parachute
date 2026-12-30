@@ -225,178 +225,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "buadive-agent"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "buadive-core",
- "buadive-cursor",
- "buadive-providers",
- "buadive-uia",
- "buadive-voice",
- "chrono",
- "cozy-chess",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "parking_lot",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "uuid",
- "windows 0.58.0",
-]
-
-[[package]]
-name = "buadive-app"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "arboard",
- "base64 0.22.1",
- "buadive-agent",
- "buadive-core",
- "buadive-cursor",
- "buadive-providers",
- "buadive-uia",
- "buadive-voice",
- "chrono",
- "clap",
- "fontdue",
- "image",
- "keyframe",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-foundation",
- "parking_lot",
- "reqwest",
- "ring",
- "rune",
- "rune-kit",
- "rune-theme-opencode",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "tiny-skia",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "windows 0.58.0",
- "winresource",
- "zip",
-]
-
-[[package]]
-name = "buadive-core"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "chrono",
- "parking_lot",
- "serde",
- "serde_json",
- "thiserror 2.0.24",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "buadive-cursor"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "arboard",
- "base64 0.22.1",
- "block2",
- "buadive-core",
- "buadive-uia",
- "dispatch2",
- "fontdue",
- "image",
- "objc2",
- "objc2-app-kit",
- "objc2-application-services",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "objc2-quartz-core",
- "objc2-screen-capture-kit",
- "parking_lot",
- "rustix",
- "serde",
- "serde_json",
- "tiny-skia",
- "tokio",
- "tracing",
- "wayland-client",
- "wayland-protocols-misc",
- "wayland-protocols-wlr",
- "windows 0.58.0",
-]
-
-[[package]]
-name = "buadive-providers"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "buadive-core",
- "parking_lot",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 2.0.24",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "buadive-uia"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "buadive-core",
- "chrono",
- "objc2",
- "objc2-app-kit",
- "objc2-application-services",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "parking_lot",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "windows 0.58.0",
- "windows-core 0.58.0",
-]
-
-[[package]]
-name = "buadive-voice"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "buadive-core",
- "coreaudio-rs",
- "cpal",
- "libloading 0.8.9",
- "objc2",
- "ort",
- "parking_lot",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "windows 0.58.0",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1967,6 +1795,178 @@ checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "parachute-agent"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "cozy-chess",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "parachute-core",
+ "parachute-cursor",
+ "parachute-providers",
+ "parachute-uia",
+ "parachute-voice",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
+ "windows 0.58.0",
+]
+
+[[package]]
+name = "parachute-app"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "base64 0.22.1",
+ "chrono",
+ "clap",
+ "fontdue",
+ "image",
+ "keyframe",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "parachute-agent",
+ "parachute-core",
+ "parachute-cursor",
+ "parachute-providers",
+ "parachute-uia",
+ "parachute-voice",
+ "parking_lot",
+ "reqwest",
+ "ring",
+ "rune",
+ "rune-kit",
+ "rune-theme-opencode",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tiny-skia",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "windows 0.58.0",
+ "winresource",
+ "zip",
+]
+
+[[package]]
+name = "parachute-core"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "parachute-cursor"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "base64 0.22.1",
+ "block2",
+ "dispatch2",
+ "fontdue",
+ "image",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-application-services",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "objc2-screen-capture-kit",
+ "parachute-core",
+ "parachute-uia",
+ "parking_lot",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tiny-skia",
+ "tokio",
+ "tracing",
+ "wayland-client",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "windows 0.58.0",
+]
+
+[[package]]
+name = "parachute-providers"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "parachute-core",
+ "parking_lot",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "parachute-uia"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-application-services",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "parachute-core",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "windows 0.58.0",
+ "windows-core 0.58.0",
+]
+
+[[package]]
+name = "parachute-voice"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "coreaudio-rs",
+ "cpal",
+ "libloading 0.8.9",
+ "objc2",
+ "ort",
+ "parachute-core",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "windows 0.58.0",
 ]
 
 [[package]]
@@ -4132,15 +4132,15 @@ dependencies = [
 
 [[package]]
 name = "windows-link"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
-
-[[package]]
-name = "windows-link"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
 name = "windows-result"
@@ -4190,6 +4190,15 @@ dependencies = [
 
 [[package]]
 name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
+]
+
+[[package]]
+name = "windows-sys"
 version = "0.45.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75283be5efb2831d37ea142365f009c02ec203cd29a3ebecbc093d52315b66d0"
@@ -4213,15 +4222,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
-dependencies = [
- "windows-link 0.101.0",
 ]
 
 [[package]]

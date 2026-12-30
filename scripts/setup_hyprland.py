@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview or install BUA Dive shortcuts in a loaded Hyprland Lua include."""
+"""Preview or install Parachute shortcuts in a loaded Hyprland Lua include."""
 import argparse
 import json
 import os
@@ -8,14 +8,14 @@ import stat
 import subprocess
 import tempfile
 
-BEGIN = "-- BEGIN BUA Dive shortcuts"
-END = "-- END BUA Dive shortcuts"
-CONTROL = '"$HOME/.local/bin/buadive" control '
+BEGIN = "-- BEGIN Parachute shortcuts"
+END = "-- END Parachute shortcuts"
+CONTROL = '"$HOME/.local/bin/parachute" control '
 CONTROL_LINE = f"    local control = '{CONTROL}'"
 ACTIONS = (
-    ("toggle_notch", "toggle-mic", "Space", 65, "BUA Dive microphone"),
-    ("dive_lens", "lens", "L", 46, "BUA Dive Lens"),
-    ("emergency_stop", "stop", "Escape", 9, "Stop BUA Dive"),
+    ("toggle_notch", "toggle-mic", "Space", 65, "Parachute microphone"),
+    ("dive_lens", "lens", "L", 46, "Parachute Lens"),
+    ("emergency_stop", "stop", "Escape", 9, "Stop Parachute"),
 )
 MODIFIERS = (
     ("Alt+Shift", 9), ("Super+Shift", 65), ("Ctrl+Alt+Shift", 13),
@@ -68,7 +68,7 @@ def plan(lua, settings, binds):
     start, marker, rest = lua.partition(BEGIN)
     block, end, tail = rest.partition(END)
     if bool(marker) != bool(end) or lua.count(BEGIN) > 1 or lua.count(END) != int(bool(end)):
-        raise ValueError("Malformed BUA Dive block. Check the Lua file.")
+        raise ValueError("Malformed Parachute block. Check the Lua file.")
     existing = list(unmanaged(block, binds))
     lines = [BEGIN, "do", CONTROL_LINE]
     chosen = {}
@@ -103,11 +103,11 @@ def replace(path, text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True, help="Loaded Lua include")
-    parser.add_argument("--apply", action="store_true", help="Write both files with BUA Dive closed")
+    parser.add_argument("--apply", action="store_true", help="Write both files with Parachute closed")
     args = parser.parse_args()
     lua = args.config.resolve(strict=True)
     root = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    config = (root / "BUADive-Computer/config.json").resolve(strict=True)
+    config = (root / "Parachute-Computer/config.json").resolve(strict=True)
     original, raw = lua.read_text(), config.read_text()
     settings = json.loads(raw)
     binds = json.loads(subprocess.check_output(["hyprctl", "-j", "binds"]))
@@ -115,10 +115,10 @@ def main():
     for field, chord in chosen.items():
         print(f"{field} = {chord}")
     if not args.apply:
-        print("Preview only. Close BUA Dive and use --apply to install.")
+        print("Preview only. Close Parachute and use --apply to install.")
         return
-    if not (Path.home() / ".local/bin/buadive").is_file():
-        raise ValueError("Expected ~/.local/bin/buadive")
+    if not (Path.home() / ".local/bin/parachute").is_file():
+        raise ValueError("Expected ~/.local/bin/parachute")
     subprocess.run(["luac", "-p", "-"], input=updated, text=True, check=True)
     if lua.read_text() != original or config.read_text() != raw:
         raise ValueError("Configuration changed. Preview the shortcuts again.")
