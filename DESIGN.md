@@ -13,7 +13,7 @@ This is how Parachute looks, reads and behaves, and why. Follow it for anything 
 | [design/prototype.html](design/prototype.html) | Every screen, working. Open it in a browser |
 | [design/tokens.json](design/tokens.json) | Colors, sizes, corners and timing. `npm run design` turns it into [app/tokens.css](app/tokens.css) |
 
-**Where things stand.** The prototype is the design, and the app follows it on Mac and Windows. Linux uses the same windows but hasn’t been tested with them yet. [What’s built](#whats-built) lists the gaps.
+**Where things stand.** Mac, Windows and Linux use the same Electron windows with platform-specific wording and controls. The [verification report](REPORT.md#verification-at-a-glance) records which builds and hosted desktops were tested. [What’s built](#whats-built) lists the remaining hands-on checks.
 
 ## The idea
 
@@ -219,8 +219,8 @@ Checked in December 2026 against the earlier app and the first version of this p
 
 | Part | In the app today | Still needed |
 | --- | --- | --- |
-| The new look, on every screen | Yes | Test on real Windows and Linux desktops |
-| Built-in speech on Mac and Windows | Yes | Test on a real Windows PC. Linux |
+| Desktop interface | Yes; hosted Windows, Ubuntu/X11 and Mac checks are recorded in the report | Hands-on checks across physical displays and Linux desktop environments |
+| Built-in speech on Mac and Windows | Yes; packaged recognition was tested with recordings. Linux uses a separate local speech server | Physical microphone checks |
 | Setup with voice first and practice | Yes | – |
 | Dragging Parachute into System Settings | Built | Test with a signed app. **+** in the list works too |
 | Approval by voice | Yes | – |
@@ -234,6 +234,6 @@ Checked in December 2026 against the earlier app and the first version of this p
 | [Cursor](design/COMPONENTS.md#cursor) and [highlight ring](design/COMPONENTS.md#highlight-ring) | No | The app uses the pointer mark for both |
 | The helper follows the System Settings window | No | It stays at the bottom of the screen |
 | Keys encrypted on the computer | Yes | – |
-| Private Activity in Settings | Device-only opt-in, recent outcomes, native CSV/PDF save and confirmed clear | Native dialogs and platform printing need hosted desktop verification |
+| Private Activity in Settings | Device-only opt-in, recent outcomes, native Save for CSV, JSON, Markdown or PDF, and confirmed clear | See [export formats and test scope](docs/activity-exports.md) for what each check covers |
 
 Update this table in the same pull request that builds something.
