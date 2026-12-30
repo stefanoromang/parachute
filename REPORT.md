@@ -2,7 +2,7 @@
 
 ## Current repository screenshots
 
-The [public gallery](docs/screenshots/current/) was captured from Parachute’s setup and bar renderers at `f905efa`. It shows eight current views in Light and Dark, including Windows shortcut setup, Linux’s local-voice setup choice, Guide mode, and Activity exports. Windows and Linux labels come from the real renderer’s platform branches; the images are not photographs of those operating systems or their installers.
+The [welcome screenshot](docs/screenshots/current/welcome.png) shows a frame from the setup demo at `fc6eedf`. The other seven [gallery images](docs/screenshots/current/) were captured at `f905efa`. They include Windows shortcut setup, Linux’s local-voice setup choice, Guide mode, and Activity exports in Light and Dark. The Windows and Linux screens come from the app’s own platform-specific renderer, captured offline with sample data.
 
 The [capture script](scripts/screenshots-current.js) serves only allowlisted local files, with simulated settings and model metadata in a fresh offline browser profile. The key field is empty. All eight PNGs were regenerated independently and matched byte for byte. Older screenshots below document the builds on which the earlier checks ran.
 

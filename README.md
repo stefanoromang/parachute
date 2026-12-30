@@ -10,7 +10,7 @@ Parachute is a voice and text command bar for Windows, Linux and macOS. Ask it t
 
 Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky), [Freefall](https://github.com/walidboulanouar/freefall) and [BUADive](https://github.com/AliSharjeell/BUADive).
 
-<p align="center"><img src="docs/screenshots/current/welcome.png" width="500" alt="Welcome shows example requests to move screenshots, check a budget and turn on dark mode, above the Set up Parachute button." /><br /><em>The welcome screen uses sample requests. Nothing in this example moves your files.</em></p>
+<p align="center"><img src="docs/screenshots/current/welcome.png" width="720" alt="Parachute’s welcome screen shows “Where did I go over budget?” beside a voice waveform, above the Set up Parachute button." /><br /><em>A sample voice request in the welcome demo. No budget file is opened.</em></p>
 
 <a name="get-it"></a>
 

@@ -121,6 +121,7 @@ const views = [
 ];
 
 async function capture(browser, [name, platform, theme, step, title]) {
+  const welcome = name === "welcome";
   const context = await browser.newContext({
     offline: true,
     serviceWorkers: "block",
@@ -131,7 +132,7 @@ async function capture(browser, [name, platform, theme, step, title]) {
     screen: { width: 1440, height: 1000 },
     deviceScaleFactor: 2,
     colorScheme: theme,
-    reducedMotion: "reduce",
+    reducedMotion: welcome ? "no-preference" : "reduce",
   });
   try {
     const errors = [];
@@ -158,7 +159,9 @@ async function capture(browser, [name, platform, theme, step, title]) {
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
-    await page.clock.setFixedTime(new Date("2026-12-01T10:30:00Z"));
+    const time = new Date("2026-12-01T10:30:00Z");
+    if (welcome) await page.clock.pauseAt(time);
+    else await page.clock.setFixedTime(time);
     await page.goto(`${origin}/app/${step ? "setup" : "bar"}.html`);
     const button = (label) => page.getByRole("button", { name: label });
     if (name === "collectiviq-setup") await button(/Use CollectivIQ/).click();
@@ -176,8 +179,16 @@ async function capture(browser, [name, platform, theme, step, title]) {
     await heading.waitFor();
     if (name === "choose-ai")
       assert.match(await button(/Use CollectivIQ/).innerText(), /Recommended/);
-    if (name === "welcome")
-      await page.getByText("Moved 9 screenshots", { exact: true }).waitFor();
+    if (welcome) {
+      // Advance the real demo to the full budget question while its voice ridge is visible.
+      await page.clock.runFor(5800);
+      const sample = page.locator(".sample");
+      assert.equal(
+        await sample.locator("span").innerText(),
+        "Where did I go over budget?",
+      );
+      assert(await sample.locator("canvas").isVisible());
+    }
     if (name === "collectiviq-setup") {
       assert.equal(
         await page.getByLabel("CollectivIQ Developer API key").inputValue(),
@@ -239,6 +250,7 @@ async function capture(browser, [name, platform, theme, step, title]) {
       );
     const png = await page.screenshot({
       clip: box,
+      animations: welcome ? "disabled" : "allow",
       omitBackground: true,
       caret: "hide",
     });
