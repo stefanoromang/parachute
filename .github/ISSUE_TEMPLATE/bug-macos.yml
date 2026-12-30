@@ -23,6 +23,9 @@ body:
       options:
         - Before setup or during installation
         - Built-in command
+        - CollectivIQ Developer API
+        - Anthropic Developer API
+        - Local model from OpenCode settings
         - ChatGPT subscription · Codex
         - Gemini Live · Google AI Studio
         - Gemini Live · OpenRouter
