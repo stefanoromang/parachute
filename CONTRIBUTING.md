@@ -1,12 +1,10 @@
 # Contributing to Parachute
 
-> **This guide has not been rewritten for Parachute yet.** It describes the app as it was when Parachute began. Where this page and the [README](README.md) disagree, the README is right.
-
-If a click lands a few pixels off on your display or Parachute cuts you off mid-sentence, I’d like to hear about it. A [bug report](https://github.com/stefanoromang/parachute/issues/new?template=bug.yml) with a command I can try is a good place to start.
+If a click lands in the wrong place or Parachute misses part of a sentence, a [bug report](https://github.com/stefanoromang/parachute/issues/new?template=bug.yml) with one reproducible example helps. Start with the [README](README.md) for downloads, first launch and supported desktop sessions.
 
 ## What helps most right now
 
-Thank you for wanting to help. Until 31 December 2026 we’re focusing on fixing bugs, so that anyone can install Parachute and start using it. My announcement explains why.
+First-use reports are especially helpful. For [Windows](https://github.com/stefanoromang/parachute/issues/new?template=bug-windows.yml) or [Linux](https://github.com/stefanoromang/parachute/issues/new?template=bug-linux.yml), name the installer run or source commit, package format, OS and desktop session. A screenshot from a sample renderer is useful for layout; it doesn’t establish that an installed app can capture a screen or send input on that OS.
 
 - **Found a bug?** [Open an issue](https://github.com/stefanoromang/parachute/issues/new?template=bug.yml) with your system, your version and what you did just before it happened. If you know the cause or the fix, explain that too.
 - **Want a new feature?** [Open an issue](https://github.com/stefanoromang/parachute/issues/new?template=proposal.yml) and tell me what you’re trying to do and why it’s hard today. I’ll build new features myself for now, so that everything fits together.
@@ -91,7 +89,7 @@ New here? Start with the [product guide](PRODUCT.md). It explains every feature,
 | Command recognition, tool contract and batch validation | [commands.js](app/commands.js) |
 | Window lifecycle, interruption and action execution | [main.js](app/main.js) |
 | Rust/Wasm callers, native practice and function-level parity | [Rust integration record](docs/rust-migration.md), [host adapter](app/rust-core.js) and [native entry](native/parachute-app/src/main.rs) |
-| Desktop drivers | [native.js](app/native.js) and linux.js |
+| Desktop drivers | [native.js](app/native.js) and [linux.js](app/linux.js) |
 | Bar, settings and trusted bridge | [bar.js](app/bar.js), [settings.js](app/settings.js) and [preload.js](app/preload.js) |
 | Tray, taskbar and Dock | [presence.js](app/presence.js) and [menu.js](app/menu.js) |
 | Audio, speech boundaries and the packaged servers | [audio.js](app/audio.js), [speech.js](app/speech.js), [whisper.js](app/whisper.js) and [on-device.js](app/on-device.js) |
@@ -99,7 +97,7 @@ New here? Start with the [product guide](PRODUCT.md). It explains every feature,
 | Setup and provider selection | [setup-window.js](app/setup-window.js), [setup.js](app/setup.js), [ai.js](app/ai.js), [connections.js](app/connections.js), [providers.js](app/providers.js) and [permissions.js](app/permissions.js) |
 | What went wrong, and the way back | [trouble.js](app/trouble.js) |
 | How anything looks, reads or behaves | [DESIGN.md](DESIGN.md), then the [pictures](design/SCREENS.md) and [components](design/COMPONENTS.md) |
-| Icons and banner | Edit the icon’s SVG or the website, then run `npm run assets` |
+| App and tray icons | Edit [the icon SVG](assets/icon.svg), then run `npm run assets`. |
 
 ## Change how Parachute looks
 
@@ -124,11 +122,11 @@ If you’re changing a rule or a token, send that on its own and say what it fix
 
 ## Update the screenshots and artwork
 
-Run `npm run screenshots` in a graphical session to capture the README gallery. It uses sample data and captures only Parachute’s own windows. Run `npm run demo-previews` to rebuild both README play buttons from the clean video posters. Set the durations in the preview script when replacing a demo. Run `node scripts/shopping-gif.js` with FFmpeg and Arial installed to rebuild the README animation from the published shopping video. Run `npm run assets` in a graphical session after changing the icon or the website’s opening view. It redraws the app icons, the README banner and the social card. On your fork, upload the card under **Settings → General → Social preview**.
+Use [the current gallery script](scripts/screenshots-current.js) for the [README screenshots](README.md#screenshots). From the repository root, run `node scripts/screenshots-current.js` with Playwright and its matching headless Chromium already installed. If Playwright lives outside the checkout, set `PARACHUTE_TEST_PLAYWRIGHT` to the path of that installed module. You don’t need a display server or a provider key.
 
-## Update the engineering post
+The default output is `docs/screenshots/current/`. To inspect a candidate set first, pass a different output folder as the script’s sole argument. It renders the app’s own setup and Settings HTML offline with sample models, permissions and Activity entries. The Windows and Linux fixtures select the platform-specific interface; neither runs an installer or records a desktop.
 
-Edit the article and run `npm run post` to rebuild its GitHub Pages copy and charts. The interactive figure reads the recorded points at build time. Check the medians and targets offline with `npm run results`. For a new benchmark, save the original responses and record any scoring corrections separately.
+Check all eight images at reading size. Keep captions and alt text in the [README](README.md), [Windows guide](docs/windows.md) and [Linux guide](docs/linux.md) accurate. Do not substitute a screenshot of your own screen, a real model list, a key or a customer record. Keep historical verification images in place. For the app and tray icons, [`npm run assets`](scripts/assets.js) renders PNGs from `assets/icon.svg`.
 
 ## Package a build
 
@@ -136,32 +134,25 @@ The macOS and Windows packages include a speech server built from pinned [whispe
 
 Build Windows packages on Windows. The program that reads other apps’ buttons there is built from [windows-helper.cs](app/controls/windows-helper.cs) with the C# compiler that’s part of Windows, so there’s nothing to install. `npm start` builds it again after a change. The script links the Visual C++ runtime into the server, because a clean PC doesn’t have it, and adds a second speech server on x64 for processors without AVX. Run `npm run test:whisper -- <path to resources/whisper>` on the unpacked app to transcribe a public recording, restart a stopped server and check that a force quit leaves nothing running. `npm run test:llama -- <path to resources/llama>` starts the other server. Add `--model <folder>` with the two files named in [on-device.js](app/on-device.js) to test an answer too.
 
-The x64 package also carries both servers for Windows on ARM, where the app itself runs in emulation. `npm run servers:arm64` builds them on an x64 PC with Visual Studio’s ARM64 C++ tools and Clang. Without them the package still works and prints a warning, but a release needs them.
+The public Windows artifact targets x64. `npm run servers:arm64` is a separate build for the speech and vision helpers, not a Windows ARM installer. It needs an x64 PC with Visual Studio’s ARM64 C++ tools and Clang. Don’t infer ARM support from an x64 installation check.
 
 For a native Windows ARM development build, use ARM64 Node 24 and Visual Studio with the ARM64 C++ tools and ClangCL. Run `npm run pack -- --arm64 --publish never`. The [ARM job](.github/workflows/windows-arm.yml) checks the packaged programs and runs `node scripts/check-device-model.js dist/win-arm64-unpacked/resources/llama`. This downloads the same two pinned Qwen files as setup (1.9 GB) to a temporary directory, asks about a synthetic image and deletes the files. It records separate startup and response times. No microphone, screen capture or desktop input is involved.
 
-Run `npm run dist -- --publish never` on the OS and architecture you’re targeting. For Linux x64, you can use `npm run dist:linux`. Building on the target OS lets npm install the correct optional Koffi binary.
+Use `npm run dist:win` for Windows x64, `npm run dist:linux` for Linux x64, and `npm run dist` for the local Mac DMG and ZIP. Build on the target OS and architecture. Mac installers require a local Parachute signing identity; this identity does not notarize the app.
 
 Each build compares the packaged app and assets with the files in the build directory, including the unpacked GNOME helper and Linux resources. It also checks for unexpected top-level files, common credential filenames and missing native binaries. Build from a clean checkout. A byte match can catch a packaging mistake, but the source and dependencies still need review.
 
-For release checks, use `npm run verify:mac -- path/to/Parachute.zip` on a Mac. For Windows x64 releases, configure the signing identity and run `npm run dist:win -- --config.win.forceCodeSigning=true`. This builds Setup and the ZIP together without publishing. Keep the Microsoft signature on `d3dcompiler_47.dll`. Review the DLL list in `build.win.signExts` on Electron updates.
+The [Installers workflow](.github/workflows/installers.yml) builds unsigned Windows and Linux packages on demand. It installs and removes Windows Setup on a hosted runner, starts the `.deb` on Ubuntu and checks the setup window on an offline Debian 13 virtual display as a regular user. Each artifact includes a manifest for its own downloadable files. Use the run and commit when reporting results; [REPORT.md](REPORT.md#verification-at-a-glance) records what passed on which revision. This workflow does not sign packages or publish releases.
 
-Before publishing, run `./scripts/verify-windows.ps1 -Path <path>` in PowerShell on Setup, the extracted ZIP directory and the installed directory. Test startup from both packages as a standard user on a clean Windows 11 machine with [Smart App Control enabled](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/test-your-app-with-smart-app-control). Check that setup opens and that Windows records no Code Integrity blocks. Generate checksums and update metadata from the final signed files.
+When changing the [public download table](README.md#download), verify that the run succeeded, the two artifacts still exist and the extracted filename and checksum lists match. Keep the artifact URLs together in the README; the platform guides point there. Keep a link to successful runs on `main` so visitors have somewhere to go when the artifacts expire.
 
-The release workflow verifies the published checksums. It checks the Mac signatures and notarization tickets. On Windows, it checks signatures and timestamps, compares the installed files with the ZIP, starts both copies, checks for a visible setup window and the package’s own native module, and uninstalls the app. The startup check looks for Code Integrity events 3033 and 3077 even if the app fails to open. Windows Server cannot confirm Windows 11 Smart App Control enforcement. When PowerShell reports a catalog signature for the Microsoft DLL, the verifier uses SignTool from the Windows SDK to check the embedded signature. Both Linux archives run unpacked on separate virtual X11 displays.
+The repository also retains checks for a maintainer evaluating a separately signed build. These are **not** signing claims about the Actions artifacts:
 
-The X11 capture test runs only on a new 1920 × 1200 Xvfb display in the trusted Linux job. It checks the local X server and its authority file, then verifies both halves of a test page in two successive screen streams. The red and blue halves trade places between streams. No image is saved or sent to a provider.
+- On Windows, the [signature verifier](scripts/verify-windows.ps1) checks the expected publisher and timestamps; preserve the Microsoft signature on `d3dcompiler_47.dll`. A complete check includes Setup, the extracted ZIP and the installed directory, plus a standard-user launch from each package on Windows 11 with [Smart App Control enabled](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/test-your-app-with-smart-app-control). A Windows Server runner cannot verify that policy.
+- On Mac, the [ZIP verifier](scripts/verify-mac.sh) and [startup check](scripts/check-mac-release.swift) have different jobs. The latter uses window metadata, not the text inside a window or a separate system prompt. Check signing, notarization and permission retention separately.
+- On Linux, the [AppImage and archive launch check](scripts/verify-linux-launch.sh) uses fresh virtual X11 displays. A mounted AppImage needs usable FUSE. Setting GNOME session markers doesn’t exercise the actual compositor and portal; that needs a GNOME Wayland session.
+- The [release comparison script](scripts/test-release.sh) is for matching packages and a reviewed checkout on a clean, trusted runner. It can compare packaged files and exercise recorded speech with synthetic inputs, not a physical microphone or live account.
 
-For trusted Linux builds and public downloads, the startup check compares the mounted AppImage with the tar.gz on fresh virtual X11 displays. It checks the window’s process and profile lock, waits 20 seconds and runs `--stop`. One pass sets GNOME session markers to exercise the X11 relaunch. The other checks ordinary X11 startup. A real GNOME Wayland session is still needed to check the compositor and portal. A runner without usable FUSE cannot verify a mounted launch.
-
-On the official GitHub-hosted runners, [release tests](scripts/test-release.sh) compare the downloaded app’s manifest, code and assets with the release checkout. The [Mac startup check](scripts/check-mac-release.swift) opens the verified ZIP’s app with a fresh profile and checks twice for the same visible setup-sized window. It reads window metadata only. It cannot verify the text inside the window or a separate system prompt.
-
-The speech tests use the downloaded speech programs on Mac and Windows. Linux builds a separate test server. A hidden Electron window runs the reviewed code against a synthetic spoken request and checks the result, cancellation and refusal. No microphone or live provider is involved. A published release and a manual run from its matching tag run these checks. A manual run from a different revision can still check older downloads without comparing them to newer source.
-
-For a pre-release check, run the workflow manually from the reviewed release commit with the release tag, numeric draft ID and one of **mac**, **windows** or **linux**. Only do this for files ready to share. The staging job makes those two files available to repository readers as an Actions artifact for one day. Only that job gets the access GitHub requires to read drafts. It runs no code from the packages or checkout. The launch tests run separately with read-only permissions. Forks should set their publisher in [the verifier](scripts/verify-windows.ps1).
-
-To publish updates, attach the final packages and the matching platform metadata (`latest-mac.yml`, `latest-linux.yml` or `latest.yml`) to the same stable `vX.Y.Z` release. Check filenames, sizes and SHA-512 digests against the final files after signing, notarization and stapling. Update the download links in the main and translated READMEs together.
-
-Keep signing credentials out of the repository. For a fork, change the app ID, branding, publisher and update destinations in [package.json](package.json) and [app/updates.js](app/updates.js) before distributing builds.
+Keep signing credentials out of the repository. Before distributing a separately branded build, review the app ID, branding, publisher and update destinations in [package.json](package.json) and [app/updates.js](app/updates.js).
 
 Contributions are accepted under the [MIT license](LICENSE).

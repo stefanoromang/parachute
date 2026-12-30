@@ -1,151 +1,135 @@
 <p align="center">
-  <img src="assets/icon.png" width="112" alt="Parachute" />
+  <img src="assets/icon.png" width="80" alt="Parachute app icon" />
 </p>
 
 <h1 align="center">Parachute</h1>
 
-<p align="center">
-  <strong>Your computer, by voice.</strong><br />
-  Say or type what you want. Parachute sees your screen and does the clicking.
-</p>
+Parachute is a voice and text command bar for Windows, Linux and macOS. Ask it to point out a button, read a table or click and type in the app in front of you. Use CollectivIQ, a model on your own computer or another provider. Built-in commands work without an AI account.
 
-<p align="center">
-  <a href="#get-it">Get it</a> ·
-  <a href="#choose-your-ai">Choose your AI</a> ·
-  <a href="#stay-in-control">Stay in control</a> ·
-  <a href="#where-it-stands">Where it stands</a> ·
-  <a href="#build-it-yourself">Build it yourself</a>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/setup-welcome.png" width="720" alt="Parachute's welcome screen: a small bar that reads “Put my screenshots in a folder”, over mountains in purple and pink." />
-</p>
-
-Parachute is a desktop agent for **Mac, Windows and Linux**. Ask it to open an app, find a button, fill in a form or tidy a folder, and it clicks, scrolls and types for you while you watch. It works with **CollectivIQ**, or with a model that runs on your own computer.
+[Download](#download) · [Try your first command](#first-launch) · [Choose your AI](#choose-your-ai) · [Screenshots](#screenshots) · [Build from source](#build-it-yourself)
 
 Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky), [Freefall](https://github.com/walidboulanouar/freefall) and [BUADive](https://github.com/AliSharjeell/BUADive).
 
-<p align="center">
-  <img src="app/brand/ai-solution-logo-dark.png" width="300" alt="AI Solution, Powered by CollectivIQ" />
-</p>
+<p align="center"><img src="docs/screenshots/current/welcome.png" width="500" alt="Welcome shows example requests to move screenshots, check a budget and turn on dark mode, above the Set up Parachute button." /><br /><em>The welcome screen uses sample requests. Nothing in this example moves your files.</em></p>
+
+<a name="get-it"></a>
+
+## Download
+
+Sign in to GitHub, download the bundle for your system, then extract the outer ZIP. Each bundle includes the packages listed below and a SHA-256 checksum file. These are unsigned builds from this repository’s [verified installer run at `127d93d`](https://github.com/stefanoromang/parachute/actions/runs/52638069033), not tagged releases.
+
+| Your computer | Download | Which file to use |
+| --- | --- | --- |
+| Windows x64 | [Windows x64 bundle](https://github.com/stefanoromang/parachute/actions/runs/52638069033/artifacts/18195380926) | Use **Setup.exe** to install for your account, or extract the inner **ZIP** and open `Parachute.exe`. [Windows setup and checksums](docs/windows.md) |
+| Linux x64 | [Linux x64 bundle](https://github.com/stefanoromang/parachute/actions/runs/52638069033/artifacts/18194047609) | Choose **.deb** on Debian or Ubuntu, **AppImage** to run a single file, or **tar.gz** if you can’t use AppImage. [Linux setup and checksums](docs/linux.md) |
+| Mac (Apple silicon or Intel) | [Run from source](#build-it-yourself) | The installer workflow does not supply a Mac download. |
+
+GitHub keeps these artifacts for 14 days. If a link expires, open a [successful Installers run on `main`](https://github.com/stefanoromang/parachute/actions/workflows/installers.yml?query=branch%3Amain+is%3Asuccess). Under **Artifacts**, choose `parachute-windows-x64` or `parachute-linux-x64`. If no run has files, [use the source](#build-it-yourself). Keep your operating system’s security protections on.
+
+<a name="local-commands"></a>
+
+## First launch
+
+1. Open Parachute and choose **Set up Parachute**. You can skip the microphone, choose **Decide later** on the AI screen and skip the desktop practice. On Linux, local speech needs a [separate Whisper server](docs/local.md#add-voice-with-whisper); **Type for now** works without it.
+2. Open the bar with the shortcut setup shows, or use the menu bar on Mac or the tray on Windows and Linux. Type `label Hello` and press **Enter**. A temporary **Hello** label appears on the desktop. This exact command does not call a model.
+3. Open the gear in the bar and choose **What you can say**. Select an example to preview what it does without running it. **How to use** holds the offline walkthrough. When you want an AI, open **Settings → Your AI → Switch**.
+
+For a screen request, close private windows and notifications first. On Mac, screen capture and input need separate permissions in System Settings. Windows protects elevated windows from standard apps. On Linux, what you can share or control depends on your [desktop session](docs/linux.md). **Settings → Access → Check my computer** checks locally without sending clicks, recording audio or contacting a model.
+
+<a name="choose-a-connection"></a>
 
 ## Choose your AI
 
-Setup asks which AI should read your screen and work out the steps.
+<img src="app/brand/ai-solution-logo-dark.png" width="240" alt="AI Solution, Powered by CollectivIQ" />
 
-<p align="center">
-  <img src="docs/screenshots/setup-ai.png" width="720" alt="Choose your AI. Use CollectivIQ is the large, recommended card. Beside it: Keep it on this Mac, Use ChatGPT, and Another key or server." />
-</p>
+**Use CollectivIQ (recommended).** In CollectivIQ, open **Settings → Developer Access → Create API key** and choose **Developer API**, not Standard. Paste the key into Parachute and choose **Connect**. Pick a model from your account and press **Continue**. Parachute uses the fixed address `https://api.prod.collectiviq.ai/v1`; there’s no server address to enter. Setup checks picture support with a sample image, not your desktop. Screen requests use your CollectivIQ allowance. [See the key screen](docs/screenshots/current/collectiviq-setup.png).
 
-| Choice | What it means |
-| --- | --- |
-| **Use CollectivIQ** (recommended) | Paste your CollectivIQ API key. The server, `api.prod.collectiviq.ai`, is already set. Then pick a model from your own list. |
-| **Keep it on this computer** | Use a model already running here for [OpenCode](https://opencode.ai), or download a 1.9 GB model. The bundled model processes requests locally. If you supply a server, its own privacy settings apply. |
-| **Use ChatGPT** | Sign in with the account you have. |
-| **Another key or server** | Use [Anthropic directly](docs/anthropic.md) with a workspace Developer API key, a key from OpenAI, Google, OpenRouter or another supported service, or the address of your own server. |
+**Use a model on your computer.** The **Keep it on…** option looks in your [OpenCode](https://opencode.ai) settings for models served from this computer (for example, on `localhost`). It lists up to 50 without importing keys or starting servers. Start your server, select its model and choose **Use this model** to test it with a sample picture. A local server can still forward requests; check its settings before sharing your screen. Packaged Mac and Windows apps also offer an optional 1.9 GB offline model download. On Linux, bring your own [local server](docs/local.md). [See the sample model list](docs/screenshots/current/local-models.png).
 
-### CollectivIQ, in two steps
-
-In CollectivIQ, go to **Settings → Developer Access → Create API key** and choose **Developer API**. A Standard key won’t work with the gateway. In Parachute, paste your key, then pick a model. Setup tests the connection with a sample image rather than your desktop.
-
-| | |
-| :-: | :-: |
-| <img src="docs/screenshots/setup-collectiviq.png" width="420" alt="Use CollectivIQ: one box to paste the API key. Below it: your screen and requests go only to api.prod.collectiviq.ai." /> | <img src="docs/screenshots/setup-collectiviq-models.png" width="420" alt="Connected. A list of models to choose from, each tested to see your screen." /> |
-| Paste your key | Pick a model |
-
-### A model you already run
-
-If your OpenCode settings list models at a loopback address, Parachute can offer up to 50 of them without a download. Listing a model does not mean its server is running.
-
-<p align="center">
-  <img src="docs/screenshots/setup-local.png" width="720" alt="Private on this Mac. From your OpenCode settings: a model that can see your screen, and a button, Use this model." />
-</p>
-
-Parachute reads your OpenCode settings to find model names and addresses on this computer. It doesn’t import API keys from that file. When you choose a model, Parachute checks it with a sample image before using it for your screen.
-
-**Your voice.** By default, speech becomes text on your computer, and the AI gets the text. **Settings → Voice** shows who hears you. With **Spoken answers** turned on and a local system voice available, Parachute releases the microphone before it reads the finished answer. Stop or Esc silences it. Listening again takes a new press.
+You can also choose **Use ChatGPT** to sign in, or **Another key or server** for a supported provider such as [Anthropic](docs/anthropic.md) or an OpenAI-compatible server. Parachute doesn’t fall back from a local model to a cloud provider. For keys supplied through the environment, see [gateway settings](SECURITY.md#custom-gateways).
 
 ## Stay in control
 
-**Choose how Parachute helps.** In **Settings → Control mode**, choose **Drive** to let it click and type, **Guide** to get answers and pointers without clicks or typing, or **Dry run** to review each group of steps first. The bar shows the active mode. In Dry run, only **Run** releases the group you just read. Required sensitive-action approvals still apply. **Cancel** leaves that group unexecuted.
+In **Settings → Control mode**, choose how much Parachute can do. The bar shows the active mode.
 
-**Return to a task deliberately.** Open the bar while an eligible typed request such as `summarize this page` is working and type `pause task`. Later, return to the page and type `resume task`. Parachute asks again against the current screen; it does not replay clicks or reuse an approval. [List, resume or discard paused tasks](docs/commands.md#pause-a-task-and-come-back).
+| Mode | What happens when you ask |
+| --- | --- |
+| **Guide** | Parachute can read the screen, answer and point. You do the clicking and typing. |
+| **Dry run** | You see the proposed steps before they run. **Run** applies only to that group; **Cancel** sends none of its input. Any required sensitive-action approval still applies. |
+| **Drive** (default) | Parachute can click and type. With the default **Ask before** setting it asks about AI steps it identifies as sensitive, such as sending or deleting. Ordinary clicks and explicit built-in commands can run without a second question. |
 
-**Settings → How to use** opens an offline reading window with the first steps, project story, MIT license and trademark notice. Its **What you can say** link returns to the searchable command guide.
+**Stop** in the bar or tray ends the task, microphone and screen sharing. It cannot undo a click or recall data already sent. A model can misread a button or follow instructions on a page, so check the target before approving.
 
-**Activity** is off by default. Turn it on to keep up to 200 action outcomes for 30 days on this device. The record shows actions such as “Type text” and “Declined”, never the text, pictures or audio themselves. Save the same five fields as CSV, JSON, Markdown or PDF, or clear the history. To undo an edit, use **Undo** in the original app; Activity can’t tell which edit that app would undo now.
+Guide and Dry run limit actions; they do not make a cloud request private. Your chosen service can receive your request, selected screen, recent conversation and action results. **Settings → Voice** tells you who hears you. Packaged Windows and Mac apps transcribe locally by default; a live voice connection can send audio and screen updates until you stop. [Privacy and permissions](SECURITY.md).
 
-**Remember a preference.** Type `remember Use short paragraphs`. Guide refuses the command. In Dry run, review the line and choose **Run**, then **Allow** in the separate save question. Drive asks only for **Allow**. Saved lines accompany future requests to whichever AI you choose. Edit or remove them in **Settings → More → Instructions**; clearing Activity does not remove instructions.
+**Activity** is off by default. If you turn it on, Parachute keeps up to 200 action outcomes for 30 days on this device, without your words, screenshots or audio. [Export the five fields](docs/activity-exports.md) as CSV, JSON, Markdown or PDF. A saved export is yours to delete. To undo typing, check the original app and use its Undo.
 
-**Learn a command before running it.** Open the gear in the bar and choose **What you can say**. Search for a phrase or an effect, such as “clipboard”. Select an example to read its preview. The guide works offline and leaves your desktop and command draft alone.
+[Built-in commands](docs/commands.md) · [Pause and resume a task](docs/commands.md#pause-a-task-and-come-back) · [Remember an instruction](docs/commands.md#remember-an-instruction) · [Product guide](PRODUCT.md)
 
-**Appearance** is on the main Settings page. Choose **Light**, **Dark** or **System**. System follows your computer while Parachute is open; the other choices affect only Parachute’s windows. Turn on **Pause motion** to stop animations, or leave it off to follow your computer’s motion setting. **Sound** mutes the recorded confirmations for appearance changes and CSV/PDF exports. [See the two themes and command guide](REPORT.md#visual-evidence).
+## Screenshots
 
-- **Stop** always works. Press it in the bar, or press Esc twice.
-- In **Drive**, with the default **Ask before** setting, Parachute pauses for AI-proposed actions it identifies as sensitive, such as sending, buying, deleting, moving or recording. Check the target and details before pressing **Allow**. An explicit command such as `Record 10` doesn’t ask a second time in Drive.
-- Close anything private before asking an AI to look. A normal request can include a picture of the selected screen; live conversation can keep sharing until you stop.
-- A web page can hide text that gives orders to an AI. Only take it to sites you trust.
+These images show Parachute’s own HTML screens, captured offline in headless Chromium with sample data and platform settings. They show what you’ll see **inside the app**, not a native installer, a personal desktop or a live model response.
 
-<p align="center">
-  <img src="docs/screenshots/setup-access.png" width="720" alt="Let Parachute help on screen. Two things to allow: click and type, and see your screen. Each has its own switch." />
-</p>
+| Windows: open the bar | Linux: start without a microphone |
+| --- | --- |
+| <img src="docs/screenshots/current/windows-setup.png" width="360" alt="Windows setup displays the Ctrl and Space keys under Call it from anywhere, with an option to skip." /> | <img src="docs/screenshots/current/linux-setup.png" width="360" alt="Linux setup without local speech shows a muted microphone and offers Open the guide or Type for now." /> |
+| The sample shortcut is **Ctrl + Space**. Use whichever shortcut setup shows on your PC. | **Type for now** continues setup without starting the microphone. |
 
-[What leaves your computer, and when Parachute asks first](SECURITY.md) · [Everything it does](PRODUCT.md) · [Commands you can type without an AI](docs/commands.md)
+<details>
+<summary>AI setup: choose a provider, connect CollectivIQ or use a local model</summary>
+
+<p><img src="docs/screenshots/current/choose-ai.png" width="480" alt="Choose your AI recommends CollectivIQ and also offers a model on this PC, ChatGPT, another key or server, and Decide later." /><br /><em>On the Windows setup screen, Decide later takes you straight past the provider choices.</em></p>
+
+| CollectivIQ key | Models from OpenCode |
+| --- | --- |
+| <img src="docs/screenshots/current/collectiviq-setup.png" width="360" alt="Use CollectivIQ shows an empty Developer API key field, the fixed destination api.prod.collectiviq.ai and a disabled Connect button." /> | <img src="docs/screenshots/current/local-models.png" width="360" alt="Two sample models share a localhost server. Only Example vision model lists picture support; Use this model tests the selection." /> |
+| The field is empty. You supply your own Developer API key. | These names are examples; your choices come from your own settings. |
+
+</details>
+
+<details>
+<summary>Settings: what Guide allows and what Activity keeps</summary>
+
+| Control mode (detail) | Activity (detail) |
+| --- | --- |
+| <img src="docs/screenshots/current/control-mode.png" width="320" alt="Settings shows Guide selected in the Control mode menu. The description says Parachute can answer and point, but cannot click or type." /> | <img src="docs/screenshots/current/activity.png" width="320" alt="Activity has four export controls above three sample outcomes: an option selection completed, a scroll sent and a workflow stopped." /> |
+| This example uses Guide with a sample CollectivIQ model. | Activity records that a scroll was sent, not which page you were reading. |
+
+</details>
 
 ## Where it stands
 
-Parachute is early, and it can click and type on your real computer. Start with something small and watch it work.
+The [Windows installer check](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892648955) installed the x64 Setup, verified the first window and uninstalled it. The [Linux installer check](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892649360) started the `.deb` on Ubuntu and opened a setup window offline on Debian 13 as a regular user. Those checks didn’t exercise Windows 11 Smart App Control, a real Wayland portal or a complete first session with a live AI in either installed app.
 
-| | |
-| --- | --- |
-| **Mac**, Apple silicon | The [native desktop CI job](https://github.com/stefanoromang/parachute/actions/runs/52619503669/job/162830115509) passed at `9c44d72`. A newer unsigned development package was verified separately. A real upgrade preserving previously granted permissions is still untested. |
-| **Mac**, Intel | The [full Intel desktop check](https://github.com/stefanoromang/parachute/actions/runs/52643408428/job/162910558811) passed, including packaged speech, a recorded multi-step task and all 336 scroll cases with no false positives in 1,098 non-scroll cases. The CPU-only speech binary no longer initializes unused Metal libraries at startup. [Verification by revision](REPORT.md#verification-at-a-glance) |
-| **Linux**, x64 | The [installer job](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892649360) built the `.deb`, AppImage and archive. Ubuntu installed and started the `.deb`; on offline Debian 13, the installed Rust companion opened the packaged desktop as a nonroot user. [Linux guide](docs/linux.md) |
-| **Windows**, x64 | The [installer job](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892648955) installed the unsigned x64 package, ran its Rust companion, verified the desktop’s first window and uninstalled it. Windows 11 Smart App Control remains untested. |
-| **Live AI task** | CollectivIQ (GPT-6.1 Terra) and local Qwen4 each selected the requested button in an isolated practice page and read its new receipt correctly. Each used two real requests. The page was generated for the test; this did not exercise an installed app on a personal desktop. |
-
-The current source keeps the Electron desktop and uses bundled Rust for local checks. A separate Rust terminal program lets you practice without touching the desktop and summarize an exported Activity CSV. The [Rust integration record](docs/rust-migration.md) distinguishes those features from a native GUI and explains what the offline disappearance test measures. The direct Anthropic connection has mock protocol tests, not a live account result. None of this is an app-wide speed measurement.
-
-## Get it
-
-Nothing is published as a release yet. Until then:
-
-- **Mac.** [Build it yourself](#build-it-yourself). It takes one command.
-- **Linux and Windows.** Download the [verified `127d93d` build](https://github.com/stefanoromang/parachute/actions/runs/52638069033) or choose a newer successful run under [Actions → Installers](../../actions/workflows/installers.yml). You need to be signed in to GitHub to download the artifacts. Each platform’s checksum manifest covers exactly its downloadable files.
-
-### First launch
-
-Parachute isn't signed by Apple or Microsoft, because that takes paid certificates it doesn't have.
-
-- **Mac.** The app uses Parachute’s own signing certificate. macOS may ask you to confirm the first launch. The stable signing identity is intended to preserve permissions between builds; that still needs a hands-on update check.
-- **Windows.** Windows will warn about an unknown publisher. Choose **More info**, then **Run anyway**.
-- **Debian and Ubuntu.** `sudo apt install ./Parachute-0.1.0-linux-amd64.deb`. This also installs what Parachute needs to click and type.
+The [Apple silicon](https://github.com/stefanoromang/parachute/actions/runs/52619503669/job/162830115509) and [Intel Mac](https://github.com/stefanoromang/parachute/actions/runs/52643408428/job/162910558811) jobs cover their named revisions. Keeping Mac permissions through an in-place upgrade still needs a hands-on check. See [verification by revision](REPORT.md#verification-at-a-glance), [earlier visual checks](REPORT.md#visual-evidence) and the [roadmap](ROADMAP.md).
 
 ### Check for updates
 
-In **Settings → More → Updates**, **Check now** asks GitHub for a newer stable release for your computer. You can also choose **Check for updates** in the app’s tray or Dock menu. If a compatible release exists, **View release** opens the [project’s release page](https://github.com/stefanoromang/parachute/releases/latest); **Later** leaves it closed. Parachute never checks in the background, downloads an app update, or installs one when you quit.
+**Settings → More → Updates → Check now** checks GitHub for a compatible stable release. **View release** opens the [release page](https://github.com/stefanoromang/parachute/releases/latest) only if there’s a match and you choose it. This check doesn’t find Actions artifacts, download updates or install anything. For workflow builds, use the [download links](#download).
 
 ## Build it yourself
 
-Use Node.js 24, npm and CMake for the Electron desktop. `npm start` uses the bundled Wasm; desktop users do not need Rust or the optional BUADive source checkout. To package the app, rebuild the module or build the native practice program, set up [Rust 1.99.1](CONTRIBUTING.md#build-and-check-the-rust-workspace).
+Use Git, Node.js 24 and npm on a graphical desktop. Clone the repository’s default branch (`main`). Review the checkout before starting an app that can control your desktop.
 
 ```sh
-git clone --branch first-use-experience https://github.com/stefanoromang/parachute.git
+git clone https://github.com/stefanoromang/parachute.git
 cd parachute
 node scripts/check-lockfile.js
 npm ci --ignore-scripts
 npm start
 ```
 
-| Command | What it does |
-| --- | --- |
-| `npm run check` | Checks formatting and runs the tests. |
-| `npm run pack` | Builds the speech and private-AI servers, then an unpacked app. |
-| `npm run dist` | Mac: also makes the disk image and the ZIP. |
-| `npm run dist:linux` | Linux: the `.deb`, the AppImage and the archive. |
-| `npm run dist:win` | Windows: the installer and the ZIP. |
+The first launch may download Electron. `npm start` uses the bundled Rust/Wasm module; you don’t need a Rust compiler or the optional BUADive checkout to run the desktop. The separate [Rust companion](docs/rust-migration.md) offers offline practice and can summarize an exported Activity CSV.
 
-On a Mac, the installers are signed with an identity called “Parachute Self-Signed”. Make your own once with `scripts/make-mac-identity.sh`. Your identity is yours: it lives in a keychain on your computer and is never part of this repository.
+To package the app, follow the [Rust toolchain setup](CONTRIBUTING.md#build-and-check-the-rust-workspace) and [platform build instructions](CONTRIBUTING.md#package-a-build). On Windows and Mac, building the bundled voice and vision servers also needs Git, CMake and a C++ toolchain.
+
+| Command | Result |
+| --- | --- |
+| `npm run check` | Check formatting and run the tests. |
+| `npm run pack` | Build an unpacked development app. |
+| `npm run dist:win` | Build Windows x64 Setup and ZIP on Windows. |
+| `npm run dist:linux` | Build the x64 `.deb`, AppImage and tar.gz on Linux. |
+| `npm run dist` | On Mac, build the DMG and ZIP using your own [Parachute Self-Signed identity](scripts/make-mac-identity.sh). This is not Apple notarization. |
 
 ## Inspired by
 
