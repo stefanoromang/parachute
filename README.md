@@ -16,12 +16,12 @@ Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Op
 
 ## Download
 
-Sign in to GitHub, download the bundle for your system, then extract the outer ZIP. Each bundle includes the packages listed below and a SHA-256 checksum file. These are unsigned builds from this repository’s [verified installer run at `127d93d`](https://github.com/stefanoromang/parachute/actions/runs/52638069033), not tagged releases.
+Sign in to GitHub, download the bundle for your system, then extract the outer ZIP. Each bundle contains the packages listed below and a SHA-256 checksum file. The build commit beside each link identifies the source. These are unsigned GitHub Actions builds.
 
 | Your computer | Download | Which file to use |
 | --- | --- | --- |
-| Windows x64 | [Windows x64 bundle](https://github.com/stefanoromang/parachute/actions/runs/52638069033/artifacts/18195380926) | Use **Setup.exe** to install for your account, or extract the inner **ZIP** and open `Parachute.exe`. [Windows setup and checksums](docs/windows.md) |
-| Linux x64 | [Linux x64 bundle](https://github.com/stefanoromang/parachute/actions/runs/52638069033/artifacts/18194047609) | Choose **.deb** on Debian or Ubuntu, **AppImage** to run a single file, or **tar.gz** if you can’t use AppImage. [Linux setup and checksums](docs/linux.md) |
+| Windows x64 | [Windows x64 bundle](https://github.com/stefanoromang/parachute/actions/runs/52660471914/artifacts/18203339043) · [`fa1e8d2`](https://github.com/stefanoromang/parachute/commit/fa1e8d2) | Use **Setup.exe** to install for your account, or extract the inner **ZIP** and open `Parachute.exe`. [Windows setup and checksums](docs/windows.md) |
+| Linux x64 | [Linux x64 bundle](https://github.com/stefanoromang/parachute/actions/runs/52638069033/artifacts/18194047609) · [`127d93d`](https://github.com/stefanoromang/parachute/commit/127d93d) | Choose **.deb** on Debian or Ubuntu, **AppImage** to run a single file, or **tar.gz** if you can’t use AppImage. [Linux setup and checksums](docs/linux.md) |
 | Mac (Apple silicon or Intel) | [Run from source](#build-it-yourself) | The installer workflow does not supply a Mac download. |
 
 GitHub keeps these artifacts for 14 days. If a link expires, open a [successful Installers run on `main`](https://github.com/stefanoromang/parachute/actions/workflows/installers.yml?query=branch%3Amain+is%3Asuccess). Under **Artifacts**, choose `parachute-windows-x64` or `parachute-linux-x64`. If no run has files, [use the source](#build-it-yourself). Keep your operating system’s security protections on.
@@ -99,9 +99,11 @@ These images show Parachute’s own HTML screens, captured offline in headless C
 
 ## Where it stands
 
-The [Windows installer check](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892648955) installed the x64 Setup, verified the first window and uninstalled it. The [Linux installer check](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892649360) started the `.deb` on Ubuntu and opened a setup window offline on Debian 13 as a regular user. Those checks didn’t exercise Windows 11 Smart App Control, a real Wayland portal or a complete first session with a live AI in either installed app.
+Electron runs the desktop and handles approvals, screen sharing and Stop. A bundled [Rust core](docs/rust-migration.md) checks which actions Guide allows and whether a saved workflow can continue. The included Rust command-line tool lets you practice on sample controls or summarize an exported Activity CSV. You don’t need to install Rust to use any of the downloads.
 
-The [Apple silicon](https://github.com/stefanoromang/parachute/actions/runs/52619503669/job/162830115509) and [Intel Mac](https://github.com/stefanoromang/parachute/actions/runs/52643408428/job/162910558811) jobs cover their named revisions. Keeping Mac permissions through an in-place upgrade still needs a hands-on check. See [verification by revision](REPORT.md#verification-at-a-glance), [earlier visual checks](REPORT.md#visual-evidence) and the [roadmap](ROADMAP.md).
+The [Windows installer check](https://github.com/stefanoromang/parachute/actions/runs/52660471914/job/162967286455) installed the x64 Setup, verified its first window and uninstalled it. The [Linux installer check for the bundle above](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892649360) started the `.deb` on Ubuntu and opened a setup window offline on Debian 13 as a regular user. Those checks didn’t exercise Windows 11 Smart App Control, a real Wayland portal or a complete first session with a live AI in either installed app.
+
+GitHub had no runner available for the [Apple silicon desktop check on this build](https://github.com/stefanoromang/parachute/actions/runs/52660451213/job/162967207116). Earlier [Apple silicon](https://github.com/stefanoromang/parachute/actions/runs/52619503669/job/162830115509) and [Intel Mac](https://github.com/stefanoromang/parachute/actions/runs/52643408428/job/162910558811) desktop checks passed on the revisions linked. Keeping Mac permissions through an in-place upgrade still needs a hands-on check. See [verification by revision](REPORT.md#verification-at-a-glance), [earlier visual checks](REPORT.md#visual-evidence) and the [roadmap](ROADMAP.md).
 
 ### Check for updates
 
@@ -149,4 +151,4 @@ The Rust phrase aliases and visual settling code adapted from BUADive retain [Al
 
 The AI Solution logo and the CollectivIQ name are not covered by the MIT license. See [TRADEMARKS.md](TRADEMARKS.md). The typefaces in `app/fonts` are under the SIL Open Font License, and each has its license file beside it.
 
-Parachute is an independent project. It is not made or endorsed by OpenAI, and it is not Skydive, Opensky, Freefall or BUADive.
+Parachute draws inspiration from [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky), [Freefall](https://github.com/walidboulanouar/freefall) and [BUADive](https://github.com/AliSharjeell/BUADive). It is an independent project and is not made or endorsed by OpenAI or by those projects.

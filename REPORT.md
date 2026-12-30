@@ -6,6 +6,16 @@ The [public gallery](docs/screenshots/current/) was captured from Parachute’s 
 
 The [capture script](scripts/screenshots-current.js) serves only allowlisted local files, with simulated settings and model metadata in a fresh offline browser profile. The key field is empty. All eight PNGs were regenerated independently and matched byte for byte. Older screenshots below document the builds on which the earlier checks ran.
 
+## Public build on `main` at `fa1e8d2`
+
+The [Windows](docs/windows.md) and [Linux](docs/linux.md) guides and all eight images loaded on the public GitHub site. A clean Node 24.24.0 checkout passed formatting and the first-party suite (**2,297 passed, 13 skipped, 0 failed**). The installer toolchain uses `tar` 8.1.9 to address [GHSA-4fq2-59rh-c7cw](https://github.com/advisories/GHSA-4fq2-59rh-c7cw). The dependency audit reported zero known vulnerabilities and verified registry signatures for all 270 installed packages.
+
+The [Windows](https://github.com/stefanoromang/parachute/actions/runs/52660451213/job/162967207100) and [Ubuntu](https://github.com/stefanoromang/parachute/actions/runs/52660451213/job/162967207181) desktop jobs passed, including recorded speech and a multi-step task. The Linux two-screen test and the Linux, Windows and Intel Mac Rust jobs also passed. The overall [CI run](https://github.com/stefanoromang/parachute/actions/runs/52660451213) was marked failed: GitHub cited capacity constraints and cancelled the [Apple silicon desktop job](https://github.com/stefanoromang/parachute/actions/runs/52660451213/job/162967207116) without assigning a runner. It executed zero steps.
+
+Locally, all 25 Rust tests passed and the offline Wasm rebuild matched byte for byte. In a separate unsigned Apple silicon development package, all 167 app and asset files matched the build commit and the packaged Rust companion ran without the compiler on its runtime path. This checks the package, not a hosted Mac desktop session.
+
+The [Windows installer job](https://github.com/stefanoromang/parachute/actions/runs/52660471914/job/162967286455) passed installation, first-window and uninstall checks. The downloaded outer ZIP matched GitHub’s artifact digest; the Setup executable and portable ZIP both matched `SHA256SUMS-windows`. Both contained identical app archives and x64 Rust companions, and all 167 app and asset files in the portable package matched `fa1e8d2`.
+
 ## Rust migration on `first-use-experience`
 
 Parachute’s desktop now calls a shared Rust core for Guide actions, workflow conditions, local phrases, speech energy and image comparisons. A native Rust program provides offline practice, summarizes exported Activity CSVs and can launch the Electron app from the same installation. The bar, permissions, approvals, provider sessions and native input still belong to the desktop host. The [migration record](docs/rust-migration.md) maps all seven reference crates and records the remaining gaps.
