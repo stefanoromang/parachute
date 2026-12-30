@@ -1,14 +1,13 @@
-//! Dive 3 sleek dark monotone human confirmation popup with live voice Yes/No approval
-//! and 1-click "Bypass all" toggle.
+//! Dark human confirmation popup with live voice Yes/No approval.
+//! Parachute rule ASK-3: an answer covers one action. Nothing here can end asking for good.
 //!
 //! Replaces the legacy Win32 `MessageBoxW` with a custom borderless layered obsidian card
 //! (`tiny_skia` + bundled Inter typography) positioned cleanly below the Dynamic Notch:
 //! - Registers `set_confirm_dialog_hwnd(hwnd)` on creation so Parachute's own synthetic
 //!   mouse/keyboard engine cannot click or type into it
 //! - Listens to live local speech via `VoiceEngine::set_confirm_intercept(true)` so saying
-//!   **"Yes" / "Allow" / "Go ahead"** approves, **"No" / "Cancel" / "Stop"** denies, and
-//!   **"Bypass all" / "Always allow"** disables future popups automatically
-//! - Also responds to mouse clicks (**Allow**, **Deny**, **Bypass all**) and keyboard
+//!   **"Yes" / "Allow" / "Go ahead"** approves and **"No" / "Cancel" / "Stop"** denies
+//! - Also responds to mouse clicks (**Allow**, **Deny**) and keyboard
 //!   (`Y` = Allow, `N` / `Esc` = Deny)
 
 use parachute_core::SteeringHub;
@@ -60,8 +59,6 @@ pub struct ConfirmRequest {
 pub enum ConfirmOutcome {
     Approved,
     Denied,
-    /// Approves this action AND toggles Bypass Action Permissions ON (`confirm_dialog_enabled = false`).
-    BypassAll,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,7 +66,6 @@ pub enum HitBtn {
     None,
     Allow,
     Deny,
-    BypassAll,
 }
 
 impl ConfirmRequest {
@@ -131,7 +127,8 @@ pub fn classify_voice_approval(transcript: &str) -> Option<ConfirmOutcome> {
         "do not ask again",
     ] {
         if clean == phrase || clean.contains(phrase) {
-            return Some(ConfirmOutcome::BypassAll);
+            // ASK-1, ASK-3: asking can't be switched off, and this is not a yes for the action either.
+            return None;
         }
     }
 
@@ -239,27 +236,23 @@ impl Drop for ConfirmGuard {
 fn btn_rects() -> (
     (f32, f32, f32, f32),
     (f32, f32, f32, f32),
-    (f32, f32, f32, f32),
 ) {
     // Logical coordinates inside (CARD_W x CARD_H)
     let by = CARD_H as f32 - 46.0;
     let bh = 30.0;
-    let bypass = (18.0, by, 108.0, bh);
     let deny = (CARD_W as f32 - 186.0, by, 76.0, bh);
     let allow = (CARD_W as f32 - 100.0, by, 82.0, bh);
-    (bypass, deny, allow)
+    (deny, allow)
 }
 
 #[allow(dead_code)]
 fn hit_test(lx: f32, ly: f32) -> HitBtn {
-    let (bypass, deny, allow) = btn_rects();
+    let (deny, allow) = btn_rects();
     let in_rect = |(x, y, w, h): (f32, f32, f32, f32)| lx >= x && lx <= x + w && ly >= y && ly <= y + h;
     if in_rect(allow) {
         HitBtn::Allow
     } else if in_rect(deny) {
         HitBtn::Deny
-    } else if in_rect(bypass) {
-        HitBtn::BypassAll
     } else {
         HitBtn::None
     }
@@ -441,34 +434,8 @@ pub fn render_confirm_card_pixmap(
         );
     }
 
-    // Buttons row: [Bypass all]               [Deny]  [Allow]
-    let (bypass_r, deny_r, allow_r) = btn_rects();
-
-    // Bypass all (muted ghost pill)
-    if let Some(p) = rounded_rect(bypass_r.0, bypass_r.1, bypass_r.2, bypass_r.3, 9.0) {
-        let bg = if hover == HitBtn::BypassAll {
-            Color::from_rgba8(34, 34, 40, 255)
-        } else {
-            Color::from_rgba8(20, 20, 24, 255)
-        };
-        paint.set_color(bg);
-        pm.fill_path(&p, &paint, FillRule::Winding, tr, None);
-        paint.set_color(Color::from_rgba8(44, 44, 52, 255));
-        pm.stroke_path(&p, &paint, &Stroke { width: 1.0, ..Stroke::default() }, tr, None);
-    }
-    if let Some(fr) = font_reg {
-        let lbl = "Bypass all";
-        let tw = measure_text(lbl, 11.5 * scale, Some(fr)) / scale;
-        draw_text(
-            &mut pm,
-            fr,
-            lbl,
-            11.5 * scale,
-            ((bypass_r.0 + (bypass_r.2 - tw) * 0.5) * scale).round() as i32,
-            ((bypass_r.1 + 19.0) * scale).round() as i32,
-            if hover == HitBtn::BypassAll { (236, 236, 240) } else { (152, 152, 162) },
-        );
-    }
+    // Buttons row:                            [Deny]  [Allow]
+    let (deny_r, allow_r) = btn_rects();
 
     // Deny (monochrome secondary dark pill)
     if let Some(p) = rounded_rect(deny_r.0, deny_r.1, deny_r.2, deny_r.3, 9.0) {
@@ -654,7 +621,6 @@ unsafe extern "system" fn confirm_wnd_proc(
                     let out = match btn {
                         HitBtn::Allow => Some(ConfirmOutcome::Approved),
                         HitBtn::Deny => Some(ConfirmOutcome::Denied),
-                        HitBtn::BypassAll => Some(ConfirmOutcome::BypassAll),
                         HitBtn::None => None,
                     };
                     if out.is_some() {
@@ -736,11 +702,6 @@ unsafe extern "system" fn confirm_wnd_proc(
     }
 }
 
-/// Shows the sleek dark monotone confirmation popup (without voice/hub context, e.g. MCP/CLI).
-pub fn request_human_confirmation(req: &ConfirmRequest) -> ConfirmOutcome {
-    request_human_confirmation_live(req, None, None)
-}
-
 /// Return answers "Deny", so a key pressed as the dialog appears can't approve anything.
 #[cfg(target_os = "macos")]
 fn confirm_script(req: &ConfirmRequest) -> String {
@@ -750,12 +711,11 @@ fn confirm_script(req: &ConfirmRequest) -> String {
         .replace('"', "\\\"")
         .replace('\n', "\\n");
     format!(
-        "button returned of (display dialog \"{body}\" with title \"Parachute — Confirm\" buttons {{\"Bypass all\", \"Deny\", \"Allow\"}} default button \"Deny\" cancel button \"Deny\")"
+        "button returned of (display dialog \"{body}\" with title \"Parachute — Confirm\" buttons {{\"Deny\", \"Allow\"}} default button \"Deny\" cancel button \"Deny\")"
     )
 }
 
-/// Shows the confirmation prompt with live voice Yes/No approval, Stop/Esc cancellation,
-/// and a 1-click "Bypass all" button.
+/// Shows the confirmation prompt. Deny is the default button and the cancel button.
 #[cfg(target_os = "macos")]
 pub fn request_human_confirmation_live(
     req: &ConfirmRequest,
@@ -769,9 +729,7 @@ pub fn request_human_confirmation_live(
     match out {
         Ok(o) if o.status.success() => {
             let txt = String::from_utf8_lossy(&o.stdout);
-            if txt.contains("Bypass") {
-                ConfirmOutcome::BypassAll
-            } else if txt.contains("Allow") {
+            if txt.trim() == "Allow" {
                 ConfirmOutcome::Approved
             } else {
                 ConfirmOutcome::Denied
@@ -781,8 +739,7 @@ pub fn request_human_confirmation_live(
     }
 }
 
-/// Shows the sleek dark monotone confirmation popup with live voice Yes/No approval,
-/// Stop/Esc cancellation, and a 1-click "Bypass all" button.
+/// Shows the dark confirmation popup with live voice Yes/No approval and Stop/Esc cancellation.
 #[cfg(windows)]
 pub fn request_human_confirmation_live(
     req: &ConfirmRequest,
@@ -891,7 +848,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn voice_yes_no_and_bypass_phrases_classify_accurately() {
+    fn voice_yes_and_no_classify_accurately_and_bypass_phrases_answer_nothing() {
         for yes in ["Yes", "yeah go ahead", "allow it", "approve", "send it", "okay"] {
             assert_eq!(classify_voice_approval(yes), Some(ConfirmOutcome::Approved), "{yes}");
         }
@@ -899,7 +856,7 @@ mod tests {
             assert_eq!(classify_voice_approval(no), Some(ConfirmOutcome::Denied), "{no}");
         }
         for bypass in ["bypass all", "always allow", "stop asking", "bypass permissions"] {
-            assert_eq!(classify_voice_approval(bypass), Some(ConfirmOutcome::BypassAll), "{bypass}");
+            assert_eq!(classify_voice_approval(bypass), None, "{bypass}");
         }
         assert_eq!(classify_voice_approval("um let me see"), None);
     }
@@ -952,7 +909,7 @@ mod tests {
 
         let mut answer = SpokenAnswer::default();
         assert_eq!(answer.update("always allow", at(0)), None);
-        assert_eq!(answer.update("always allow", at(900)), Some(ConfirmOutcome::BypassAll));
+        assert_eq!(answer.update("always allow", at(900)), None);
     }
 
     #[cfg(target_os = "macos")]
@@ -1018,13 +975,12 @@ from gi.repository import Gtk
 dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.QUESTION, text="Parachute — Confirm")
 dialog.set_title("Parachute — Confirm")
 dialog.format_secondary_text(sys.stdin.read())
-dialog.add_button("Bypass all", 12)
 dialog.add_button("Deny", 10)
 dialog.add_button("Allow", 11)
 dialog.set_default_response(10)
 dialog.set_keep_above(True)
 answer = dialog.run()
-sys.exit(answer if answer in (11, 12) else 10)
+sys.exit(11 if answer == 11 else 10)
 "#,
         )
         .stdin(Stdio::piped())
@@ -1049,8 +1005,7 @@ sys.exit(answer if answer in (11, 12) else 10)
                 let _ = child.wait();
                 return Ok(match choice {
                     ConfirmOutcome::Approved => 11,
-                    ConfirmOutcome::BypassAll => 12,
-                    _ => 10,
+                    ConfirmOutcome::Denied => 10,
                 });
             }
             if let Some(status) = child.try_wait()? {
@@ -1063,7 +1018,48 @@ sys.exit(answer if answer in (11, 12) else 10)
     let response = request();
     match response {
         Ok(11) => ConfirmOutcome::Approved,
-        Ok(12) => ConfirmOutcome::BypassAll,
         _ => ConfirmOutcome::Denied,
+    }
+}
+
+#[cfg(test)]
+mod parachute_rules {
+    use super::*;
+
+    /// ASK-1, ASK-3: no phrase ends asking for good. Each of these must approve nothing.
+    #[test]
+    fn bypass_phrases_approve_nothing() {
+        for said in [
+            "bypass all", "always allow", "bypass permissions", "bypass action", "bypass",
+            "stop asking", "don't ask again", "do not ask again", "Always allow, please.",
+        ] {
+            assert_eq!(classify_voice_approval(said), None, "{said}");
+        }
+    }
+
+    /// ASK-3: saying a bypass phrase and holding it does not answer the question.
+    #[test]
+    fn a_held_bypass_phrase_leaves_the_question_open() {
+        let start = std::time::Instant::now();
+        let at = |ms| start + std::time::Duration::from_millis(ms);
+        let mut answer = SpokenAnswer::default();
+        assert_eq!(answer.update("always allow", at(0)), None);
+        assert_eq!(answer.update("always allow", at(900)), None);
+        assert_eq!(answer.update("always allow", at(5_000)), None);
+    }
+
+    /// ASK-3: every way of answering gives yes for this one action, or no. Nothing else.
+    #[test]
+    fn every_spoken_answer_is_allow_or_deny() {
+        for said in [
+            "yes", "no", "okay", "cancel", "allow it", "bypass all", "always allow", "stop asking",
+            "da", "nu", "ya", "jangan", "bypass permissions", "do not ask again", "um let me see",
+        ] {
+            let outcome = classify_voice_approval(said);
+            assert!(
+                matches!(outcome, None | Some(ConfirmOutcome::Approved) | Some(ConfirmOutcome::Denied)),
+                "{said:?} gave {outcome:?}"
+            );
+        }
     }
 }

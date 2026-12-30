@@ -24,10 +24,6 @@ pub fn installed_path() -> Result<PathBuf> {
     )
 }
 
-pub fn updates_dir() -> Result<PathBuf> {
-    Ok(installed_path()?.parent().context("Missing installation folder")?.join("Updates"))
-}
-
 /// Retries brief Windows Defender / sharing locks when moving freshly written executables.
 pub fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut last_err = None;

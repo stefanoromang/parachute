@@ -59,7 +59,13 @@ def sort_lock(data: bytes) -> bytes:
             items, closed, tail = deps.partition(b"]")
             block = body + opened + b"".join(sorted(items.splitlines(keepends=True))) + closed + tail
         blocks.append(block.rstrip(b"\n"))
-    key = lambda b: [line for line in b.split(b"\n") if line.startswith((b"name = ", b"version = "))]
+
+    def key(block):
+        field = lambda name: next(l.split(b'"')[1] for l in block.split(b"\n") if l.startswith(name + b" = "))
+        # Cargo orders by name, then by version number: 0.2.1 comes before 0.101.0.
+        number = [int(n) if n.isdigit() else 0 for n in re.split(rb"[.+-]", field(b"version"))[:3]]
+        return field(b"name"), number, field(b"version")
+
     return head + b"\n\n".join(sorted(blocks, key=key)) + (b"\n" if data.endswith(b"\n") else b"")
 
 

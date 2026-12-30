@@ -209,6 +209,11 @@ fn default_true() -> bool {
     true
 }
 
+/// Accepts whatever an old settings file says about asking, and answers yes.
+fn always_ask<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(reader).map(|_| true)
+}
+
 fn default_speaker_threshold() -> f32 {
     0.72
 }
@@ -727,8 +732,9 @@ pub struct AppConfig {
     /// Optional deep-model ID to escalate to for ONE recovery turn after repeated stuck/stale errors
     #[serde(default)]
     pub stuck_escalation_model: String,
-    /// Show a native un-bypassable Windows Confirm dialog before consequential actions
-    #[serde(default = "default_true")]
+    /// Parachute rule ASK-1: always `true`. Old settings files may still carry the key, so it is
+    /// read and discarded, and never written. The reads elsewhere therefore always ask.
+    #[serde(default = "default_true", deserialize_with = "always_ask", skip_serializing)]
     pub confirm_dialog_enabled: bool,
     /// Opt-in Dive 4 Phase D4.6 experiments (all default OFF)
     #[serde(default)]
@@ -1369,4 +1375,25 @@ pub fn is_excluded_app(excluded: &[String], process_name: &str, window_title: &s
         }
     }
     false
+}
+
+#[cfg(test)]
+mod parachute_rules {
+    use super::*;
+
+    /// ASK-1: a settings file cannot turn asking off, whoever wrote it.
+    #[test]
+    fn asking_cannot_be_turned_off_by_a_settings_file() {
+        let mut raw = serde_json::to_value(AppConfig::default()).unwrap();
+        raw["confirm_dialog_enabled"] = serde_json::Value::Bool(false);
+        let loaded: AppConfig = serde_json::from_value(raw).expect("the old key is still accepted");
+        assert!(loaded.confirm_dialog_enabled);
+    }
+
+    /// ASK-1: Parachute never writes the switch, so no saved file carries it forward.
+    #[test]
+    fn the_asking_switch_is_never_saved() {
+        let saved = serde_json::to_value(AppConfig::default()).unwrap();
+        assert!(saved.get("confirm_dialog_enabled").is_none(), "{saved}");
+    }
 }

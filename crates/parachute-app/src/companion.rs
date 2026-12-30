@@ -102,7 +102,8 @@ static ICON_WIN_CLOSE: Icon = Icon {
     body: r#"<path d="M4.2 4.2L11.8 11.8M11.8 4.2L4.2 11.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
 };
 
-const FEEDBACK_FORM_URL: &str = "https://forms.gle/5bHhbgA2NSRwJCUM9";
+const PARACHUTE_HOME_URL: &str = "https://github.com/stefanoromang/parachute";
+const UPDATES_NOTE: &str = "Parachute doesn't update itself. Get new builds from GitHub.";
 const APP_SHORT_VERSION: &str = concat!(
     "v",
     env!("CARGO_PKG_VERSION_MAJOR"),
@@ -110,16 +111,6 @@ const APP_SHORT_VERSION: &str = concat!(
     env!("CARGO_PKG_VERSION_MINOR")
 );
 
-static ICON_FEEDBACK: Icon = Icon {
-    name: "parachute-feedback",
-    view: 16.0,
-    body: r#"<path d="M2.5 3.2h11a1 1 0 0 1 1 1v7.1a1 1 0 0 1-1 1H6.2l-3.2 2.2v-2.2h-.5a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" fill="none"/><path d="M5.2 6.8h5.6M5.2 9.4h3.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>"#,
-};
-static ICON_EXTERNAL: Icon = Icon {
-    name: "parachute-external",
-    view: 16.0,
-    body: r#"<path d="M9.5 3h3.5v3.5M13 3l-5.5 5.5M6.5 4.2H4a1.2 1.2 0 0 0-1.2 1.2V12A1.2 1.2 0 0 0 4 13.2h6.6a1.2 1.2 0 0 0 1.2-1.2V9.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
-};
 
 // Companion palette. The overlay owns its own colours and text metrics.
 fn bg_void() -> Color { Color::srgb(0x000000) }
@@ -232,8 +223,6 @@ pub struct CompanionState {
     model_picker: SelectState,
     microphone_picker: SelectState,
     legacy_speech_picker: SelectState,
-    update_status: String,
-    checking: bool,
     connecting: Option<ProviderKind>,
     signout_confirm: Option<ProviderKind>,
     logging_out: bool,
@@ -306,8 +295,6 @@ impl CompanionState {
             model_picker: SelectState::new(),
             microphone_picker: SelectState::new(),
             legacy_speech_picker: SelectState::new(),
-            update_status: "Automatic updates enabled".into(),
-            checking: false,
             connecting: None,
             signout_confirm: None,
             logging_out: false,
@@ -451,8 +438,6 @@ impl CompanionState {
             model_picker: SelectState::new(),
             microphone_picker: SelectState::new(),
             legacy_speech_picker: SelectState::new(),
-            update_status: "Automatic updates enabled".into(),
-            checking: false,
             connecting: None,
             signout_confirm: None,
             logging_out: false,
@@ -751,32 +736,6 @@ impl CompanionState {
                 };
             });
         });
-    }
-
-    fn check_updates(&mut self) {
-        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
-        if self.checking { return; }
-        self.checking = true;
-        deps.runtime.spawn(async move {
-            let result = crate::updates::check().await;
-            handle.update(move |s, _| {
-                s.checking = false;
-                s.update_status = result.unwrap_or_else(|e| format!("Check failed · {e}"));
-            });
-        });
-    }
-
-    fn restart_for_update(&mut self) {
-        if let (Some(deps), Some(app)) = (&self.deps, &self.app_handle) {
-            if deps.harness.status().running || deps.voice.is_listening() || self.test_running || self.connecting.is_some() || self.installing.is_some() {
-                tracing::info!("restart_for_update skipped: busy");
-                return;
-            }
-            tracing::info!("restart_for_update: requesting orderly quit to apply staged update");
-            self.update_status = "Installing update and restarting…".into();
-            crate::updates::restart();
-            app.quit();
-        }
     }
 
     /// Switch the recognition language. A model that is not on disk yet only offers its download.
@@ -1863,38 +1822,9 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
 
     let ultra_button = ultra_shortcut(s, k, "sidebar-ultra-fast").w_full();
 
-    let feedback_button = row().key("sidebar-feedback").w_full()
-        .h(36.).px(10.).gap(9.).radius(9.).items_center().hover(bg_hover())
-        .role("button").label("Feedback / Complaints")
-        .help("Open the Parachute feedback & complaints form in your default browser.")
-        .on_press(|s: &mut CompanionState| {
-            s.menu_open = false;
-            if s.deps.is_some() {
-                if let Err(err) = parachute_cursor::AppCatalog::open_url(FEEDBACK_FORM_URL) {
-                    s.toast = Some(format!("Couldn't open feedback form: {err}"));
-                } else {
-                    s.toast = Some("Opened Feedback / Complaints form in your browser.".into());
-                }
-            } else {
-                s.toast = Some("Opened Feedback / Complaints form in your browser.".into());
-            }
-        })
-        .child(icon(&ICON_FEEDBACK, 15.5).color(text_muted()))
-        .child(text("Feedback / Complaints").truncate().font(inter_style(12.5, 500.).lh(16.)).color(text_muted()))
-        .child(el().grow(1.))
-        .child(icon(&ICON_EXTERNAL, 13.).color(text_dim()));
-
-    let mut footer = col().w_full().px(12.).pt(8.).pb(12.).gap(5.)
+    let footer = col().w_full().px(12.).pt(8.).pb(12.).gap(5.)
         .border_sides([1., 0., 0., 0.], text_primary().alpha(0.07));
-    if crate::updates::ready() {
-        footer = footer.child(Button::new("Update ready")
-            .on_press(|s: &mut CompanionState| {
-                s.menu_open = false;
-                s.tab = ActiveTab::Models;
-                s.settings_page = 4;
-            }).build(k).key("show-updates"));
-    }
-    let footer = footer.child(ultra_button).child(shortcut_button).child(model).child(feedback_button);
+    let footer = footer.child(ultra_button).child(shortcut_button).child(model);
 
     let sidebar = if blurred && cfg!(target_os = "macos") {
         col().fill(bg_sidebar().alpha(0.90)).system_material(rune::SystemMaterial::Sidebar)
@@ -2452,22 +2382,21 @@ fn build_models_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
                     .build(k).key("review-setup")),
             2 => control_settings(s, k, stack),
             3 => provider_settings(s, k, stack),
-            4 => {
-                let ready = crate::updates::ready();
-                let busy = s.live_status.running || s.voice_ui.listening || s.test_running || s.connecting.is_some() || s.installing.is_some() || s.onejev_installing.is_some() || s.reflex_installing.is_some() || s.ultra_fast_installing.is_some();
-                section_card("App updates", col().w_full().gap(16.)
-                    .child(row().w_full().items_center().gap(12.)
-                        .child(crate::art::sidebar_mark(30.))
-                        .child(text("Parachute").font(inter_style(16., 560.)).color(text_primary()))
-                        .child(pill_badge(concat!("Version ", env!("CARGO_PKG_VERSION")), text_muted())))
-                    .child(field_label(if s.checking { "Checking GitHub…" } else { &s.update_status }))
-                    .child(field_label(if ready && busy { "Finish your task and turn off the microphone to restart." }
-                        else { "Parachute checks every six hours and installs updates when you quit." }))
-                    .child(row().child(Button::new(if ready { "Install and restart" } else { "Check now" })
-                        .disabled(s.checking || (ready && busy)).variant(ButtonVariant::Contrast)
-                        .on_press(|s: &mut CompanionState| if crate::updates::ready() {s.restart_for_update()} else {s.check_updates()})
-                        .build(k).key("check-updates"))))
-            }
+            4 => section_card("App updates", col().w_full().gap(16.)
+                .child(row().w_full().items_center().gap(12.)
+                    .child(crate::art::sidebar_mark(30.))
+                    .child(text("Parachute").font(inter_style(16., 560.)).color(text_primary()))
+                    .child(pill_badge(concat!("Version ", env!("CARGO_PKG_VERSION")), text_muted())))
+                .child(field_label(UPDATES_NOTE))
+                .child(row().child(Button::new("Open Parachute on GitHub").variant(ButtonVariant::Contrast)
+                    .on_press(|s: &mut CompanionState| {
+                        if s.deps.is_some() {
+                            if let Err(err) = parachute_cursor::AppCatalog::open_url(PARACHUTE_HOME_URL) {
+                                s.toast = Some(format!("Couldn't open GitHub: {err}"));
+                            }
+                        }
+                    })
+                    .build(k).key("open-parachute-home")))),
             _ => model_settings(s, k, stack, &mut overlays),
         };
     let body = col().key(format!("settings-content-{}", s.settings_page)).w_full()
@@ -3440,17 +3369,6 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
     );
     let safety = section_card("Permissions and network", col().w_full().gap(10.)
             .child(toggle_row(
-                "Bypass action permissions",
-                "Allow sending, posting, commenting and deleting without asking first.",
-                !s.cfg_snapshot.confirm_dialog_enabled,
-                "sw-confirm-dlg",
-                |s: &mut CompanionState| {
-                    s.cfg_snapshot.confirm_dialog_enabled = !s.cfg_snapshot.confirm_dialog_enabled;
-                    s.commit_config(true);
-                },
-                k,
-            ))
-            .child(toggle_row(
                 "Track network health",
                 "Detect weak or offline internet and distinguish it from slow AI providers.",
                 s.cfg_snapshot.network_health_monitoring,
@@ -4167,7 +4085,7 @@ fn apply_window_icon_from_exe() {
 /// Launches the pure-Rust GPU-rendered Rune Companion App window.
 pub fn run_rune_companion(deps: Arc<AppDeps>) {
     // Rune's default fast exit ends the process via TerminateProcess/_exit without returning
-    // from `App::run()`, which would skip `updates::finish()`, hotkey cleanup, and instance release.
+    // from `App::run()`, which would skip hotkey cleanup and instance release.
     rune::orderly_exit();
     let spec = AppSpec::<CompanionState> {
         fonts: FONTS,
@@ -4227,13 +4145,6 @@ pub fn run_rune_companion(deps: Arc<AppDeps>) {
                     }
                 });
             }
-            let updates = ready_handle.clone();
-            ready_deps.runtime.spawn(async move {
-                loop {
-                    updates.update(|s, _| s.check_updates());
-                    tokio::time::sleep(Duration::from_secs(6 * 60 * 60)).await;
-                }
-            });
             // Reconcile external CLI sign-ins as well as browser callbacks after the login terminal exits.
             let auth_handle = ready_handle.clone();
             let auth_deps = Arc::clone(&ready_deps);
@@ -4875,20 +4786,45 @@ mod tests {
     }
 
     #[test]
-    fn sidebar_shows_v5_brand_and_feedback_button_below_model_selection() {
+    fn sidebar_shows_the_brand_and_has_no_feedback_form() {
         assert_eq!(APP_SHORT_VERSION, "v5.0");
-        assert_eq!(FEEDBACK_FORM_URL, "https://forms.gle/5bHhbgA2NSRwJCUM9");
         let mut rt = preview_runtime(CompanionState::preview_demo(), (1140., 720.), 1.);
         rt.frame(0.);
-        let elements = rt.elements();
-        let rect = |key| elements.iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect;
-        let model_r = rect("sidebar-model");
-        let fb_r = rect("sidebar-feedback");
-        assert!(
-            fb_r[1] >= model_r[1] + model_r[3],
-            "feedback button ({fb_r:?}) must sit below model selector ({model_r:?})"
-        );
-        rt.click("sidebar-feedback");
-        assert!(rt.state.toast.as_deref().is_some_and(|t| t.contains("Feedback / Complaints")));
+        let keys: Vec<String> = rt.elements().iter().filter_map(|e| e.key.clone()).collect();
+        assert!(keys.iter().any(|k| k == "sidebar-model"));
+        assert!(!keys.iter().any(|k| k.contains("feedback")), "{keys:?}");
+    }
+
+    /// UPD-2: the Updates page offers a link and nothing that checks, downloads or installs.
+    #[test]
+    fn updates_page_offers_only_a_link() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 4;
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        let keys: Vec<String> = rt.elements().iter().filter_map(|e| e.key.clone()).collect();
+        assert!(keys.iter().any(|k| k == "open-parachute-home"), "{keys:?}");
+        for gone in ["check-updates", "show-updates"] {
+            assert!(!keys.iter().any(|k| k == gone), "{gone} is still on the page");
+        }
+        assert_eq!(UPDATES_NOTE, "Parachute doesn't update itself. Get new builds from GitHub.");
+        assert_eq!(PARACHUTE_HOME_URL, "https://github.com/stefanoromang/parachute");
+    }
+
+    /// ASK-1: Settings has no switch that turns asking off.
+    #[test]
+    fn settings_cannot_turn_asking_off() {
+        for page in 0..5 {
+            let mut state = CompanionState::preview_demo();
+            state.tab = ActiveTab::Models;
+            state.settings_page = page;
+            let mut rt = preview_runtime(state, (1140., 720.), 1.);
+            rt.frame(0.);
+            assert!(
+                !rt.elements().iter().any(|e| e.key.as_deref() == Some("sw-confirm-dlg")),
+                "settings page {page} still has the switch"
+            );
+        }
     }
 }

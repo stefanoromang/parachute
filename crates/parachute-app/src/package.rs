@@ -1,13 +1,8 @@
-//! Where the app is installed and how a downloaded update replaces it.
+//! Where the app is installed. Parachute never replaces itself with a downloaded update (UPD-2).
 
 #[cfg(windows)]
 #[path = "package/windows.rs"]
 mod platform;
-#[cfg(target_os = "macos")]
-#[path = "package/macos.rs"]
-mod platform;
-#[cfg(target_os = "linux")]
-#[path = "package/linux.rs"]
-mod platform;
 
+#[cfg(windows)]
 pub use platform::*;

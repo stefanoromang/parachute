@@ -1,14 +1,11 @@
 mod app_control;
 mod dependencies;
-mod updates;
 mod package;
 mod art;
 mod confirm;
-mod connect;
 mod install;
 mod companion;
 mod instance;
-mod mcp;
 mod notch;
 mod startup;
 #[cfg(target_os = "linux")]
@@ -159,42 +156,6 @@ enum Commands {
     SandboxWindow {
         #[arg(long)]
         state_file: String,
-    },
-    /// Run built-in MCP server (stdio by default, or `--http 127.0.0.1:8787` Streamable HTTP)
-    Mcp {
-        /// Optional Streamable HTTP bind address (e.g. `127.0.0.1:8787`); omits for stdio
-        #[arg(long, num_args = 0..=1, default_missing_value = "127.0.0.1:8787")]
-        http: Option<String>,
-    },
-    /// Register Parachute MCP server in Claude Code, Codex, Antigravity, Cursor, or OpenCode
-    Connect {
-        /// Target client: claude, codex, antigravity, cursor, opencode, or all
-        #[arg(default_value = "all")]
-        client: String,
-        /// Print config updates without writing to disk
-        #[arg(long)]
-        dry_run: bool,
-    },
-    /// Generate an offline Ed25519 release signing keypair (keep the private key OFF GitHub!)
-    ReleaseKeygen {
-        /// Destination file for the PKCS#8 Ed25519 private key (outside the repo)
-        #[arg(long)]
-        out: String,
-    },
-    /// Sign a built Windows installer offline with your Ed25519 key to produce `Parachute-Setup.exe.sig`
-    SignRelease {
-        /// Path to the offline PKCS#8 Ed25519 private key file
-        #[arg(long)]
-        key: String,
-        /// Exact GitHub release tag (e.g. `v3.0.0`)
-        #[arg(long)]
-        tag: String,
-        /// Path to the built installer (`target/release/Parachute-Setup.exe`)
-        #[arg(long)]
-        file: String,
-        /// Optional output path for the `.sig` file (defaults to `<file>.sig`)
-        #[arg(long)]
-        out: Option<String>,
     },
     /// Render the Rune UI headlessly to a PNG screenshot for visual inspection
     Snap {
@@ -349,28 +310,6 @@ fn main() -> Result<()> {
         }),
         Commands::UiaHelper => rt.block_on(parachute_uia::run_uia_helper_stdio()),
         Commands::SandboxWindow { state_file } => run_sandbox_window_process(Path::new(&state_file)),
-        Commands::Mcp { http } => match http {
-            Some(addr) => rt.block_on(mcp::run_http_server(&addr)),
-            None => rt.block_on(mcp::run_stdio_server()),
-        },
-        Commands::Connect { client, dry_run } => connect::run_connect(&client, dry_run),
-        Commands::ReleaseKeygen { out } => {
-            let pub_hex = updates::generate_signing_keypair(Path::new(&out))?;
-            println!("Saved offline Ed25519 private key to {out}");
-            println!("Keep that private key OFF GitHub. Embed this public key in builds:");
-            println!("PARACHUTE_RELEASE_PUBKEY={pub_hex}");
-            Ok(())
-        }
-        Commands::SignRelease { key, tag, file, out } => {
-            let (sig_path, sha) = updates::sign_release_file(
-                Path::new(&key),
-                &tag,
-                Path::new(&file),
-                out.as_deref().map(Path::new),
-            )?;
-            println!("Signed {} (sha256: {}) -> {}", file, sha, sig_path.display());
-            Ok(())
-        }
         Commands::Snap { out, tab } => {
             if tab == "notch" { return notch::preview(&out); }
             if tab == "annotations" { return parachute_cursor::annotate::preview(&out); }
@@ -421,7 +360,6 @@ fn run_gui(rt: tokio::runtime::Runtime, start_in_background: bool) -> Result<()>
     let Some(instance) = instance::claim(&AppConfig::config_path()).map(Arc::new) else {
         return Ok(());
     };
-    updates::cleanup_stale();
     // Both calls show the system prompt once. The timeline reports a missing permission.
     #[cfg(target_os = "macos")]
     {
@@ -453,15 +391,10 @@ fn run_gui(rt: tokio::runtime::Runtime, start_in_background: bool) -> Result<()>
         .with_short_pause(parachute_agent::controller::short_navigation_request)
         .with_early_navigation(parachute_agent::controller::early_navigation_request);
     let voice = VoiceEngine::start(cfg.read().voice.clone(), voice_hub);
-    let confirm_cfg = Arc::clone(&cfg);
     let confirm_voice = voice.clone();
     let confirm_hub = hub.clone();
     let mut harness = AgentHarness::new(providers.clone(), executor, traces, hub.clone())
         .with_confirm_handler(move |action, target, detail| {
-            // Respect live config toggle even if flipped mid-run via "Bypass all"
-            if !confirm_cfg.read().confirm_dialog_enabled {
-                return true;
-            }
             match confirm::request_human_confirmation_live(
                 &confirm::ConfirmRequest {
                     action: action.to_string(),
@@ -472,12 +405,6 @@ fn run_gui(rt: tokio::runtime::Runtime, start_in_background: bool) -> Result<()>
                 Some(confirm_hub.clone()),
             ) {
                 confirm::ConfirmOutcome::Approved => true,
-                confirm::ConfirmOutcome::BypassAll => {
-                    let mut c = confirm_cfg.write();
-                    c.confirm_dialog_enabled = false;
-                    let _ = c.save();
-                    true
-                }
                 confirm::ConfirmOutcome::Denied => false,
             }
         });
@@ -671,12 +598,7 @@ fn run_gui(rt: tokio::runtime::Runtime, start_in_background: bool) -> Result<()>
         .await
     });
     rt.shutdown_timeout(Duration::from_secs(1));
-    let result = updates::finish();
-    if let Err(e) = &result {
-        tracing::error!("Update finish failed: {e:#}");
-        package::report_error(e);
-    }
-    result
+    Ok(())
 }
 
 fn enable_codex_fast(cfg: &mut AppConfig) -> Result<()> {
