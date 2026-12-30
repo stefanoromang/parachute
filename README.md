@@ -100,8 +100,8 @@ Parachute is early, and it can click and type on your real computer. Start with 
 | --- | --- |
 | **Mac**, Apple silicon | The [native desktop CI job](https://github.com/stefanoromang/parachute/actions/runs/52619503669/job/162830115509) passed at `9c44d72`. A newer unsigned development package was verified separately. A real upgrade preserving previously granted permissions is still untested. |
 | **Mac**, Intel | The [packaged speech check](https://github.com/stefanoromang/parachute/actions/runs/52628258067/job/162859787983) passed, and the [scroll benchmark](https://github.com/stefanoromang/parachute/actions/runs/52634125747/job/162879550284) detected 335 of 336 real scrolls with no false positives in 1,098 non-scroll cases. [Verification by revision](REPORT.md#verification-at-a-glance) |
-| **Linux**, x64 | The [installer job](https://github.com/stefanoromang/parachute/actions/runs/52635877735/job/162885380937) built the `.deb`, AppImage and archive. Ubuntu installed and started the `.deb`; on offline Debian 13, the installed Rust companion opened the packaged desktop as a nonroot user. [Linux guide](docs/linux.md) |
-| **Windows**, x64 | The [installer job](https://github.com/stefanoromang/parachute/actions/runs/52635877735/job/162885380529) installed the unsigned x64 package, ran its Rust companion, verified the desktop’s first window and uninstalled it. Windows 11 Smart App Control remains untested. |
+| **Linux**, x64 | The [installer job](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892649360) built the `.deb`, AppImage and archive. Ubuntu installed and started the `.deb`; on offline Debian 13, the installed Rust companion opened the packaged desktop as a nonroot user. [Linux guide](docs/linux.md) |
+| **Windows**, x64 | The [installer job](https://github.com/stefanoromang/parachute/actions/runs/52638069033/job/162892648955) installed the unsigned x64 package, ran its Rust companion, verified the desktop’s first window and uninstalled it. Windows 11 Smart App Control remains untested. |
 | **Live AI task** | CollectivIQ (GPT-6.1 Terra) and local Qwen4 each selected the requested button in an isolated practice page and read its new receipt correctly. Each used two real requests. The page was generated for the test; this did not exercise an installed app on a personal desktop. |
 
 The current source keeps the Electron desktop and uses bundled Rust for local checks. A separate Rust terminal program lets you practice without touching the desktop and summarize an exported Activity CSV. The [Rust integration record](docs/rust-migration.md) distinguishes those features from a native GUI and explains what the offline disappearance test measures. The direct Anthropic connection has mock protocol tests, not a live account result. None of this is an app-wide speed measurement.
@@ -111,7 +111,7 @@ The current source keeps the Electron desktop and uses bundled Rust for local ch
 Nothing is published as a release yet. Until then:
 
 - **Mac.** [Build it yourself](#build-it-yourself). It takes one command.
-- **Linux and Windows.** Download the [verified `a264270` build](https://github.com/stefanoromang/parachute/actions/runs/52635877735) or choose a newer successful run under [Actions → Installers](../../actions/workflows/installers.yml). You need to be signed in to GitHub to download the artifacts. Each platform’s download includes checksums.
+- **Linux and Windows.** Download the [verified `127d93d` build](https://github.com/stefanoromang/parachute/actions/runs/52638069033) or choose a newer successful run under [Actions → Installers](../../actions/workflows/installers.yml). You need to be signed in to GitHub to download the artifacts. Each platform’s checksum manifest covers exactly its downloadable files.
 
 ### First launch
 
