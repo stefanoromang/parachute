@@ -39,11 +39,13 @@ const shared = [
   "-DGGML_OPENMP=OFF",
   "-DGGML_CCACHE=OFF",
 ];
-const mac = [
+const macOptions = (target) => [
   "-DCMAKE_OSX_ARCHITECTURES=" + (arch === "x64" ? "x86_64" : arch),
   "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0",
-  "-DGGML_METAL=ON",
-  "-DGGML_METAL_EMBED_LIBRARY=ON",
+  // Intel Whisper uses CPU inference; device enumeration still compiles any linked Metal libraries.
+  ...(arch === "x64" && target === "whisper-server"
+    ? ["-DGGML_METAL=OFF"]
+    : ["-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"]),
 ];
 // A clean Windows install has no Visual C++ runtime, so link it in.
 function windowsOptions(cpu) {
@@ -87,7 +89,7 @@ function compile({ name, source, target, flags, builds, output }) {
     ...(platform === "win32"
       ? windowsOptions(arch)
       : platform === "darwin"
-        ? mac
+        ? macOptions(target)
         : []),
     "-DPARACHUTE_TARGET=" + target,
     "-DCMAKE_PROJECT_INCLUDE=" + join(recipe, "parent.cmake"),

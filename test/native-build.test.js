@@ -3,7 +3,63 @@ const assert = require("node:assert/strict");
 const childProcess = require("node:child_process");
 const fs = require("node:fs");
 const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const { dirname, join } = require("node:path");
+const { createRequire } = require("node:module");
+const { compileFunction } = require("node:vm");
+
+test("only Intel Mac Whisper omits Metal from the actual CMake configuration", (t) => {
+  const file = require.resolve("../scripts/native-build");
+  const load = compileFunction(fs.readFileSync(file, "utf8"), [
+    "require",
+    "module",
+    "__dirname",
+    "process",
+  ]);
+  const output = fs.mkdtempSync(join(tmpdir(), "parachute-metal-"));
+  t.after(() => fs.rmSync(output, { recursive: true, force: true }));
+  let args;
+  t.mock.method(childProcess, "spawnSync", (_, argv) => {
+    if (argv[0] !== "-S") return { status: 0 };
+    args = argv;
+    return { status: 1 }; // Stop at configure; no checkout, compiler or GPU needed.
+  });
+  for (const platform of ["darwin", "win32", "linux"]) {
+    for (const arch of ["x64", "arm64"]) {
+      const mod = { exports: {} };
+      load(createRequire(file), mod, dirname(file), {
+        platform,
+        arch,
+        argv: [],
+      });
+      for (const target of ["whisper-server", "llama-server"]) {
+        const builds = mod.exports.serverBuilds(target);
+        assert.throws(
+          () =>
+            mod.exports.compile({
+              name: "Test",
+              source: { url: "unused", commit: "unused" },
+              target,
+              flags: [],
+              builds,
+              output,
+            }),
+          /cmake exited with 1/,
+        );
+        const metal =
+          platform !== "darwin"
+            ? []
+            : arch === "x64" && target === "whisper-server"
+              ? ["-DGGML_METAL=OFF"]
+              : ["-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"];
+        assert.deepEqual(
+          args.filter((arg) => arg.startsWith("-DGGML_METAL")),
+          metal,
+          `${platform}/${arch}/${target}`,
+        );
+      }
+    }
+  }
+});
 
 test("a killed compiler stops the build before any binary or stamp is kept", (t) => {
   const output = fs.mkdtempSync(join(tmpdir(), "parachute-compile-"));
