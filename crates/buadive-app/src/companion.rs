@@ -1,0 +1,4894 @@
+mod accounts;
+mod layout;
+use buadive_agent::{
+    run_sandbox_deterministic_tests, run_test_case, AgentHarness, LiveStatus, TestCaseResult,
+    TestMode,
+};
+use buadive_core::{
+    AppConfig, NotchMode, ProviderKind, ReasoningEffort, RunTrace, SpeechModel,
+    SteerEvent, SteeringHub, TraceEventKind,
+};
+use buadive_providers::{
+    discovery::fallback_models, probe_all_providers, test_byok_connection, ModelInfo, ProviderStatus,
+};
+use buadive_voice::{
+    list_input_devices, IncrementalWordSteerer, SteerDecision, VoiceEngine, VoiceUiState,
+};
+#[cfg(target_os = "linux")]
+mod jev;
+use parking_lot::RwLock;
+use rune::{
+    col, el, icon, row, text, App, AppHandle, AppSpec, CloseResponse, Color, ColorScheme, Cx, El, Icon, Key,
+    KeyEvent, ScrollSpec, TextEdit, TextStyle, Titlebar, Tx,
+};
+use rune_kit::{
+    Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, Kit, SegmentedControl, Switch,
+    Select, SelectAppearance, SelectOption, SelectState, TextInput,
+};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+// Crisp 16x16 minimal Lucide-style vector icons
+static ICON_NEW: Icon = Icon {
+    name: "dive-add",
+    view: 16.,
+    body: r#"<path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>"#,
+};
+static ICON_TIMELINE: Icon = Icon {
+    name: "dive-history",
+    view: 16.,
+    body: r#"<path d="M2 6a6 6 0 1 1 .55 5M2 2.5V6h3.5M8 4.8V8l2.25 1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
+};
+static ICON_MODELS: Icon = Icon {
+    name: "dive-settings",
+    view: 16.,
+    body: r#"<path d="M2 5h2m4 0h6M2 11h6m4 0h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><g stroke="currentColor" stroke-width="1.3" fill="none"><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/></g>"#,
+};
+static ICON_NEXT: Icon = Icon {
+    name: "dive-next",
+    view: 16.,
+    body: r#"<path d="m6.5 4 4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
+};
+static ICON_TERMINAL: Icon = Icon {
+    name: "dive-terminal",
+    view: 16.,
+    body: r#"<path d="M2 3.5 6.5 8 2 12.5M8.5 12.5H14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
+};
+static ICON_BOLT: Icon = Icon {
+    name: "dive-bolt",
+    view: 16.,
+    body: r#"<path d="M9.3 1.7 3.6 9.1h4.1L6.7 14.3l5.7-7.4H8.3l1.0-5.2Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"/>"#,
+};
+#[allow(dead_code)]
+static ICON_TESTS: Icon = Icon {
+    name: "buadive-tests",
+    view: 16.0,
+    body: r#"<path d="M5.5 3H10.5M6.5 3V6.5L3.4 11.6C2.9 12.4 3.5 13.4 4.4 13.4H11.6C12.5 13.4 13.1 12.4 12.6 11.6L9.5 6.5V3" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
+};
+static ICON_MIC: Icon = Icon {
+    name: "buadive-mic",
+    view: 16.0,
+    body: r#"<rect x="6" y="2.2" width="4" height="6.8" rx="2" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M3.8 7.6A4.2 4.2 0 0 0 12.2 7.6M8 11.8V14M5.8 14H10.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/>"#,
+};
+static ICON_COPY: Icon = Icon {
+    name: "buadive-copy",
+    view: 16.0,
+    body: r#"<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.25" fill="none"/><path d="M3.5 10.5H3A1.2 1.2 0 0 1 1.8 9.3V3A1.2 1.2 0 0 1 3 1.8H9.3A1.2 1.2 0 0 1 10.5 3V3.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" fill="none"/>"#,
+};
+static ICON_RUN: Icon = Icon {
+    name: "dive-run",
+    view: 16.,
+    body: r#"<path d="M8 13.5V2.5M2.75 7.75 8 2.5l5.25 5.25" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
+};
+static ICON_STOP: Icon = Icon {
+    name: "buadive-stop",
+    view: 16.0,
+    body: r#"<rect x="4" y="4" width="8" height="8" rx="1.6" fill="currentColor"/>"#,
+};
+static ICON_WIN_MIN: Icon = Icon {
+    name: "buadive-win-min",
+    view: 16.0,
+    body: r#"<path d="M3.5 8.5H12.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>"#,
+};
+static ICON_WIN_MAX: Icon = Icon {
+    name: "buadive-win-max",
+    view: 16.0,
+    body: r#"<rect x="4" y="4" width="8" height="8" rx="1.2" stroke="currentColor" stroke-width="1.2" fill="none"/>"#,
+};
+static ICON_WIN_CLOSE: Icon = Icon {
+    name: "buadive-win-close",
+    view: 16.0,
+    body: r#"<path d="M4.2 4.2L11.8 11.8M11.8 4.2L4.2 11.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
+};
+
+const FEEDBACK_FORM_URL: &str = "https://forms.gle/5bHhbgA2NSRwJCUM9";
+const APP_SHORT_VERSION: &str = concat!(
+    "v",
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR")
+);
+
+static ICON_FEEDBACK: Icon = Icon {
+    name: "buadive-feedback",
+    view: 16.0,
+    body: r#"<path d="M2.5 3.2h11a1 1 0 0 1 1 1v7.1a1 1 0 0 1-1 1H6.2l-3.2 2.2v-2.2h-.5a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" fill="none"/><path d="M5.2 6.8h5.6M5.2 9.4h3.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>"#,
+};
+static ICON_EXTERNAL: Icon = Icon {
+    name: "buadive-external",
+    view: 16.0,
+    body: r#"<path d="M9.5 3h3.5v3.5M13 3l-5.5 5.5M6.5 4.2H4a1.2 1.2 0 0 0-1.2 1.2V12A1.2 1.2 0 0 0 4 13.2h6.6a1.2 1.2 0 0 0 1.2-1.2V9.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
+};
+
+// Companion palette. The overlay owns its own colours and text metrics.
+fn bg_void() -> Color { Color::srgb(0x000000) }
+fn bg_sidebar() -> Color { Color::srgb(0x050506) }
+fn bg_surface() -> Color { Color::srgb(0x09090B) }
+fn bg_elevated() -> Color { Color::srgb(0x111113) }
+fn bg_hover() -> Color { Color::srgb(0x1C1C1F) }
+fn bg_code() -> Color { Color::srgb(0x040405) }
+fn border_subtle() -> Color { Color::srgb(0x1D1D20) }
+fn border_strong() -> Color { Color::srgb(0x303034) }
+fn text_primary() -> Color { Color::srgb(0xF4F4F5) }
+fn text_muted() -> Color { Color::srgb(0xB8B8C0) }
+fn text_dim() -> Color { Color::srgb(0x94949D) }
+fn accent() -> Color { Color::srgb(0xE4E4E7) }
+fn success_color() -> Color { Color::srgb(0x81D7BC) }
+fn warning_color() -> Color { Color::srgb(0xF3AB9E) }
+
+fn run_color(success: Option<bool>) -> Color {
+    match success {
+        Some(true) => success_color(),
+        Some(false) => warning_color(),
+        None => accent(),
+    }
+}
+
+fn logo(size: f32) -> El {
+    static IMAGE: std::sync::OnceLock<rune::Pixels> = std::sync::OnceLock::new();
+    let pixels = IMAGE.get_or_init(|| rune::Pixels::from_rgba(256, 256,
+        include_bytes!(concat!(env!("OUT_DIR"), "/logo.rgba")).to_vec()));
+    el().size(size,size).pixels(pixels)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveTab {
+    Timeline,
+    Models,
+    Tests,
+}
+
+pub struct AppDeps {
+    pub harness: AgentHarness,
+    pub voice: VoiceEngine,
+    pub hub: SteeringHub,
+    pub config: Arc<RwLock<AppConfig>>,
+    pub runtime: tokio::runtime::Handle,
+    pub open_companion_signal: Arc<AtomicBool>,
+    pub quit_signal: Arc<AtomicBool>,
+    pub instance: Arc<crate::instance::Instance>,
+    pub new_session_signal: Arc<AtomicBool>,
+    pub start_in_background: bool,
+}
+
+// The capture thread may still be draining audio after a mute request.
+fn capture_state(mut state: VoiceUiState, enabled: bool) -> VoiceUiState {
+    state.listening &= enabled;
+    if !state.listening {
+        state.partial_transcript.clear();
+        state.rms_level = 0.;
+        state.waveform.fill(0.);
+    }
+    state
+}
+
+impl AppDeps {
+    fn companion_voice(&self) -> VoiceUiState {
+        capture_state(self.voice.ui_state(), self.voice.is_listening())
+    }
+}
+
+pub struct CompanionState {
+    deps: Option<Arc<AppDeps>>,
+    app_handle: Option<AppHandle<CompanionState>>,
+
+    tab: ActiveTab,
+    menu_open: bool,
+    goal_edit: TextEdit,
+    custom_test_edit: TextEdit,
+    model_edit: TextEdit,
+    hotkey_edit: TextEdit,
+    openai_key_edit: TextEdit,
+    openai_url_edit: TextEdit,
+    anthropic_key_edit: TextEdit,
+    anthropic_url_edit: TextEdit,
+    gemini_key_edit: TextEdit,
+    freebuff_key_edit: TextEdit,
+    gemini_url_edit: TextEdit,
+    #[cfg(target_os = "linux")]
+    jev_key: jev::KeyForm,
+
+    recording_hotkey: bool,
+    hotkey_error: Option<String>,
+    byok_testing: bool,
+    byok_test_status: Option<(bool, String)>,
+    network_checking: bool,
+    network_summary: Option<String>,
+    preview_startup: Option<ProviderKind>,
+    active_lens_label: Option<String>,
+    /// Speech model picked in Settings. It becomes active once its file is installed.
+    speech_model: SpeechModel,
+    speech_installed: bool,
+
+    live_word_steer: bool,
+    text_steerer: IncrementalWordSteerer,
+    text_session: u64,
+    selected_run_id: Option<String>,
+    fresh_session: bool,
+    details: bool,
+    settings_page: usize,
+    provider_picker: SelectState,
+    model_picker: SelectState,
+    microphone_picker: SelectState,
+    legacy_speech_picker: SelectState,
+    update_status: String,
+    checking: bool,
+    connecting: Option<ProviderKind>,
+    signout_confirm: Option<ProviderKind>,
+    logging_out: bool,
+    account_name: TextEdit,
+    adding_account: Option<ProviderKind>,
+    remove_confirm: bool,
+    discovery_version: u64,
+    connection_note: Option<String>,
+    installing: Option<u8>,
+    setup_error: Option<String>,
+    onejev_installing: Option<u8>,
+    onejev_error: Option<String>,
+    reflex_installing: Option<u8>,
+    reflex_error: Option<String>,
+    ultra_fast_installing: Option<u8>,
+    ultra_fast_error: Option<String>,
+    setup_page: Option<usize>,
+    intro_seconds: f32,
+    toast: Option<String>,
+
+    // Cached snapshots updated from background events / sync tick
+    cfg_snapshot: AppConfig,
+    live_status: LiveStatus,
+    voice_ui: VoiceUiState,
+    input_devices: Vec<String>,
+    runs: Vec<RunTrace>,
+    providers: Vec<ProviderStatus>,
+    discovering_providers: bool,
+    test_results: Vec<TestCaseResult>,
+    test_running: bool,
+}
+
+impl CompanionState {
+    fn from_deps(deps: Arc<AppDeps>, handle: Option<AppHandle<CompanionState>>) -> Self {
+        let cfg = deps.config.read().clone();
+        let stride = cfg.voice.steer_word_stride;
+        Self {
+            tab: ActiveTab::Timeline,
+            menu_open: false,
+            fresh_session: false,
+            goal_edit: TextEdit::new(""),
+            custom_test_edit: TextEdit::new("Open Calculator and compute 57 * 8"),
+            model_edit: TextEdit::new(&cfg.model),
+            hotkey_edit: TextEdit::new(&cfg.hotkeys.toggle_notch),
+            openai_key_edit: TextEdit::new(&cfg.api().openai_api_key),
+            openai_url_edit: TextEdit::new(&cfg.api().openai_base_url),
+            anthropic_key_edit: TextEdit::new(&cfg.api().anthropic_api_key),
+            anthropic_url_edit: TextEdit::new(&cfg.api().anthropic_base_url),
+            gemini_key_edit: TextEdit::new(&cfg.api().gemini_api_key),
+            freebuff_key_edit: TextEdit::new(&cfg.api().freebuff_api_key),
+            gemini_url_edit: TextEdit::new(&cfg.api().gemini_base_url),
+            #[cfg(target_os = "linux")]
+            jev_key: jev::KeyForm::new(),
+            recording_hotkey: false,
+            hotkey_error: None,
+            byok_testing: false,
+            byok_test_status: None,
+            network_checking: false,
+            network_summary: None,
+            preview_startup: None,
+            active_lens_label: None,
+            speech_model: SpeechModel::from_path(&cfg.voice.stt_model_path),
+            speech_installed: SpeechModel::from_path(&cfg.voice.stt_model_path).installed_path().is_some(),
+            live_word_steer: true,
+            text_session: buadive_voice::next_session(),
+            text_steerer: IncrementalWordSteerer::new(stride),
+            details: false,
+            settings_page: 0,
+            provider_picker: SelectState::new(),
+            model_picker: SelectState::new(),
+            microphone_picker: SelectState::new(),
+            legacy_speech_picker: SelectState::new(),
+            update_status: "Automatic updates enabled".into(),
+            checking: false,
+            connecting: None,
+            signout_confirm: None,
+            logging_out: false,
+            account_name: TextEdit::new(""),
+            adding_account: None,
+            remove_confirm: false,
+            discovery_version: 0,
+            connection_note: None,
+            installing: None,
+            setup_error: None,
+            onejev_installing: None,
+            onejev_error: None,
+            reflex_installing: None,
+            reflex_error: None,
+            ultra_fast_installing: None,
+            ultra_fast_error: None,
+            setup_page: (!welcome_marker().is_file()).then_some(0),
+            intro_seconds: 0.,
+            selected_run_id: None,
+            toast: None,
+            live_status: deps.harness.status(),
+            voice_ui: deps.companion_voice(),
+            input_devices: list_input_devices(),
+            runs: deps.harness.traces.runs(),
+            providers: Vec::new(),
+            discovering_providers: true,
+            test_results: Vec::new(),
+            test_running: false,
+            cfg_snapshot: cfg,
+            deps: Some(deps),
+            app_handle: handle,
+        }
+    }
+
+    /// Demo / preview state used for headless `--snap` visual verification.
+    pub fn preview_demo() -> Self {
+        let cfg = AppConfig::default();
+        let mut demo_run = RunTrace::new(
+            "open youtube and go to mrbeast",
+            "antigravity",
+            "gemini-helium",
+            "low",
+        );
+        demo_run.events.push(
+            buadive_core::TraceEvent::new(
+                0,
+                TraceEventKind::DomSnapshot,
+                "Initial UIA DOM (42 nodes)",
+                "WIN: \"Calculator\" (ApplicationFrameHost.exe)\ne8 text \"Display is 456\" @(1706,533)\ne19 btn \"Clear\" @(1784,727) [inv]",
+            )
+            .with_duration(64),
+        );
+        demo_run.events.push(buadive_core::TraceEvent::new(
+            1,
+            TraceEventKind::WordSteer,
+            "Live 3-Word Steer (6 words)",
+            "Full: \"open youtube and go to mrbeast\" | New: \"go to mrbeast\"",
+        ));
+        demo_run.events.push(
+            buadive_core::TraceEvent::new(
+                1,
+                TraceEventKind::ModelThought,
+                "Plan Thought",
+                "Open MrBeast channel videos directly via fast-path URL.",
+            )
+            .with_duration(1820),
+        );
+        demo_run.events.push(
+            buadive_core::TraceEvent::new(1, TraceEventKind::ToolCall, "Tool: open_url", "")
+                .with_tool(
+                    "open_url",
+                    serde_json::json!({ "url": "https://www.youtube.com/@MrBeast/videos" }),
+                ),
+        );
+        demo_run.events.push(
+            buadive_core::TraceEvent::new(
+                1,
+                TraceEventKind::ToolResult,
+                "Opening youtube.com/@MrBeast (485ms)",
+                "Opened URL https://www.youtube.com/@MrBeast/videos",
+            )
+            .with_duration(485),
+        );
+        demo_run.events.push(
+            buadive_core::TraceEvent::new(
+                2,
+                TraceEventKind::DomChangeSteer,
+                "Live UIA DOM Change",
+                "~ window changed: \"Main: MrBeast - YouTube\" (Dia.exe)\n+ e25 text \"MrBeast, verified\"\n+ e26 text \"@MrBeast\"",
+            )
+            .with_duration(88),
+        );
+        demo_run.events.push(
+            buadive_core::TraceEvent::new(
+                2,
+                TraceEventKind::RunCompleted,
+                "Done",
+                "Opened YouTube and navigated to MrBeast's channel videos.",
+            )
+            .with_duration(6420),
+        );
+        demo_run.total_ms = Some(6420);
+        demo_run.success = Some(true);
+        let rid = demo_run.run_id.clone();
+
+        Self {
+            deps: None,
+            app_handle: None,
+            tab: ActiveTab::Timeline,
+            menu_open: false,
+            fresh_session: false,
+            goal_edit: TextEdit::new(""),
+            custom_test_edit: TextEdit::new("Open Calculator and compute 57 * 8"),
+            model_edit: TextEdit::new(&cfg.model),
+            hotkey_edit: TextEdit::new(&cfg.hotkeys.toggle_notch),
+            openai_key_edit: TextEdit::new(""),
+            openai_url_edit: TextEdit::new(""),
+            anthropic_key_edit: TextEdit::new(""),
+            anthropic_url_edit: TextEdit::new(""),
+            gemini_key_edit: TextEdit::new(""),
+            freebuff_key_edit: TextEdit::new(""),
+            gemini_url_edit: TextEdit::new(""),
+            #[cfg(target_os = "linux")]
+            jev_key: jev::KeyForm::new(),
+            recording_hotkey: false,
+            hotkey_error: None,
+            byok_testing: false,
+            byok_test_status: None,
+            network_checking: false,
+            network_summary: Some("Online · 24 ms".into()),
+            preview_startup: None,
+            active_lens_label: None,
+            speech_model: SpeechModel::Cohere2Nano,
+            speech_installed: true,
+            live_word_steer: true,
+            text_session: buadive_voice::next_session(),
+            text_steerer: IncrementalWordSteerer::new(3),
+            details: false,
+            settings_page: 0,
+            provider_picker: SelectState::new(),
+            model_picker: SelectState::new(),
+            microphone_picker: SelectState::new(),
+            legacy_speech_picker: SelectState::new(),
+            update_status: "Automatic updates enabled".into(),
+            checking: false,
+            connecting: None,
+            signout_confirm: None,
+            logging_out: false,
+            account_name: TextEdit::new(""),
+            adding_account: None,
+            remove_confirm: false,
+            discovery_version: 0,
+            connection_note: None,
+            installing: None,
+            setup_error: None,
+            onejev_installing: None,
+            onejev_error: None,
+            reflex_installing: None,
+            reflex_error: None,
+            ultra_fast_installing: None,
+            ultra_fast_error: None,
+            setup_page: None,
+            intro_seconds: 3.,
+            selected_run_id: Some(rid.clone()),
+            toast: None,
+            live_status: LiveStatus {
+                running: false,
+                step: 2,
+                goal: "open youtube and go to mrbeast".into(),
+                status_text: "Ready · Cohere Transcribe 2 Nano · Alt+Shift+Space".into(),
+                last_run_id: None,
+                thinking_text: "Open MrBeast channel videos directly via fast-path URL.".into(),
+                tool_text: "Opening youtube.com/@MrBeast (485ms)".into(),
+                tool_history: vec!["Opening youtube.com/@MrBeast (485ms)".into()],
+                output_text: "Opened YouTube and navigated to MrBeast's channel videos.".into(),
+                output_updated_at: None,
+                ..LiveStatus::default()
+            },
+            voice_ui: VoiceUiState {
+                ready: true,
+                listening: false,
+                mic_name: "Microphone (Brio 105)".into(),
+                backend_label: "Cohere Transcribe 2 Nano (0.6.0)".into(),
+                last_heard: "open youtube and go to mrbeast".into(),
+                rms_level: 0.012,
+                ..Default::default()
+            },
+            input_devices: vec![
+                "Microphone (Brio 105)".into(),
+                "Microphone Array (Intel Smart Sound Technology)".into(),
+            ],
+            runs: vec![demo_run],
+            providers: vec![
+                ProviderStatus {
+                    kind: ProviderKind::Antigravity,
+                    id: "antigravity".into(),
+                    label: "Antigravity (agy acp)".into(),
+                    short_label: "Antigravity".into(),
+                    command: "agy".into(),
+                    installed: true,
+                    outdated: None,
+                    signed_in: Some(true),
+                    account_email: None,
+                    executable_path: Some(r"C:\Users\alish\AppData\Local\agy\bin\agy.EXE".into()),
+                    protocol: "acp-stdio (warm)".into(),
+                    login_command: "agy acp --login".into(),
+                    supports_effort: true,
+                    effort_levels: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into()],
+                    supports_vision: true,
+                    models: vec![
+                        ModelInfo {
+                            id: "gemini-helium".into(),
+                            name: "Gemini Helium".into(),
+                            description: "Ultra-fast default".into(),
+                            supported_efforts: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into()],
+                        },
+                        ModelInfo {
+                            id: "gemini-4-neon".into(),
+                            name: "Gemini Neon".into(),
+                            description: "Balanced reasoning".into(),
+                            supported_efforts: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into()],
+                        },
+                        ModelInfo {
+                            id: "gemini-4-carbon".into(),
+                            name: "Gemini Carbon".into(),
+                            description: "Deep reasoning".into(),
+                            supported_efforts: vec!["low".into(), "medium".into(), "high".into()],
+                        },
+                    ],
+                    source: "live-acp".into(),
+                },
+                ProviderStatus {
+                    kind: ProviderKind::Codex,
+                    id: "codex".into(),
+                    label: "OpenAI Codex".into(),
+                    short_label: "Codex".into(),
+                    command: "codex".into(),
+                    installed: true,
+                    outdated: None,
+                    signed_in: Some(true),
+                    account_email: None,
+                    executable_path: Some(r"C:\Users\alish\AppData\Roaming\npm\codex.cmd".into()),
+                    protocol: "codex exec".into(),
+                    login_command: "codex login".into(),
+                    supports_effort: true,
+                    effort_levels: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into()],
+                    supports_vision: true,
+                    models: vec![ModelInfo {
+                        id: "gpt-6.3-astra".into(),
+                        name: "GPT-6.3-Astra".into(),
+                        description: "OpenAI Codex flagship".into(),
+                        supported_efforts: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into()],
+                    }],
+                    source: "live-rpc".into(),
+                },
+                ProviderStatus {
+                    kind: ProviderKind::Claude,
+                    id: "claude".into(),
+                    label: "Claude Code".into(),
+                    short_label: "Claude".into(),
+                    command: "claude".into(),
+                    installed: true,
+                    outdated: None,
+                    signed_in: Some(true),
+                    account_email: None,
+                    executable_path: Some(r"C:\Users\alish\AppData\Roaming\npm\claude.cmd".into()),
+                    protocol: "stream-json".into(),
+                    login_command: "claude auth login".into(),
+                    supports_effort: true,
+                    effort_levels: vec!["low".into(), "medium".into(), "high".into()],
+                    supports_vision: true,
+                    models: vec![ModelInfo {
+                        id: "sonnet".into(),
+                        name: "Claude Sonnet".into(),
+                        description: "Fast Claude model".into(),
+                        supported_efforts: vec!["low".into(), "medium".into(), "high".into()],
+                    }],
+                    source: "catalog".into(),
+                },
+            ],
+            discovering_providers: false,
+            test_results: vec![
+                TestCaseResult {
+                    name: "Live Calculator (57 * 8 = 456)".into(),
+                    mode: TestMode::Live,
+                    passed: true,
+                    steps: 2,
+                    duration_ms: 11720,
+                    details: "Batched Clear + 57*8 + Enter, verified Display is 456 via UIA DOM.".into(),
+                    run_id: Some(rid.clone()),
+                },
+                TestCaseResult {
+                    name: "3-Word Mid-Flight Voice Steer (YouTube -> MrBeast)".into(),
+                    mode: TestMode::Live,
+                    passed: true,
+                    steps: 3,
+                    duration_ms: 16610,
+                    details: "Steered mid-flight after 1.2s; Chromium UIA woke Dia.exe and navigated to @MrBeast/videos.".into(),
+                    run_id: Some(rid.clone()),
+                },
+            ],
+            test_running: false,
+            cfg_snapshot: cfg,
+        }
+    }
+
+    // Startup guards can enter and leave without a trace event. Never reuse a
+    // previous provider's label while the user switches models.
+    fn cli_starting(&self) -> bool {
+        let provider = &self.cfg_snapshot.provider;
+        if let Some(deps) = &self.deps {
+            deps.harness.providers.startup_status_for(provider).is_some()
+        } else {
+            self.preview_startup.as_ref() == Some(provider)
+        }
+    }
+
+    fn sync_from_live(&mut self) {
+        let Some(ref deps) = self.deps else { return };
+        let prior = self.runs.last().map(|r| r.run_id.clone());
+        self.live_status = deps.harness.status();
+        self.voice_ui = deps.companion_voice();
+        self.runs = deps.harness.traces.runs();
+        self.active_lens_label = deps.harness.lens.current().map(|sel| {
+            let win = if sel.window_title.is_empty() {
+                "selected region".to_string()
+            } else {
+                truncate(&sel.window_title, 28)
+            };
+            format!("Dive Lens ({:?}) · {}", sel.mode, win)
+        });
+        if self.runs.last().map(|r| &r.run_id) != prior.as_ref() {
+            self.fresh_session = false;
+        }
+        if self.selected_run_id.is_none() || self.live_status.running || self.runs.last().map(|r| &r.run_id) != prior.as_ref() {
+            if let Some(last) = self.runs.last() {
+                self.selected_run_id = Some(last.run_id.clone());
+            }
+        }
+    }
+
+    fn copy_text(&mut self, payload: &str, label: &str) {
+        match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(payload.to_string())) {
+            Ok(_) => self.toast = Some(format!("Copied {} to clipboard", label)),
+            Err(e) => self.toast = Some(format!("Clipboard error: {}", e)),
+        }
+    }
+
+    fn handle_goal_changed(&mut self) {
+        if self.goal_edit.text.trim().is_empty() {
+            self.text_steerer.reset();
+            self.text_session = buadive_voice::next_session();
+            return;
+        }
+        if !self.live_word_steer { return; }
+        if let SteerDecision::EmitPartial { full, delta, word_count, .. } =
+            self.text_steerer.on_partial(&self.goal_edit.text, true)
+        {
+            if let Some(deps) = &self.deps {
+                deps.hub.send(SteerEvent::text_partial(full, delta, word_count).in_session(self.text_session));
+            }
+        }
+    }
+
+    fn submit_goal(&mut self) {
+        let raw = self.goal_edit.text.trim();
+        if raw.is_empty() { return; }
+        if let Some(commands) = buadive_core::app_command::parse(raw).filter(|_| !self.text_steerer.has_started()) {
+            if let Some(deps) = &self.deps {
+                deps.hub.send_app_commands(&commands);
+            }
+            self.goal_edit = TextEdit::new("");
+            return;
+        }
+        if let SteerDecision::Finalize { full, word_count, .. } = self.text_steerer.on_final(raw) {
+            if let Some(deps) = &self.deps {
+                deps.hub.send(SteerEvent::text_final(full, word_count).in_session(self.text_session));
+            }
+        }
+        self.tab = ActiveTab::Timeline;
+        self.text_session = buadive_voice::next_session();
+        self.goal_edit = TextEdit::new("");
+    }
+
+    fn finish_setup(&mut self, settings: bool) {
+        let path = welcome_marker();
+        if let Err(err) = std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| std::fs::write(path, "1")) {
+            self.toast = Some(format!("Could not remember setup: {err}"));
+        }
+        self.setup_page = None;
+        self.tab = if settings { ActiveTab::Models } else { ActiveTab::Timeline };
+        self.settings_page = 0;
+    }
+
+    fn connect_provider(&mut self, kind: ProviderKind, installed: bool, logout: bool) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        if self.connecting.is_some() || deps.harness.status().running { return; }
+        if logout && self.signout_confirm.as_ref() != Some(&kind) {
+            self.signout_confirm = Some(kind.clone());
+            self.connection_note = Some(if self.cfg_snapshot.account(&kind).is_none() {
+                format!("Sign out of the shared {} account? This affects other apps using it.", kind.short_name())
+            } else {
+                format!("Sign out of this {} account?", kind.short_name())
+            });
+            return;
+        }
+        self.signout_confirm = None;
+        self.logging_out = logout;
+        self.discovery_version += 1;
+        self.discovering_providers = false;
+        self.connection_note = if kind == ProviderKind::Pi {
+            Some("Use /login or /logout in Pi, then close the terminal.".into())
+        } else { None };
+        let id = self.cfg_snapshot.account_id(&kind);
+        let engine = deps.harness.providers.for_account(id);
+        self.connecting = Some(kind.clone());
+        let onboarding = self.setup_page.is_some();
+        let last = self.providers.clone();
+        deps.runtime.spawn(async move {
+            engine.disconnect(&kind).await;
+            let result = crate::dependencies::setup(&kind, installed, id, logout).await;
+            engine.disconnect(&kind).await;
+            let list = probe_all_providers(false, &last).await;
+            handle.update(move |s, _| {
+                s.connecting = None;
+                s.logging_out = false;
+                s.set_providers(list);
+                if result.is_ok() && installed { s.reset_session(); }
+                if onboarding && result.is_ok() && s.setup_page.is_some() {
+                    if s.providers.iter().any(|p| p.kind == kind && p.installed) {
+                        s.choose_account(kind, id);
+                    }
+                }
+                s.connection_note = match result {
+                    Ok(_) if installed && !logout => {
+                        s.prewarm_selected_provider();
+                        s.trigger_provider_discovery(true);
+                        None
+                    }
+                    other => Some(other.unwrap_or_else(|e| format!("{e:#}"))),
+                };
+            });
+        });
+    }
+
+    fn check_updates(&mut self) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        if self.checking { return; }
+        self.checking = true;
+        deps.runtime.spawn(async move {
+            let result = crate::updates::check().await;
+            handle.update(move |s, _| {
+                s.checking = false;
+                s.update_status = result.unwrap_or_else(|e| format!("Check failed · {e}"));
+            });
+        });
+    }
+
+    fn restart_for_update(&mut self) {
+        if let (Some(deps), Some(app)) = (&self.deps, &self.app_handle) {
+            if deps.harness.status().running || deps.voice.is_listening() || self.test_running || self.connecting.is_some() || self.installing.is_some() {
+                tracing::info!("restart_for_update skipped: busy");
+                return;
+            }
+            tracing::info!("restart_for_update: requesting orderly quit to apply staged update");
+            self.update_status = "Installing update and restarting…".into();
+            crate::updates::restart();
+            app.quit();
+        }
+    }
+
+    /// Switch the recognition language. A model that is not on disk yet only offers its download.
+    fn choose_speech_model(&mut self, model: SpeechModel) {
+        if self.installing.is_some() || model == self.speech_model { return; }
+        self.speech_model = model;
+        self.setup_error = None;
+        let path = model.installed_path();
+        self.speech_installed = path.is_some();
+        if let Some(path) = path {
+            self.cfg_snapshot.voice.stt_model_path = path;
+            self.activate_speech_model("active");
+        }
+    }
+
+    fn activate_speech_model(&mut self, status: &str) {
+        let label = self.speech_model.label();
+        self.cfg_snapshot.voice.enabled = true;
+        self.speech_installed = true;
+        self.commit_config(true);
+        if let Some(d) = &self.deps {
+            d.voice.reload(self.cfg_snapshot.voice.clone());
+            self.voice_ui.last_error = None;
+            self.voice_ui.backend_label = format!("Loading {label}…");
+        }
+        self.toast = Some(format!("{label} {status}"));
+    }
+
+    fn install_voice(&mut self) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        if self.installing.is_some() { return; }
+        let model = self.speech_model;
+        let dll_path = std::path::Path::new(&self.cfg_snapshot.voice.transcribe_dll_path);
+        let vad_path = std::path::Path::new(&self.cfg_snapshot.voice.vad_model_path);
+        let dll_supports_cohere2 = self.cfg_snapshot.voice.transcribe_dll_path.contains("voice-0.6")
+            || self.voice_ui.backend_label.contains("0.6.");
+        let runtime_ready = dll_path.is_file()
+            && vad_path.is_file()
+            && (model != SpeechModel::Cohere2Nano || dll_supports_cohere2);
+        self.installing = Some(0);
+        self.setup_error = None;
+        deps.runtime.spawn(async move {
+            let result = if runtime_ready {
+                let p = crate::install::download_model(model, |percent| {
+                    handle.update(move |s, _| { s.installing = Some(percent); });
+                }).await;
+                p.map(|model_path| (None, Some(model_path)))
+            } else {
+                async {
+                    crate::dependencies::speech_runtime().await?;
+                    let dir = crate::install::folder()?;
+                    crate::install::download(&dir, model, |percent| {
+                        handle.update(move |s, _| { s.installing = Some(percent); });
+                    }).await?;
+                    Ok::<_, anyhow::Error>((Some(dir), None))
+                }.await
+            };
+            handle.update(move |s, _| {
+                s.installing = None;
+                match result {
+                    Ok((Some(dir), _)) => {
+                        crate::install::configure(&mut s.cfg_snapshot.voice, &dir, model);
+                        s.activate_speech_model("installed and active");
+                    }
+                    Ok((None, Some(model_path))) => {
+                        s.cfg_snapshot.voice.stt_model_path = model_path.to_string_lossy().into_owned();
+                        s.activate_speech_model("installed and active");
+                    }
+                    Ok((None, None)) => {}
+                    Err(e) => s.setup_error = Some(format!("{e:#}")),
+                }
+            });
+        });
+    }
+
+    fn toggle_ultra_fast(&mut self) {
+        let next = !self.cfg_snapshot.ultra_fast_mode;
+        self.cfg_snapshot.set_ultra_fast_mode(next);
+        self.commit_config(true);
+        self.reset_session();
+        if next {
+            let missing_mb = crate::install::ultra_fast_missing_mb();
+            let runtime_missing = buadive_providers::discover_dive_vision().server_exe.is_none();
+            if missing_mb > 0 || runtime_missing {
+                self.tab = ActiveTab::Models;
+                self.settings_page = 0;
+                self.menu_open = false;
+            } else if let Some(ref deps) = self.deps {
+                let reflex = deps.harness.local_reflex.clone();
+                deps.runtime.spawn(async move {
+                    let _ = reflex.warm_up().await;
+                });
+            }
+            self.prewarm_selected_provider();
+        }
+    }
+
+    fn install_reflex(&mut self) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        if self.reflex_installing.is_some() || self.ultra_fast_installing.is_some() { return; }
+        self.reflex_installing = Some(0);
+        self.reflex_error = None;
+        let warm_reflex = deps.harness.local_reflex.clone();
+        deps.runtime.spawn(async move {
+            let result = crate::install::download_reflex(|percent| {
+                handle.update(move |s, _| {
+                    s.reflex_installing = Some(percent);
+                });
+            })
+            .await;
+            if result.is_ok() {
+                let _ = warm_reflex.warm_up().await;
+            }
+            handle.update(move |s, _| {
+                s.reflex_installing = None;
+                match result {
+                    Ok(_) => {
+                        s.cfg_snapshot.local_reflex_enabled = true;
+                        s.commit_config(true);
+                        s.toast = Some("Dive Reflex 0.6B installed and warm".into());
+                    }
+                    Err(e) => {
+                        s.reflex_error = Some(format!("{e:#}"));
+                    }
+                }
+            });
+        });
+    }
+
+    fn install_ultra_fast_packs(&mut self, enable_local_models: bool) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        if self.ultra_fast_installing.is_some() || self.reflex_installing.is_some() || self.onejev_installing.is_some() {
+            return;
+        }
+        self.ultra_fast_installing = Some(0);
+        self.ultra_fast_error = None;
+        let warm_reflex = deps.harness.local_reflex.clone();
+        deps.runtime.spawn(async move {
+            let result = async {
+                crate::dependencies::ensure_llama_server().await?;
+                crate::install::download_ultra_fast_packs(|percent| {
+                    handle.update(move |s, _| {
+                        s.ultra_fast_installing = Some(percent);
+                    });
+                })
+                .await
+            }
+            .await;
+            if result.is_ok() {
+                let _ = warm_reflex.warm_up().await;
+            }
+            handle.update(move |s, _| {
+                s.ultra_fast_installing = None;
+                match result {
+                    Ok(_) => {
+                        if enable_local_models {
+                            s.cfg_snapshot.local_reflex_enabled = true;
+                            s.cfg_snapshot.onejev_enabled = true;
+                            s.commit_config(true);
+                        }
+                        s.toast = Some("Dive Vision 0.8B installed and ready".into());
+                    }
+                    Err(e) => {
+                        s.ultra_fast_error = Some(format!("{e:#}"));
+                    }
+                }
+            });
+        });
+    }
+
+    fn install_onejev(&mut self) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        if self.onejev_installing.is_some() || self.ultra_fast_installing.is_some() { return; }
+        self.onejev_installing = Some(0);
+        self.onejev_error = None;
+        deps.runtime.spawn(async move {
+            let result = crate::install::download_onejev(|percent| {
+                handle.update(move |s, _| {
+                    s.onejev_installing = Some(percent);
+                });
+            })
+            .await;
+            handle.update(move |s, _| {
+                s.onejev_installing = None;
+                match result {
+                    Ok(_) => {
+                        s.cfg_snapshot.onejev_enabled = true;
+                        s.commit_config(true);
+                        s.toast = Some("OneJev-0.8B installed and active (Vision + Text)".into());
+                    }
+                    Err(e) => {
+                        s.onejev_error = Some(format!("{e:#}"));
+                    }
+                }
+            });
+        });
+    }
+
+    fn test_current_byok(&mut self) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        if self.byok_testing { return; }
+        self.commit_config(true);
+        let kind = self.cfg_snapshot.provider.clone();
+        let byok = self.cfg_snapshot.api().clone();
+        let model = self.cfg_snapshot.model.clone();
+        self.byok_testing = true;
+        self.byok_test_status = None;
+        deps.runtime.spawn(async move {
+            let res = test_byok_connection(&kind, &byok, &model).await;
+            handle.update(move |s, _| {
+                s.byok_testing = false;
+                match res {
+                    Ok(msg) => {
+                        s.byok_test_status = Some((true, msg.clone()));
+                        s.toast = Some(msg);
+                    }
+                    Err(e) => {
+                        let emsg = format!("{e:#}");
+                        s.byok_test_status = Some((false, emsg.clone()));
+                        s.toast = Some(emsg);
+                    }
+                }
+            });
+        });
+    }
+
+    fn start_recording_hotkey(&mut self) {
+        self.recording_hotkey = !self.recording_hotkey;
+        self.hotkey_error = None;
+        if self.recording_hotkey {
+            self.toast = Some("Press your new shortcut combination (Esc to cancel)".into());
+        }
+    }
+
+    fn apply_recorded_hotkey(&mut self, chord: String) {
+        self.recording_hotkey = false;
+        self.hotkey_error = None;
+        if self.deps.is_some() {
+            if let Err(e) = crate::notch::rebind(&self.cfg_snapshot.hotkeys.toggle_notch, &chord) {
+                let msg = e.to_string();
+                self.hotkey_error = Some(msg.clone());
+                self.toast = Some(msg);
+                return;
+            }
+        }
+        self.cfg_snapshot.hotkeys.toggle_notch = chord.clone();
+        self.hotkey_edit = TextEdit::new(&chord);
+        self.commit_config(true);
+        self.toast = Some(format!("Shortcut updated · {}", chord));
+    }
+
+    fn select_effort(&mut self, effort: ReasoningEffort) {
+        self.cfg_snapshot.reasoning_effort = effort;
+        self.commit_config(true);
+        self.prewarm_selected_provider();
+    }
+
+    fn selected_outdated(&self) -> bool {
+        self.providers.iter().any(|p| p.kind == self.cfg_snapshot.provider && p.outdated.is_some())
+    }
+
+    /// Does nothing while the selected CLI is known to be too old to start.
+    fn prewarm_selected_provider(&self) {
+        let Some(ref deps) = self.deps else { return };
+        if self.selected_outdated() { return; }
+        let providers = deps
+            .harness
+            .providers
+            .for_account(self.cfg_snapshot.account_id(&self.cfg_snapshot.provider))
+            .with_cli_isolation(self.cfg_snapshot.cli_isolation_enabled());
+        let kind = self.cfg_snapshot.provider.clone();
+        let model = self.cfg_snapshot.model.clone();
+        let effort = self.cfg_snapshot.reasoning_effort;
+        let prompt = buadive_agent::harness::standby_system_prompt(&self.cfg_snapshot);
+        deps.runtime.spawn(async move {
+            let _ = providers
+                .warm_up_session(kind, &model, effort, &prompt)
+                .await;
+        });
+    }
+
+    fn toggle_voice(&mut self) {
+        if !self.voice_ui.ready {
+            self.tab = ActiveTab::Models;
+            self.settings_page = 1;
+            return;
+        }
+        if let Some(ref deps) = self.deps {
+            let listening = deps.voice.toggle_listening();
+            if cfg!(target_os = "linux") && listening && !deps.harness.status().running {
+                deps.hub.send(SteerEvent::prepare_session(""));
+            }
+            crate::notch::wake();
+            self.voice_ui = deps.companion_voice();
+        }
+    }
+
+    fn select_microphone(&mut self, device: Option<String>) {
+        self.cfg_snapshot.voice.input_device = device.clone();
+        if let Some(ref deps) = self.deps {
+            deps.voice.set_input_device(device.clone());
+            crate::notch::wake();
+            self.voice_ui = deps.companion_voice();
+        }
+        self.commit_config(true);
+        self.toast = Some(format!(
+            "Microphone · {}",
+            device.as_deref().unwrap_or("System default")
+        ));
+    }
+
+    fn refresh_microphones(&mut self) {
+        self.input_devices = list_input_devices();
+        self.toast = Some(format!("Found {} microphone(s)", self.input_devices.len()));
+    }
+
+    fn stop_active(&mut self) {
+        if let Some(ref deps) = self.deps {
+            let _ = buadive_cursor::emergency_release_all_inputs();
+            deps.harness.lens.clear();
+            deps.hub.request_cancel();
+            deps.voice.stop_listening();
+            self.voice_ui = deps.companion_voice();
+            crate::notch::wake();
+            self.toast = Some("Stopped execution and muted microphone".into());
+        }
+    }
+
+    fn clear_memory(&mut self) {
+        let store = buadive_core::MemoryStore::new_default();
+        match store.clear_all() {
+            Ok(_) => {
+                if let Some(ref deps) = self.deps {
+                    deps.new_session_signal.store(true, Ordering::SeqCst);
+                }
+                self.toast = Some("Cleared saved memory, scratchpad, session log, and recent tabs".into());
+            }
+            Err(e) => {
+                self.toast = Some(format!("Could not clear memory: {e:#}"));
+            }
+        }
+    }
+
+    fn clear_lens(&mut self) {
+        if let Some(ref deps) = self.deps {
+            deps.harness.lens.clear();
+        }
+        self.active_lens_label = None;
+        self.toast = Some("Cleared Dive Lens selection".into());
+    }
+
+    fn check_network_now(&mut self) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else {
+            return;
+        };
+        if self.network_checking {
+            return;
+        }
+        self.network_checking = true;
+        let cfg = self.cfg_snapshot.clone();
+        let rt = deps.runtime.clone();
+        rt.spawn(async move {
+            let snap = deps.harness.refresh_network_status(&cfg, true).await;
+            crate::notch::wake();
+            let summary = match &snap.status {
+                buadive_core::NetworkStatus::Healthy { rtt_ms } => format!("Online · {} ms", rtt_ms),
+                buadive_core::NetworkStatus::Degraded { rtt_ms, loss_pct, .. } => {
+                    format!("Slow network · {} ms ({}% loss)", rtt_ms, loss_pct)
+                }
+                buadive_core::NetworkStatus::Offline { .. } => {
+                    "Offline · no internet reachability".into()
+                }
+                buadive_core::NetworkStatus::Unknown => "Not checked".into(),
+            };
+            let toast = snap.user_prompt().unwrap_or_else(|| format!("Internet healthy ({})", summary));
+            handle.update(move |s, _| {
+                s.network_checking = false;
+                s.network_summary = Some(summary);
+                s.toast = Some(toast);
+                s.sync_from_live();
+            });
+        });
+    }
+
+    /// Hides the window to the tray when that setting is on. Returns `false` when the window
+    /// should close as usual, including when there is no tray icon to bring it back.
+    fn hide_to_tray(&self, tray_ready: bool) -> bool {
+        let Some(app) = &self.app_handle else { return false };
+        if !self.cfg_snapshot.close_to_tray || !tray_ready {
+            return false;
+        }
+        app.hide();
+        true
+    }
+
+    fn commit_config(&mut self, save_to_disk: bool) {
+        self.cfg_snapshot.model = self.model_edit.text.trim().to_string();
+        self.cfg_snapshot.normalize_model_variant();
+        self.model_edit = TextEdit::new(&self.cfg_snapshot.model);
+        self.cfg_snapshot.save_model();
+        let api = self.cfg_snapshot.accounts.iter_mut()
+            .find(|a| a.kind.is_byok() && a.kind == self.cfg_snapshot.provider && a.selected)
+            .map_or(&mut self.cfg_snapshot.byok, |a| &mut a.api);
+        api.openai_api_key = self.openai_key_edit.text.trim().to_string();
+        api.openai_base_url = self.openai_url_edit.text.trim().to_string();
+        api.anthropic_api_key = self.anthropic_key_edit.text.trim().to_string();
+        api.anthropic_base_url = self.anthropic_url_edit.text.trim().to_string();
+        api.gemini_api_key = self.gemini_key_edit.text.trim().to_string();
+        api.freebuff_api_key = self.freebuff_key_edit.text.trim().to_string();
+        api.gemini_base_url = self.gemini_url_edit.text.trim().to_string();
+
+        if let Some(ref deps) = self.deps {
+            let account = self.cfg_snapshot.account_id(&self.cfg_snapshot.provider);
+            deps.harness
+                .providers
+                .for_account(account)
+                .invalidate_readiness(&self.cfg_snapshot.provider);
+            *deps.config.write() = self.cfg_snapshot.clone();
+            crate::notch::wake();
+        }
+        // Headless previews exercise real switches without a live profile.
+        if save_to_disk && self.deps.is_some() {
+            match self.cfg_snapshot.save() {
+                Ok(_) => self.toast = None,
+                Err(e) => self.toast = Some(format!("Save error: {}", e)),
+            }
+        }
+    }
+
+    fn trigger_provider_discovery(&mut self, live: bool) {
+        let Some(deps) = self.deps.clone() else { return };
+        let Some(handle) = self.app_handle.clone() else { return };
+        self.discovery_version += 1;
+        let version = self.discovery_version;
+        self.discovering_providers = true;
+        if live {
+            self.toast = Some("Looking for installed providers…".into());
+        }
+        let last = self.providers.clone();
+        deps.runtime.spawn(async move {
+            let list = probe_all_providers(live, &last).await;
+            handle.update(move |s, _| {
+                if version != s.discovery_version { return; }
+                s.set_providers(list);
+                s.connection_note = None;
+                s.discovering_providers = false;
+                if live {
+                    s.toast = Some("Discovered live subscription models".into());
+                }
+            });
+        });
+    }
+
+    /// Every full refresh ends here, so prewarming resumes once the selected CLI is confirmed
+    /// supported. Returns whether it did.
+    fn set_providers(&mut self, list: Vec<ProviderStatus>) -> bool {
+        let held = self.selected_outdated();
+        self.providers = list;
+        let resumed = held && !self.selected_outdated();
+        if resumed { self.prewarm_selected_provider(); }
+        resumed
+    }
+
+    fn apply_recheck(&mut self, fresh: ProviderStatus) -> bool {
+        let mut list = self.providers.clone();
+        let Some(old) = list.iter_mut().find(|p| p.kind == fresh.kind) else { return false };
+        if old.installed == fresh.installed && old.outdated == fresh.outdated { return false; }
+        *old = fresh;
+        self.connection_note = None;
+        self.set_providers(list)
+    }
+
+    /// Picks up a CLI the user updated in their own terminal. Also covers one that went missing
+    /// while outdated, since an updater can remove the old copy before adding the new one.
+    fn recheck_outdated(&mut self) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        if self.connecting.is_some() || self.discovering_providers || self.live_status.running { return; }
+        let version = self.discovery_version;
+        for (kind, known) in self.providers.iter().filter_map(|p| Some((p.kind.clone(), p.outdated.clone()?))) {
+            let handle = handle.clone();
+            deps.runtime.spawn(async move {
+                let fresh = buadive_providers::discover_provider(kind, false, Some(known)).await;
+                handle.update(move |s, _| {
+                    if version != s.discovery_version || s.connecting.is_some() { return; }
+                    s.apply_recheck(fresh);
+                });
+            });
+        }
+    }
+
+    fn run_deterministic_sandbox(&mut self) {
+        let Some(deps) = self.deps.clone() else { return };
+        let Some(handle) = self.app_handle.clone() else { return };
+        if self.test_running {
+            return;
+        }
+        self.test_running = true;
+        let cfg = deps.config.read().clone();
+        let rt = deps.runtime.clone();
+        rt.spawn(async move {
+            let res = run_sandbox_deterministic_tests(&deps.harness, &cfg).await;
+            handle.update(move |s, _| {
+                s.test_results.extend(res);
+                s.test_running = false;
+            });
+        });
+    }
+
+    fn run_single_test(&mut self, name: &'static str, goal: String, mode: TestMode) {
+        let Some(deps) = self.deps.clone() else { return };
+        let Some(handle) = self.app_handle.clone() else { return };
+        if self.test_running {
+            return;
+        }
+        self.test_running = true;
+        let cfg = deps.config.read().clone();
+        let rt = deps.runtime.clone();
+        rt.spawn(async move {
+            let res = run_test_case(&deps.harness, &cfg, name, goal, mode).await;
+            handle.update(move |s, _| {
+                s.test_results.push(res);
+                s.test_running = false;
+                s.sync_from_live();
+            });
+        });
+    }
+}
+
+// Use the bundled variable face for both slots, including kit labels and trace values.
+const FONTS: &[&[u8]] = &[rune_theme_opencode::FONTS[0]];
+const FAMILIES: (&str, &str) = ("Inter", "Inter");
+
+fn inter_style(size: f32, weight: f32) -> TextStyle {
+    TextStyle::new(size, weight).tracking(-0.06 * size)
+}
+
+fn companion_kit() -> Kit {
+    let mut k = rune_theme_opencode::kit(true).clone();
+    let ty = &mut k.ty;
+    for style in [&mut ty.ui, &mut ty.ui_medium, &mut ty.ui_compact, &mut ty.small,
+        &mut ty.small_medium, &mut ty.body, &mut ty.body_medium, &mut ty.text_small,
+        &mut ty.text_small_medium, &mut ty.text_xsmall, &mut ty.text_xsmall_medium, &mut ty.mono] {
+        *style = inter_style(style.size, style.weight).lh(style.line_height);
+    }
+    k.c.page = bg_void();
+    k.c.bg_base = bg_surface();
+    k.c.bg_deep = bg_code();
+    k.c.layer_01 = bg_surface();
+    k.c.layer_02 = bg_elevated();
+    k.c.layer_03 = bg_hover();
+    k.c.layer_04 = Color::srgb(0x262629);
+    k.c.bg_button_neutral = bg_elevated();
+    k.c.bg_contrast = accent();
+    k.c.text_contrast = Color::srgb(0x0A0A0A);
+    k.c.icon_contrast = Color::srgb(0x0A0A0A);
+    k.c.border_muted = border_subtle();
+    k.c.border_base = border_subtle();
+    k.c.border_strong = border_strong();
+    k.c.border_focus = accent();
+    k.c.text_base = text_primary();
+    k.c.text_muted = text_muted();
+    k.c.text_faint = text_dim();
+    k.c.bg_accent = accent();
+    k.c.text_accent = accent();
+    k.c.icon_base = text_primary();
+    k.c.icon_muted = text_muted();
+    k.c.icon_accent = accent();
+    k
+}
+
+fn welcome_marker() -> std::path::PathBuf {
+    AppConfig::config_path().with_file_name("welcome-v1")
+}
+
+fn speech_label(model: SpeechModel) -> &'static str {
+    model.display_name()
+}
+
+fn speech_help(model: SpeechModel) -> &'static str {
+    match model {
+        SpeechModel::Cohere2Nano => "Recommended main model · 14 languages, runs locally",
+        SpeechModel::GigaAm => "Russian + English, runs locally",
+        SpeechModel::Qwen3Asr => "Indonesian + English, runs locally",
+        SpeechModel::WhisperUrdu => "Urdu (Pakistan), runs locally",
+        SpeechModel::ParakeetUltra => "Romanian + 24 European languages, runs locally",
+        SpeechModel::Moonshine => "Legacy English model (retired — Cohere 2 Nano recommended)",
+    }
+}
+
+fn speech_options(s: &CompanionState, k: &Kit, id: &'static str, compact: bool) -> El {
+    let mut choices = row().key(id).w_full().flex_wrap().gap(6.);
+    if compact || s.setup_page.is_some() {
+        choices = choices.justify_center();
+    }
+    for model in SpeechModel::PRIMARY {
+        let skin = if model == s.speech_model { ButtonVariant::Contrast } else { ButtonVariant::Neutral };
+        choices = choices.child(Button::new(speech_label(model)).help(speech_help(model))
+            .control_size(ControlSize::Regular).variant(skin)
+            .on_press(move |s: &mut CompanionState| s.choose_speech_model(model))
+            .build(k).key(format!("speech-{}", model.languages())));
+    }
+    choices
+}
+
+fn welcome(s: &CompanionState, page: usize, k: &Kit, window: (f32, f32)) -> El {
+    let content_width = (window.0 - 40.).max(0.);
+    let small = window.0 < 620.;
+    let wrap = |label: El| if content_width < 810. {
+        label.w(content_width).wrap().align(rune::Align::Center)
+    } else { label };
+    let mut center = col().w_full().grow(1.).center().gap(if small { 10. } else { 14. });
+    let heading = |title: &str| wrap(text(title.to_owned())
+        .font(if small { inter_style(24., 600.).lh(29.) } else { inter_style(34., 600.).lh(46.) }).color(text_primary()));
+    let note = |line: &str| wrap(text(line.to_owned()).font(inter_style(14., 420.).lh(21.)).color(text_muted()));
+    let next = |label: &'static str, id: &'static str, page| Button::new(label)
+        .control_size(ControlSize::Large).variant(if page == 2 && !s.voice_ui.ready { ButtonVariant::GhostMuted } else { ButtonVariant::Contrast })
+        .on_press(move |s: &mut CompanionState| s.setup_page = Some(page)).build(k).key(id);
+    match page {
+        0 => {
+            let t = s.intro_seconds;
+            let light = 1. - (1. - (t / 1.25).clamp(0., 1.)).powi(4);
+            let write = ((t - 0.16) / 1.18).clamp(0., 1.);
+            let fade = ((t - 0.84) / 0.52).clamp(0., 1.);
+            center = center.child(crate::art::light(content_width.min(600.), light))
+                .child(crate::art::signature(write))
+                .child(text("BUA Dive").font(inter_style(if small { 42. } else { 54. }, 610.).lh(62.)).color(text_primary()).opacity(fade))
+                .child(note("Speak or type a task. You can step in at any time.").opacity(fade))
+                .child(el().h(16.))
+                .child(next("Get started", "intro-go", 1));
+        }
+        1 => {
+            center = center.child(crate::art::light(content_width.min(470.), 1.))
+                .child(heading("Set up voice input"))
+                .child(note("Choose a language for local transcription. You can also continue with text."))
+                .child(note("Your chosen model receives commands and screen context."))
+                .child(el().h(6.))
+                .child(
+                    speech_options(s, k, "welcome-speech-model", small),
+                )
+                .child(el().h(6.))
+                .child(voice_setup(s, k))
+                .child(el().h(8.))
+                .child(next(if s.voice_ui.ready { "Continue" } else { "Continue with text" }, "voice-next", 2));
+        }
+        _ => {
+            let mut choices = if small { col() } else { row() }.gap(10.).items_center();
+            for provider in s.providers.iter().filter(|p| matches!(p.kind, ProviderKind::Antigravity | ProviderKind::Codex)) {
+                choices = choices.child(provider_button(s, provider, k, "welcome"));
+            }
+            let selected = s.providers.iter().find(|p| p.kind == s.cfg_snapshot.provider && p.installed);
+            center = center.child(logo(84.)).child(heading("You’re in control."))
+                .child(note(&format!("{} toggles the microphone. {} ends the task.", s.cfg_snapshot.hotkeys.toggle_notch,
+                    if s.cfg_snapshot.hide_notch { "Esc" } else { "Stop on the notch" })))
+                .child(note("Try saying “Open YouTube” or type a task."))
+                .child(el().h(12.))
+                .child(note(&format!("{}  ·  {}", s.cfg_snapshot.model_pill_label(),
+                    match selected {
+                        Some(p) if p.needs_update().is_some() => "Update needed",
+                        Some(_) => "Provider detected",
+                        None => "Choose one provider to get started",
+                    })))
+                .child(choices)
+                .child(text(s.connection_note.clone().unwrap_or_else(|| welcome_note(&s.providers)))
+                    .w(content_width.min(560.)).wrap().align(rune::Align::Center)
+                    .font(inter_style(13., 420.).lh(19.)).color(text_muted()))
+                .child(row().w_full().flex_wrap().gap(12.).center()
+                    .child(Button::new("Choose model").variant(ButtonVariant::Neutral).control_size(ControlSize::Large)
+                        .on_press(|s: &mut CompanionState| s.finish_setup(true)).build(k).key("choose-model"))
+                    .child(Button::new("Open BUA Dive").variant(ButtonVariant::Contrast).control_size(ControlSize::Large)
+                        .on_press(|s: &mut CompanionState| s.finish_setup(false)).build(k).key("finish")));
+        }
+    }
+    if window.1 < 700. || small {
+        center = col().grow(1.).shrink().min_h(0.).w_full()
+            .scroll(ScrollSpec::default()).clip_rounded(0.).child(center.py(10.));
+    }
+    let mut dots = row().w_full().h(if small { 40. } else { 68. }).center().gap(6.);
+    for i in 0..3 {
+        dots = dots.child(el().size(if page == i { 20. } else { 6. }, 6.).radius(3.)
+            .fill(if page == i { text_primary() } else { border_strong() }));
+    }
+    col().w_full().h_full().fill(bg_void())
+        .child(row().w_full().h(if small { 48. } else { 68. }).px(24.).justify_between().items_center()
+            .child(Button::new("Back").variant(ButtonVariant::GhostMuted).disabled(page == 0)
+                .on_press(move |s: &mut CompanionState| s.setup_page = Some(page.saturating_sub(1)))
+                .build(k).key("intro-back").opacity(if page == 0 { 0. } else { 1. }))
+            .child(Button::new("Skip setup").variant(ButtonVariant::GhostMuted)
+                .on_press(|s: &mut CompanionState| s.finish_setup(false)).build(k).key("intro-skip")))
+        .child(center).child(dots)
+}
+
+/// Explains the provider buttons on the welcome screen.
+fn welcome_note(providers: &[ProviderStatus]) -> String {
+    let offered = || providers.iter().filter(|p| matches!(p.kind, ProviderKind::Antigravity | ProviderKind::Codex));
+    let updates: Vec<_> = offered()
+        .filter_map(|p| Some(p.needs_update()?.message(p.kind.short_name())))
+        .collect();
+    if !updates.is_empty() {
+        updates.join("\n")
+    } else if offered().all(|p| p.installed) {
+        "Sign in with your own account.".into()
+    } else {
+        format!("{} Sign in with your own account.", crate::dependencies::INSTALL_NOTE)
+    }
+}
+
+fn build_custom_titlebar(s: &CompanionState) -> El {
+    let win_btn = |key: &'static str, ic: &'static Icon, hover_bg: Color, label: &'static str| {
+        row()
+            .key(key)
+            .w(42.0)
+            .h(34.0)
+            .center()
+            .fill(Color::TRANSPARENT)
+            .hover(hover_bg)
+            .role("button")
+            .label(label)
+            .child(icon(ic, 12.5).color(text_muted()))
+    };
+
+    let status_pill = if s.recording_hotkey {
+        row()
+            .px(8.0)
+            .py(2.0)
+            .radius(5.0)
+            .fill(text_primary().alpha(0.14))
+            .border(1.0, text_primary().alpha(0.55))
+            .child(
+                text("Recording shortcut · Press keys (Esc to cancel)")
+                    .font(inter_style(10.5, 500.0).lh(13.0))
+                    .color(text_primary()),
+            )
+    } else {
+        el()
+    };
+
+    let kill_switch = if s.live_status.running || s.voice_ui.listening {
+        row()
+            .key("titlebar-kill-switch")
+            .h(25.)
+            .px(10.)
+            .mr(8.0)
+            .gap(5.0)
+            .items_center()
+            .radius(6.0)
+            .fill(warning_color().alpha(0.12))
+            .hover(warning_color().alpha(0.22))
+            .role("button")
+            .label("Stop execution and mic")
+            .on_press(|s: &mut CompanionState| s.stop_active())
+            .child(icon(&ICON_STOP, 11.).color(warning_color()))
+            .child(
+                text("Stop")
+                    .font(inter_style(12., 560.).lh(15.))
+                    .color(warning_color()),
+            )
+    } else {
+        el()
+    };
+
+    row()
+        .key("custom-titlebar")
+        .w_full()
+        .h(34.0)
+        .fill(bg_void())
+        .items_center()
+        .child(
+            row()
+                .grow(1.0)
+                .h_full()
+                .px(12.0)
+                .gap(8.0)
+                .items_center()
+                .window_drag()
+                .child(status_pill)
+                .child(el().grow(1.0)),
+        )
+        .child(kill_switch)
+        .child(
+            win_btn("win-min", &ICON_WIN_MIN, bg_hover(), "Minimize")
+                .on_press(|_: &mut CompanionState, tx: &mut Tx| tx.minimize()),
+        )
+        .child(
+            win_btn("win-max", &ICON_WIN_MAX, bg_hover(), "Maximize")
+                .on_press(|_: &mut CompanionState, tx: &mut Tx| tx.toggle_maximized()),
+        )
+        .child(
+            win_btn("win-close", &ICON_WIN_CLOSE, Color::srgb(0xB91C1C), "Close")
+                .on_press(|s: &mut CompanionState, tx: &mut Tx| {
+                    // `close_window` skips the close-request hook, so check here as well.
+                    if !s.hide_to_tray(crate::notch::tray_ready()) {
+                        tx.close_window();
+                    }
+                }),
+        )
+}
+
+fn speech_model_banner(s: &CompanionState, k: &Kit) -> Option<El> {
+    if (s.tab == ActiveTab::Models && s.settings_page == 1) || (s.speech_installed && s.installing.is_none()) {
+        return None;
+    }
+    let model = s.speech_model.label();
+    let content = if let Some(p) = s.installing {
+        row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap(12.0)
+            .child(
+                text(format!("Installing {model} · {p}%"))
+                    .font(inter_style(12.0, 500.0).lh(15.0))
+                    .color(text_primary()),
+            )
+            .child(
+                row()
+                    .w(160.0)
+                    .h(5.0)
+                    .radius(2.5)
+                    .fill(bg_hover())
+                    .child(el().w(1.6 * p as f32).h(5.0).radius(2.5).fill(text_primary())),
+            )
+    } else {
+        row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap(12.0)
+            .child(
+                col()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(
+                        text(format!("{model} voice model not installed"))
+                            .font(inter_style(12.5, 600.0).lh(16.0))
+                            .color(text_primary()),
+                    )
+                    .child(
+                        text(
+                            s.setup_error
+                                .clone()
+                                .unwrap_or_else(|| format!("{} speech recognition on this computer ({} MB).",
+                                    s.speech_model.language_summary(), crate::install::download_mb(s.speech_model, true))),
+                        )
+                        .font(inter_style(11.5, 400.0).lh(15.0))
+                        .color(text_muted())
+                        .truncate(),
+                    ),
+            )
+            .child(
+                Button::new(&format!("Install {model}"))
+                    .variant(ButtonVariant::Contrast)
+                    .control_size(ControlSize::Small)
+                    .on_press(|s: &mut CompanionState| s.install_voice())
+                    .build(k)
+                    .key("banner-install-speech"),
+            )
+    };
+
+    Some(
+        row()
+            .w_full()
+            .px(24.0)
+            .pt(12.0)
+            .child(
+                row()
+                    .w_full()
+                    .px(14.0)
+                    .py(10.0)
+                    .radius(10.0)
+                    .fill(bg_surface())
+                    .border(1.0, border_strong())
+                    .child(content),
+            ),
+    )
+}
+
+fn startup_notice(provider: &ProviderKind, (width, height): (f32, f32)) -> El {
+    let compact = height < 440. || width < 340.;
+    let inset = if compact { 10. } else { 18. };
+    let title = format!("Starting {} CLI", provider.short_name());
+    let mut copy = col().grow(1.).shrink().min_w(0.).gap(2.)
+        .child(text(title.clone()).truncate().font(inter_style(13.5, 560.).lh(18.)).color(text_primary()));
+    if !compact {
+        copy = copy.child(text("The first launch can take a few seconds.")
+            .truncate().font(inter_style(12.5, 430.).lh(17.)).color(text_muted()));
+    }
+    row().key("cli-startup").role("status").label(title)
+        .pin(None, None, Some(inset), Some(inset))
+        .w((width - 2. * inset).clamp(0., if compact { 228. } else { 290. }))
+        .items_center().gap(12.).px(14.).py(if compact { 9. } else { 13. })
+        .fill(bg_elevated()).border(1., border_strong()).radius(13.)
+        .shadow(5., 18., bg_void().alpha(0.4))
+        .children((height >= 270.).then(|| row().size(30., 30.).radius(8.).center().fill(bg_hover())
+            .child(icon(&ICON_TERMINAL, 16.).color(accent()))))
+        .child(copy)
+}
+
+pub fn view(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
+    let k = companion_kit();
+
+    let layout = layout::Layout::new(cx.window_size());
+    let root = col().w_full().h_full();
+    if let Some(page) = s.setup_page {
+        return root.fill(bg_void())
+            .child(build_custom_titlebar(s))
+            .child(welcome(s, page, &k, cx.window_size()).grow(1.).shrink().min_h(0.));
+    }
+
+    let mut content = col().key("workspace").grow(1.).shrink().min_w(0.).h_full()
+        .fill(bg_void()).child(build_custom_titlebar(s));
+    if layout.compact {
+        content = content.child(layout::navigation(s));
+        if s.menu_open {
+            return content.child(build_sidebar(s, &k, false).w_full().grow(1.).shrink().min_h(0.));
+        }
+    }
+    if let Some(banner) = speech_model_banner(s, &k) {
+        content = content.child(banner);
+    }
+    // Keep the notification out of layout and above a docked command bar.
+    let mut notice = s.cli_starting().then(|| startup_notice(&s.cfg_snapshot.provider, cx.window_size()));
+    content = content.child(match s.tab {
+        ActiveTab::Timeline => {
+            let input = composer(s, &k, layout.stack);
+            if s.runs.is_empty() || (s.fresh_session && !s.live_status.running) {
+                layout.home(s, &k, !cx.is_reduced_motion() && cx.window_focused(), input)
+            } else {
+                col().w_full().grow(1.).shrink().min_h(0.)
+                    .child(build_timeline_pane(s, &k, layout.stack).children(notice.take()))
+                    .child(input)
+            }
+        }
+        ActiveTab::Models => build_models_pane(s, &k, layout.stack),
+        ActiveTab::Tests => build_tests_pane(s, &k),
+    }).children(notice);
+    if layout.compact {
+        root.child(content)
+    } else {
+        let glass = (cx.window_backdrop().is_active() || cfg!(target_os = "macos"))
+            && !cx.system_reduced_transparency();
+        row().w_full().h_full().child(build_sidebar(s, &k, glass)).child(content)
+    }
+}
+
+fn ultra_fast_switch(s: &CompanionState, k: &Kit, key: &'static str) -> El {
+    Switch::new(s.cfg_snapshot.ultra_fast_mode)
+        .key(key)
+        .label("Ultra-fast mode")
+        .hide_label()
+        .track_on_color(Color::srgb(0x96969E))
+        .on_toggle(CompanionState::toggle_ultra_fast)
+        .build(k)
+}
+
+fn ultra_shortcut(s: &CompanionState, k: &Kit, key: &'static str) -> El {
+    let ink = if s.cfg_snapshot.ultra_fast_mode { text_primary() } else { text_muted() };
+    // Keep the entire row inside the switch's keyboard and pointer target.
+    ultra_fast_switch(s, k, key)
+        .h(40.).px(10.).justify_end().items_center()
+        .radius(9.).hover(bg_hover())
+        .child(row().pin(Some(10.), Some(0.), None, Some(0.)).items_center().gap(10.)
+            .a11y_hidden()
+            .child(icon(&ICON_BOLT, 17.).color(ink))
+            .child(text("Ultra-fast").font(inter_style(13., 500.)).color(ink)))
+}
+
+fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
+    let brand = row().key("sidebar-brand").w_full().h(72.).px(20.).gap(9.)
+        .window_drag().items_center()
+        .child(crate::art::sidebar_mark(34.))
+        .child(text("BUA Dive").font(inter_style(18., 620.).lh(24.)).color(text_primary()))
+        .child(pill_badge(APP_SHORT_VERSION, text_muted()));
+
+    let model = row().key("sidebar-model").w_full().h(56.).px(11.).gap(8.)
+        .items_center().radius(10.).hover(bg_hover()).role("button").label("Change model")
+        .on_press(|s: &mut CompanionState| {
+            s.menu_open = false;
+            s.tab = ActiveTab::Models;
+            s.settings_page = 0;
+        })
+        .child(col().grow(1.).shrink().min_w(0.).gap(3.)
+            .child(text(s.cfg_snapshot.model_effort_label()).truncate()
+                .font(inter_style(13.5, 550.).lh(17.)).color(text_primary()))
+            .child(text(s.cfg_snapshot.provider.short_name()).truncate()
+                .font(inter_style(12., 450.).lh(16.)).color(text_dim())))
+        .child(icon(&ICON_NEXT, 14.).color(text_dim()));
+
+    let nav_item = |label: &'static str, ic: &'static Icon, tab: ActiveTab, key: &'static str| {
+        let active = s.tab == tab;
+        row()
+            .key(key).role("button").label(label)
+            .w_full().h(37.).px(12.).gap(10.).items_center().radius(9.)
+            .fill(if active { text_primary().alpha(0.08) } else { Color::TRANSPARENT })
+            .hover(text_primary().alpha(0.11))
+            .on_press(move |s: &mut CompanionState| {
+                { s.menu_open = false; }
+                if tab == ActiveTab::Timeline { s.fresh_session = false; }
+                s.tab = tab;
+            })
+            .child(icon(ic, 17.0).color(if active { text_primary() } else { text_muted() }))
+            .child(
+                text(label)
+                    .font(inter_style(14., if active { 560. } else { 450. }).lh(19.))
+                    .color(if active { text_primary() } else { text_muted() }),
+            )
+    };
+
+    let new_session = row().key("new-session-btn").role("button").label("New session")
+        .w_full().h(38.).px(12.).gap(10.).radius(10.).items_center()
+        .fill(accent().alpha(0.045)).border(1., border_strong()).hover(accent().alpha(0.11))
+        .on_press(|s: &mut CompanionState| {
+            s.menu_open = false;
+            s.tab = ActiveTab::Timeline;
+            if let Some(d) = &s.deps {
+                d.new_session_signal.store(true, Ordering::SeqCst);
+            }
+            s.fresh_session = true;
+            s.details = false;
+            s.toast = Some("Next command starts a new session. Saved memory stays available.".into());
+        })
+        .child(icon(&ICON_NEW, 17.).color(accent()))
+        .child(text("New session").font(inter_style(14., 560.)).color(accent()));
+
+    let nav = col()
+        .w_full()
+        .px(12.)
+        .gap(3.)
+        .child(new_session.mb(6.))
+        .child(nav_item("Timeline", &ICON_TIMELINE, ActiveTab::Timeline, "nav-timeline"))
+        .child(nav_item("Settings", &ICON_MODELS, ActiveTab::Models, "nav-models"));
+
+    let mut runs_list = col().w_full().gap(4.);
+    if s.runs.is_empty() {
+        runs_list = runs_list.child(text("Your tasks will appear here.")
+            .font(inter_style(13., 420.).lh(18.)).color(text_dim()).wrap().px(11.).py(6.));
+    }
+    for run in s.runs.iter().rev().take(24) {
+        let id = run.run_id.clone();
+        let selected = !s.fresh_session && s.tab == ActiveTab::Timeline && s.selected_run_id.as_ref() == Some(&id);
+        let count = run.events.iter().filter(|e| e.kind == TraceEventKind::RunStarted).count();
+        let label = if count > 1 { format!("{count} commands") } else { short_model(&run.model) };
+        let status = match run.success { Some(true) => "Completed", Some(false) => "Stopped", None => "Running" };
+        let duration = run.total_ms.map(|ms| format!("{:.1} s", ms as f64 / 1000.))
+            .unwrap_or_else(|| status.into());
+        runs_list = runs_list.child(
+            row().key(format!("run-{id}")).role("button").label(format!("{status} · {}", run.goal))
+                .w_full().px(11.).py(10.).gap(10.).radius(9.)
+                .fill(if selected { text_primary().alpha(0.065) } else { Color::TRANSPARENT })
+                .hover(text_primary().alpha(0.10))
+                .on_press(move |s: &mut CompanionState| {
+                    s.menu_open = false;
+                    s.fresh_session = false;
+                    s.selected_run_id = Some(id.clone());
+                    s.tab = ActiveTab::Timeline;
+                })
+                .child(el().size(6., 6.).mt(6.).radius(3.).fill(run_color(run.success)))
+                .child(col().grow(1.).shrink().min_w(0.).gap(4.)
+                    .child(text(run.goal.clone()).truncate().font(inter_style(13.5, 500.).lh(18.))
+                        .color(if selected { text_primary() } else { text_muted() }))
+                    .child(text(format!("{label}  ·  {duration}")).truncate()
+                        .font(inter_style(12., 420.).lh(16.)).color(text_dim()))),
+        );
+    }
+
+    let shortcut = if s.recording_hotkey {
+        "Press keys…".to_string()
+    } else {
+        s.cfg_snapshot.hotkeys.toggle_notch.replace('+', " + ")
+    };
+    let shortcut_button = row().key("footer-hotkey-recorder").w_full()
+        .h(40.).px(10.).gap(10.).radius(9.).items_center().hover(bg_hover())
+        .role("button").label("Change microphone shortcut")
+        .help("Record a new shortcut. Press Esc to cancel.")
+        .on_press(|s: &mut CompanionState| s.start_recording_hotkey())
+        .child(icon(&ICON_MIC, 17.).color(if s.voice_ui.listening { accent() } else { text_muted() }))
+        .child(text("Voice").font(inter_style(13., 500.)).color(text_muted()))
+        .child(el().grow(1.))
+        .child(row().px(7.).py(4.).radius(6.).shrink().min_w(0.)
+            .fill(text_primary().alpha(0.055)).border(1., text_primary().alpha(0.08))
+            .child(text(shortcut).font(inter_style(11.5, 500.).lh(14.)).truncate()
+                .color(if s.recording_hotkey { accent() } else { text_muted() })));
+
+    let ultra_button = ultra_shortcut(s, k, "sidebar-ultra-fast").w_full();
+
+    let feedback_button = row().key("sidebar-feedback").w_full()
+        .h(36.).px(10.).gap(9.).radius(9.).items_center().hover(bg_hover())
+        .role("button").label("Feedback / Complaints")
+        .help("Open the BUA Dive feedback & complaints form in your default browser.")
+        .on_press(|s: &mut CompanionState| {
+            s.menu_open = false;
+            if s.deps.is_some() {
+                if let Err(err) = buadive_cursor::AppCatalog::open_url(FEEDBACK_FORM_URL) {
+                    s.toast = Some(format!("Couldn't open feedback form: {err}"));
+                } else {
+                    s.toast = Some("Opened Feedback / Complaints form in your browser.".into());
+                }
+            } else {
+                s.toast = Some("Opened Feedback / Complaints form in your browser.".into());
+            }
+        })
+        .child(icon(&ICON_FEEDBACK, 15.5).color(text_muted()))
+        .child(text("Feedback / Complaints").truncate().font(inter_style(12.5, 500.).lh(16.)).color(text_muted()))
+        .child(el().grow(1.))
+        .child(icon(&ICON_EXTERNAL, 13.).color(text_dim()));
+
+    let mut footer = col().w_full().px(12.).pt(8.).pb(12.).gap(5.)
+        .border_sides([1., 0., 0., 0.], text_primary().alpha(0.07));
+    if crate::updates::ready() {
+        footer = footer.child(Button::new("Update ready")
+            .on_press(|s: &mut CompanionState| {
+                s.menu_open = false;
+                s.tab = ActiveTab::Models;
+                s.settings_page = 4;
+            }).build(k).key("show-updates"));
+    }
+    let footer = footer.child(ultra_button).child(shortcut_button).child(model).child(feedback_button);
+
+    let sidebar = if blurred && cfg!(target_os = "macos") {
+        col().fill(bg_sidebar().alpha(0.90)).system_material(rune::SystemMaterial::Sidebar)
+    } else if blurred {
+        col().fill(bg_sidebar().alpha(0.88))
+    } else {
+        col().gradient(bg_surface(), bg_sidebar())
+    };
+    sidebar
+        .key("sidebar")
+        .w(layout::SIDEBAR)
+        .h_full()
+        .border_sides([0., 1., 0., 0.], text_primary().alpha(0.075))
+        .child(brand)
+        .child(nav)
+        .child(text("Recent activity").px(23.).pt(24.).pb(9.)
+            .font(inter_style(12.5, 520.).lh(17.)).color(text_dim()))
+        .child(
+            runs_list
+                .px(12.)
+                .grow(1.0)
+                .shrink()
+                .min_h(0.0)
+                .scroll(ScrollSpec::default()).clip_rounded(0.),
+        )
+        .child(footer)
+}
+
+fn composer(s: &CompanionState, k: &Kit, stack: bool) -> El {
+    let mic_skin = if s.voice_ui.listening {
+        ButtonSkin::for_variant(k, ButtonVariant::Neutral)
+            .fill(success_color().alpha(0.12)).ink(success_color()).icon(success_color())
+    } else {
+        ButtonSkin::for_variant(k, ButtonVariant::GhostMuted).icon(text_muted()).ink(text_muted())
+    };
+
+    let input = TextInput::new(&s.goal_edit)
+        .width(None)
+        .height(38.).plain().text_style(inter_style(15., 440.).lh(22.))
+        .placeholder(if s.live_status.running { "Add a correction…" } else { "Describe a task…" })
+        .on_edit(|s: &mut CompanionState| &mut s.goal_edit)
+        .on_change(|s: &mut CompanionState, _| s.handle_goal_changed())
+        .on_submit(|s: &mut CompanionState, _| s.submit_goal())
+        .label("Command prompt")
+        .build(k);
+
+    let action = if s.live_status.running { "Send" } else { "Run" };
+    let run_btn = IconButton::new(&ICON_RUN)
+        .control_size(ControlSize::ExtraLarge)
+        .side(38.)
+        .skin(ButtonSkin::for_variant(k, ButtonVariant::Contrast).icon(k.c.icon_contrast))
+        .label(action)
+        .help(action)
+        .on_press(|s: &mut CompanionState| s.submit_goal())
+        .build(k)
+        .radius(19.)
+        .key("btn-run");
+
+    let voice = if s.voice_ui.listening { "Listening" } else { "Voice" };
+    let mic_btn = if stack {
+        IconButton::new(&ICON_MIC)
+            .control_size(ControlSize::ExtraLarge)
+            .side(38.)
+            .skin(mic_skin)
+            .label(voice)
+            .help(voice)
+            .on_press(|s: &mut CompanionState| s.toggle_voice())
+            .build(k)
+            .radius(19.)
+    } else {
+        Button::new(voice)
+            .icon(&ICON_MIC)
+            .control_size(ControlSize::Large)
+            .skin(mic_skin)
+            .on_press(|s: &mut CompanionState| s.toggle_voice())
+            .build(k)
+            .radius(14.)
+    }.key("btn-voice");
+
+    let (run_btn, mic_btn) = (run_btn.press_scale(0.96), mic_btn.press_scale(0.96));
+    let mut top_row = row()
+        .w_full()
+        .gap(8.0)
+        .items_center();
+    let field = if stack && s.live_status.running {
+        top_row = top_row.child(el().grow(1.));
+        Some(input)
+    } else {
+        top_row = top_row.child(el().grow(1.).shrink().min_w(0.).child(input));
+        None
+    };
+    top_row = top_row.child(mic_btn).child(run_btn);
+
+    if s.live_status.running {
+        let stop_btn = Button::new("Stop")
+            .icon(&ICON_STOP)
+            .skin(ButtonSkin::for_variant(k, ButtonVariant::Neutral)
+                .fill(warning_color().alpha(0.12)).ink(warning_color()).icon(warning_color()))
+            .control_size(ControlSize::Large)
+            .on_press(|s: &mut CompanionState| s.stop_active())
+            .build(k)
+            .key("btn-stop");
+        top_row = top_row.child(stop_btn);
+    }
+
+    // The harness may retain its cold-start label after the first token.
+    // Only the selected provider's live startup guard owns that notification.
+    let message = if s.live_status.running {
+        let status = &s.live_status.status_text;
+        let startup = ProviderKind::all_byos().iter()
+            .filter_map(buadive_providers::ProviderEngine::cli_startup_label)
+            .any(|label| label == status.as_str());
+        (!startup).then_some(status)
+    }
+        else if !s.voice_ui.partial_transcript.is_empty() { Some(&s.voice_ui.partial_transcript) }
+        else { s.toast.as_ref() };
+    let mut panel = col().w_full().px(28.).pb(26.).pt(14.).gap(10.).fill(bg_void());
+    if let Some(ref net_msg) = s.live_status.network_prompt {
+        let badge = s
+            .live_status
+            .network_badge
+            .as_deref()
+            .unwrap_or("Network notice");
+        panel = panel.child(
+            row()
+                .w_full()
+                .px(12.)
+                .py(8.)
+                .gap(8.)
+                .items_center()
+                .fill(bg_surface())
+                .radius(10.)
+                .border(1., border_strong())
+                .child(
+                    text(badge.to_string())
+                        .font(inter_style(11.5, 650.))
+                        .color(Color::srgb(0xFBBF24)),
+                )
+                .child(
+                    text(net_msg.clone())
+                        .grow(1.)
+                        .shrink()
+                        .min_w(0.)
+                        .font(inter_style(12., 450.))
+                        .color(text_muted())
+                        .truncate(),
+                ),
+        );
+    }
+    if let Some(ref lens_label) = s.active_lens_label {
+        panel = panel.child(
+            row()
+                .w_full()
+                .px(12.)
+                .py(7.)
+                .gap(8.)
+                .items_center()
+                .justify_between()
+                .fill(bg_surface())
+                .radius(10.)
+                .border(1., border_strong())
+                .child(
+                    text(lens_label.clone())
+                        .grow(1.)
+                        .shrink()
+                        .min_w(0.)
+                        .font(inter_style(11.8, 550.))
+                        .color(text_muted())
+                        .truncate(),
+                )
+                .child(
+                    Button::new("Clear")
+                        .variant(ButtonVariant::GhostMuted)
+                        .control_size(ControlSize::Small)
+                        .on_press(|s: &mut CompanionState| s.clear_lens())
+                        .build(k)
+                        .key("btn-clear-lens"),
+                ),
+        );
+    }
+    if s.live_status.running && !s.live_status.thinking_text.is_empty()
+        && !s.live_status.thinking_text.starts_with("First-time CLI startup · ") {
+        panel = panel.child(text(format!("Thinking  ·  {}", s.live_status.thinking_text))
+            .font(inter_style(13., 500.)).color(text_primary()).truncate());
+    }
+    if let Some(msg) = message {
+        panel = panel.child(text(msg.clone()).font(inter_style(13., 440.).lh(18.)).color(text_muted()).truncate().help(msg.clone()));
+    }
+    if stack {
+        panel = panel.px(12.).pb(12.);
+    }
+    if let Some(input) = field {
+        top_row = col().w_full().gap(8.).child(input).child(top_row);
+    }
+    let frame = top_row.key("composer-frame").pl(16.).pr(9.).py(9.)
+        .fill(bg_elevated()).radius(28.)
+        .border(1., if s.goal_edit.focused { accent().alpha(0.8) } else { border_strong() });
+    panel.child(frame)
+}
+
+fn build_timeline_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
+    let selected = s
+        .selected_run_id
+        .as_deref()
+        .and_then(|id| s.runs.iter().find(|r| r.run_id == id))
+        .or_else(|| s.runs.last());
+
+    let Some(run) = selected else { return el() };
+
+    let run_id = run.run_id.clone();
+    let json_id = run_id.clone();
+    let state = match run.success { Some(true) => "Completed", Some(false) => "Stopped", None => "Running" };
+    let is_latest = s.runs.last().is_some_and(|l| l.run_id == run.run_id);
+    let shown_model = if is_latest && run.model != s.cfg_snapshot.model {
+        format!("{} (next: {})", short_model(&run.model), s.cfg_snapshot.model_display_name())
+    } else {
+        short_model(&run.model)
+    };
+    let inset = if stack { 16. } else { 32. };
+    let duration = run.total_ms.map(|ms| format!("  ·  {:.2} s", ms as f64 / 1000.)).unwrap_or_default();
+    let description = col().grow(1.).shrink().min_w(0.).gap(9.)
+        .child(text(run.goal.clone()).font(inter_style(24., 590.).lh(30.)).color(text_primary())
+            .truncate().help(run.goal.clone()))
+        .child(row().w_full().gap(8.).items_center()
+            .child(el().size(7., 7.).radius(4.).fill(run_color(run.success)))
+            .child(text(state).font(inter_style(13., 500.)).color(run_color(run.success)))
+            .child(text(format!("·  {shown_model}{duration}")).truncate().grow(1.).shrink().min_w(0.)
+                .font(inter_style(13., 430.)).color(text_dim())));
+    let actions = row().gap(5.).items_center().flex_wrap()
+        .child(Button::new(if s.details {"Summary"} else {"Details"})
+            .variant(ButtonVariant::Neutral).on_press(|s: &mut CompanionState| s.details = !s.details).build(k).key("details"))
+        .child(Button::new("Copy run").help("Copy run as Markdown").icon(&ICON_COPY).variant(ButtonVariant::GhostMuted)
+            .on_press(move |s: &mut CompanionState| {
+                if let Some(r) = s.runs.iter().find(|r| r.run_id == run_id) { s.copy_text(&r.to_markdown(), "Markdown"); }
+            }).build(k).key("copy-md"))
+        .child(Button::new("Copy data").help("Copy run as JSON").variant(ButtonVariant::GhostMuted)
+            .on_press(move |s: &mut CompanionState| {
+                if let Some(r) = s.runs.iter().find(|r| r.run_id == json_id) { s.copy_text(&r.to_json_pretty(), "run data"); }
+            }).build(k).key("copy-json"));
+
+    let header = if stack {
+        col().gap(12.).child(description.w_full()).child(actions.w_full())
+    } else {
+        row().gap(16.).items_center().child(description).child(actions)
+    }.w_full().px(inset).pt(14.).pb(22.);
+
+    let mut feed = col().w_full().px(inset).pb(14.).gap(if s.details { 12. } else { 0. });
+    for (idx, ev) in run.events.iter().enumerate().rev() {
+        if !s.details {
+            let (label, body) = match ev.kind {
+                TraceEventKind::RunStarted => ("You", ev.content.trim_start_matches("Goal: ")),
+                TraceEventKind::ContextHandoff => ("Handoff", ev.content.as_str()),
+                TraceEventKind::WordSteer => ("Update", ev.content.split(" | New:").next()
+                    .unwrap_or_default().trim_start_matches("Full: ").trim_matches('"')),
+                TraceEventKind::ModelThought if ev.title == "Plan Thought" => ("Thinking", ev.content.as_str()),
+                TraceEventKind::ToolResult => ("Action", ev.content.as_str()),
+                TraceEventKind::Error => ("Error", ev.content.as_str()),
+                TraceEventKind::RunCompleted => ("Done", ev.content.as_str()),
+                TraceEventKind::RunCancelled => ("Stopped", ev.content.as_str()),
+                _ => continue,
+            };
+            let tone = match ev.kind {
+                TraceEventKind::RunCompleted => success_color(),
+                TraceEventKind::RunCancelled | TraceEventKind::Error => warning_color(),
+                TraceEventKind::WordSteer | TraceEventKind::RunStarted => accent(),
+                _ => text_muted(),
+            };
+            let mut title = row().w_full().items_center().gap(10.)
+                .child(text(label).font(inter_style(13., 530.).lh(18.)).color(tone));
+            if let Some(ms) = ev.duration_ms {
+                title = title.child(text(format!("{ms} ms")).font(inter_style(12., 420.)).color(text_dim()));
+            }
+            let marker = col().w(14.).items_center().gap(5.).pt(3.)
+                .child(el().size(12., 12.).radius(6.).fill(tone.alpha(0.13)).center()
+                    .child(el().size(6., 6.).radius(3.).fill(tone)))
+                .child(el().w(1.).grow(1.).fill(border_strong()));
+            feed = feed.child(row().key(format!("event-{}", ev.id)).w_full()
+                .gap(14.).items_stretch().child(marker)
+                .child(col().grow(1.).shrink().min_w(0.).gap(5.).pb(23.)
+                    .child(title)
+                    .child(text(body.to_owned()).w_full().wrap()
+                        .font(inter_style(15., 420.).lh(22.)).color(text_primary()))));
+            continue;
+        }
+        let (tone, tag) = match ev.kind {
+            TraceEventKind::ContextHandoff => (text_primary(), "Handoff"),
+            TraceEventKind::ReadinessCheck => (text_muted(), "Ready"),
+            TraceEventKind::LocalDecision => (text_primary(), "Local"),
+            TraceEventKind::WordSteer | TraceEventKind::UserUtterance => (text_primary(), "Voice or text"),
+            TraceEventKind::DomChangeSteer => (text_primary(), "Screen change"),
+            TraceEventKind::DomSnapshot => (text_muted(), "Screen snapshot"),
+            TraceEventKind::ModelThought => (text_primary(), "Thought"),
+            TraceEventKind::StreamAction => (text_primary(), "Stream"),
+            TraceEventKind::ToolCall => (text_primary(), "Tool call"),
+            TraceEventKind::ToolResult => (text_primary(), "Result"),
+            TraceEventKind::Verification => (text_primary(), "Verification"),
+            TraceEventKind::LensSelection => (text_primary(), "Lens"),
+            TraceEventKind::Error => (warning_color(), "Error"),
+            TraceEventKind::RunCompleted => (success_color(), "Completed"),
+            TraceEventKind::RunCancelled => (warning_color(), "Cancelled"),
+            _ => (text_muted(), "Info"),
+        };
+
+        let event_id = ev.id.clone();
+        let copy_lbl = format!("Step {} {}", ev.step, tag);
+        let time_str = ev.timestamp.format("%H:%M:%S%.3f").to_string();
+
+        let mut card_inner = col()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .px(16.)
+            .py(14.)
+            .gap(10.)
+            .child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .items_center()
+                    .flex_wrap()
+                    .child(pill_badge(&format!("Step {} · {}", ev.step, tag), tone))
+                    .child(if stack {
+                        el().grow(1.)
+                    } else {
+                        text(ev.title.clone()).help(ev.title.clone())
+                            .font(inter_style(13., 550.).lh(17.)).color(text_primary())
+                            .truncate().grow(1.).shrink().min_w(0.)
+                    })
+                    .child(
+                        text(match ev.duration_ms {
+                            Some(ms) => format!("{} ms  ·  {}", ms, time_str),
+                            None => time_str,
+                        })
+                        .font(inter_style(11.0, 400.0).lh(14.0))
+                        .color(text_dim()),
+                    )
+                    .child(
+                        Button::new("Copy")
+                            .variant(ButtonVariant::GhostMuted)
+                            .control_size(ControlSize::Small)
+                            .on_press(move |s: &mut CompanionState| {
+                                if let Some(ev) = s.runs.iter().flat_map(|r| &r.events).find(|e| e.id == event_id) {
+                                    s.copy_text(&ev.to_markdown(), &copy_lbl);
+                                }
+                            })
+                            .build(k)
+                            .key(format!("copy-ev-{idx}")),
+                    ),
+            );
+
+        if stack {
+            card_inner = card_inner.child(text(ev.title.clone()).w_full().wrap()
+                .font(inter_style(14., 550.).lh(19.)).color(text_primary()));
+        }
+        if let Some(ref args) = ev.tool_args {
+            let pretty = serde_json::to_string_pretty(args).unwrap_or_default();
+            card_inner = card_inner.child(code_block(&pretty, text_primary()));
+        }
+
+        if !ev.content.trim().is_empty() {
+            let is_code = matches!(
+                ev.kind,
+                TraceEventKind::DomSnapshot | TraceEventKind::DomChangeSteer
+            );
+            if is_code {
+                card_inner = card_inner.child(code_block(ev.content.trim(), text_muted()));
+            } else {
+                card_inner = card_inner.child(
+                    text(ev.content.trim().to_string())
+                        .font(inter_style(14., 420.).lh(20.))
+                        .color(text_primary().alpha(0.9))
+                        .wrap(),
+                );
+            }
+        }
+
+        let card = row()
+            .key(format!("ev-card-{}", ev.id))
+            .w_full()
+            .radius(13.)
+            .fill(bg_surface())
+            .border(1., border_subtle())
+            .child(card_inner);
+
+        feed = feed.child(card);
+    }
+
+    col()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .w_full()
+        .child(header)
+        .child(
+            feed.key(format!("feed-{}-{}", run.run_id, s.details)).grow(1.0)
+                .shrink()
+                .min_h(0.0)
+                .scroll(ScrollSpec::default()).clip_rounded(0.),
+        )
+}
+
+fn provider_button(s: &CompanionState, p: &ProviderStatus, k: &Kit, prefix: &str) -> El {
+    let kind = p.kind.clone();
+    if kind.is_byok() {
+        let pk = kind.clone();
+        return Button::new("Configure API")
+            .variant(ButtonVariant::Neutral)
+            .on_press(move |s: &mut CompanionState| {
+                let id = s.cfg_snapshot.account_id(&pk);
+                s.choose_account(pk.clone(), id);
+                s.settings_page = 0;
+            })
+            .build(k)
+            .key(format!("{prefix}-{}", p.id));
+    }
+    if let Some(old) = p.needs_update() {
+        let label = if prefix == "welcome" {
+            format!("Copy {} update command", kind.short_name())
+        } else {
+            "Copy update command".to_string()
+        };
+        let command = old.update_command.clone();
+        return Button::new(label)
+            .variant(ButtonVariant::Neutral)
+            .on_press(move |s: &mut CompanionState| {
+                s.copy_text(&command, "update command");
+                // The welcome screen has no toast.
+                s.connection_note = s.toast.as_ref().map(|t| format!("{t}. Run it in a terminal: {command}"));
+            })
+            .build(k)
+            .key(format!("{prefix}-update-{}", p.id));
+    }
+    let installed = p.installed;
+    let is_signed_in = p.signed_in == Some(true);
+    let verb = if s.connecting.as_ref() == Some(&kind) {
+        if s.logging_out { "Signing out…" } else if installed { "Signing in…" } else { "Installing…" }
+    } else if is_signed_in {
+        "Signed in"
+    } else if installed {
+        "Sign in"
+    } else if crate::dependencies::package(&kind).is_some() {
+        "Install"
+    } else {
+        "Setup guide"
+    };
+    let label = if prefix == "welcome" {
+        format!("{verb}  ·  {}", kind.short_name())
+    } else {
+        verb.to_string()
+    };
+    Button::new(label)
+        .variant(if is_signed_in { ButtonVariant::GhostMuted } else { ButtonVariant::Neutral })
+        .disabled(is_signed_in || s.connecting.is_some() || s.discovering_providers || s.live_status.running)
+        .on_press(move |s: &mut CompanionState| s.connect_provider(kind.clone(), installed, false))
+        .build(k)
+        .key(format!("{prefix}-{}", p.id))
+}
+
+fn voice_setup(s: &CompanionState, k: &Kit) -> El {
+    let mut panel = col().w_full().gap(12.).items_center();
+    let model = s.speech_model.label();
+    if let Some(p) = s.installing {
+        return panel.child(field_label(&format!("Installing {model}  ·  {p}%")))
+            .child(row().w(280.).h(5.).radius(2.5).fill(bg_hover())
+                .child(el().w(2.8 * p as f32).h(5.).radius(2.5).fill(text_primary())));
+    }
+    if s.voice_ui.ready && s.speech_installed {
+        panel = panel.child(field_label(&format!("{} is ready on this computer.", s.voice_ui.backend_label)));
+        // Give existing Dive 2 users on Moonshine a direct 1-click upgrade button to Cohere Transcribe 2 Nano!
+        if s.speech_model == SpeechModel::Moonshine && SpeechModel::Cohere2Nano.installed_path().is_none() {
+            let dll_ok = s.cfg_snapshot.voice.transcribe_dll_path.contains("voice-0.6")
+                || s.voice_ui.backend_label.contains("0.6.");
+            let runtime_ready = std::path::Path::new(&s.cfg_snapshot.voice.transcribe_dll_path).is_file()
+                && std::path::Path::new(&s.cfg_snapshot.voice.vad_model_path).is_file()
+                && dll_ok;
+            let mb = crate::install::download_mb(SpeechModel::Cohere2Nano, runtime_ready);
+            panel = panel
+                .child(
+                    Button::new(&format!("Install Cohere 2 Nano  ·  {mb} MB"))
+                        .variant(ButtonVariant::Contrast)
+                        .control_size(ControlSize::Regular)
+                        .on_press(|s: &mut CompanionState| {
+                            s.choose_speech_model(SpeechModel::Cohere2Nano);
+                            s.install_voice();
+                        })
+                        .build(k)
+                        .key("upgrade-cohere2"),
+                )
+                .child(field_label("Cohere supports 14 languages and runs locally."));
+        }
+        return panel;
+    }
+    if s.voice_ui.last_error.is_none() && (s.voice_ui.backend_label.starts_with("Initializing")
+        || s.voice_ui.backend_label.starts_with("Loading")) {
+        return panel.child(field_label("Checking speech files…"));
+    }
+    if let Some(error) = &s.setup_error {
+        panel = panel.child(text(error.clone()).w_full().max_w(440.).wrap().color(warning_color()));
+    }
+    let runtime_ready = std::path::Path::new(&s.cfg_snapshot.voice.transcribe_dll_path).is_file()
+        && std::path::Path::new(&s.cfg_snapshot.voice.vad_model_path).is_file();
+    let label = if s.setup_error.is_some() {
+        format!("Retry {model} download")
+    } else {
+        format!("Download  ·  {} MB", crate::install::download_mb(s.speech_model, runtime_ready))
+    };
+    panel.child(Button::new(&label)
+        .variant(ButtonVariant::Contrast).control_size(ControlSize::Large)
+        .on_press(|s: &mut CompanionState| s.install_voice()).build(k).key("install-voice"))
+        .child(field_label(&format!(
+            "{model} ({}) with voice detection and speech libraries",
+            s.speech_model.quant_label()
+        )))
+}
+
+fn build_models_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
+    let inset = if stack { 16. } else { 32. };
+    let mut actions = row().gap(8.).items_center();
+    if matches!(s.settings_page, 0 | 3) {
+        actions = actions.child(Button::new(if s.discovering_providers { "Refreshing…" } else { "Refresh models" })
+            .disabled(s.discovering_providers).variant(ButtonVariant::GhostMuted)
+            .on_press(|s: &mut CompanionState| s.trigger_provider_discovery(true))
+            .build(k).key("btn-discover"));
+    }
+    actions = actions.child(Button::new("Save").variant(ButtonVariant::Contrast)
+        .control_size(ControlSize::Large)
+        .on_press(|s: &mut CompanionState| {
+            s.commit_config(true);
+            if s.toast.is_none() {
+                s.toast = Some("Saved settings".into());
+            }
+        })
+        .build(k).key("btn-save"));
+    let header = row().w_full().items_center().justify_between().flex_wrap().gap(8.)
+        .child(text("Settings").font(inter_style(25., 590.).lh(32.)).color(text_primary()))
+        .child(actions);
+
+    let mut tabs = row().key("settings-section").w_full().flex_wrap().gap(if stack { 2. } else { 10. })
+        .border_sides([0., 0., 1., 0.], border_subtle());
+    for (idx, label) in ["Model", "Voice", "Controls", "Providers", "Updates"].into_iter().enumerate() {
+        let active = s.settings_page == idx;
+        tabs = tabs.child(row().key(format!("settings-page-{idx}")).role("button").label(label)
+            .px(if stack { 7. } else { 10. }).h(39.).center()
+            .hover(text_primary().alpha(0.045))
+            .border_sides([0., 0., 2., 0.], if active { accent() } else { Color::TRANSPARENT })
+            .on_press(move |s: &mut CompanionState| s.settings_page = idx)
+            .child(text(label).font(inter_style(if stack { 12.5 } else { 14. }, if active { 560. } else { 450. }))
+                .color(if active { accent() } else { text_muted() })));
+    }
+    let mut overlays = Vec::new();
+    let page = match s.settings_page {
+            1 => col().w_full().gap(16.).child(voice_settings(s, k, stack, &mut overlays)).child(voice_setup(s,k))
+                .child(Button::new("Review setup").variant(ButtonVariant::GhostMuted)
+                    .on_press(|s: &mut CompanionState| {s.intro_seconds = 3.; s.setup_page = Some(0);})
+                    .build(k).key("review-setup")),
+            2 => control_settings(s, k, stack),
+            3 => provider_settings(s, k, stack),
+            4 => {
+                let ready = crate::updates::ready();
+                let busy = s.live_status.running || s.voice_ui.listening || s.test_running || s.connecting.is_some() || s.installing.is_some() || s.onejev_installing.is_some() || s.reflex_installing.is_some() || s.ultra_fast_installing.is_some();
+                section_card("App updates", col().w_full().gap(16.)
+                    .child(row().w_full().items_center().gap(12.)
+                        .child(crate::art::sidebar_mark(30.))
+                        .child(text("BUA Dive").font(inter_style(16., 560.)).color(text_primary()))
+                        .child(pill_badge(concat!("Version ", env!("CARGO_PKG_VERSION")), text_muted())))
+                    .child(field_label(if s.checking { "Checking GitHub…" } else { &s.update_status }))
+                    .child(field_label(if ready && busy { "Finish your task and turn off the microphone to restart." }
+                        else { "BUA Dive checks every six hours and installs updates when you quit." }))
+                    .child(row().child(Button::new(if ready { "Install and restart" } else { "Check now" })
+                        .disabled(s.checking || (ready && busy)).variant(ButtonVariant::Contrast)
+                        .on_press(|s: &mut CompanionState| if crate::updates::ready() {s.restart_for_update()} else {s.check_updates()})
+                        .build(k).key("check-updates"))))
+            }
+            _ => model_settings(s, k, stack, &mut overlays),
+        };
+    let body = col().key(format!("settings-content-{}", s.settings_page)).w_full()
+        .grow(1.).shrink().min_h(0.).scroll(ScrollSpec::default()).clip_rounded(0.).px(inset).py(20.)
+        .items_center().child(page.w_full().max_w(960.));
+    col().grow(1.).shrink().min_h(0.).w_full()
+        .child(col().px(inset).pt(12.).gap(12.).w_full().child(header).child(tabs))
+        .child(body)
+        .children(s.toast.as_ref().map(|t| text(t.clone()).font(inter_style(13., 450.)).color(text_muted())
+            .px(inset).py(10.).w_full().truncate().help(t.clone())))
+        .children(overlays)
+}
+
+fn model_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<El>) -> El {
+    let label_column = || if stack { col().w_full() } else { col().grow(1.).shrink().min_w(0.) };
+    let active_provider = s.providers.iter().find(|p| p.kind == s.cfg_snapshot.provider);
+    let provider_models: Vec<ModelInfo> = active_provider
+        .map(|p| p.models.clone())
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| fallback_models(&s.cfg_snapshot.provider));
+    let mut supported_efforts: Vec<ReasoningEffort> = if matches!(
+        s.cfg_snapshot.provider,
+        ProviderKind::AnthropicByok | ProviderKind::FreebuffByok
+    ) {
+        Vec::new()
+    } else {
+        let model_efforts = provider_models
+            .iter()
+            .find(|m| m.id == s.cfg_snapshot.model)
+            .map(|m| {
+                m.supported_efforts
+                    .iter()
+                    .filter_map(|e| ReasoningEffort::from_str_loose(e))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        if !model_efforts.is_empty() {
+            model_efforts
+        } else if s.cfg_snapshot.provider.is_byok() {
+            active_provider
+                .map(|p| {
+                    p.effort_levels
+                        .iter()
+                        .filter_map(|e| ReasoningEffort::from_str_loose(e))
+                        .collect()
+                })
+                .unwrap_or_else(|| {
+                    vec![
+                        ReasoningEffort::None,
+                        ReasoningEffort::Low,
+                        ReasoningEffort::Medium,
+                        ReasoningEffort::High,
+                        ReasoningEffort::XHigh,
+                    ]
+                })
+        } else if provider_models.iter().any(|m| m.id == s.cfg_snapshot.model) {
+            Vec::new()
+        } else {
+            active_provider
+                .map(|p| {
+                    p.effort_levels
+                        .iter()
+                        .filter_map(|e| ReasoningEffort::from_str_loose(e))
+                        .collect()
+                })
+                .unwrap_or_else(|| {
+                    vec![
+                        ReasoningEffort::None,
+                        ReasoningEffort::Low,
+                        ReasoningEffort::Medium,
+                        ReasoningEffort::High,
+                        ReasoningEffort::XHigh,
+                    ]
+                })
+        }
+    };
+    if !supported_efforts.is_empty() && !supported_efforts.contains(&ReasoningEffort::None) {
+        supported_efforts.insert(0, ReasoningEffort::None);
+    }
+    let effort_labels: Vec<&'static str> = supported_efforts.iter().map(|e| e.label()).collect();
+    let effort_idx = supported_efforts
+        .iter()
+        .position(|e| *e == s.cfg_snapshot.reasoning_effort)
+        .unwrap_or(0);
+
+    let providers = Select::options("provider-picker", ProviderKind::all().iter()
+        .map(|p| SelectOption::new(p.id(), p.short_name())))
+        .label("Provider").current(Some(s.cfg_snapshot.provider.id()))
+        .appearance(SelectAppearance::Field).fill().match_trigger_width().control_size(ControlSize::Large)
+        .open_state(&s.provider_picker, |s: &mut CompanionState| &mut s.provider_picker)
+        .on_choose(|s: &mut CompanionState, value, _| {
+            if let Some(kind) = ProviderKind::all().iter().find(|p| p.id() == value) {
+                s.choose_account(kind.clone(), s.cfg_snapshot.account_id(kind));
+            }
+        })
+        .build(k, overlays);
+
+    let models = Select::options("model-picker", provider_models.iter()
+        .map(|m| SelectOption::new(m.id.clone(), m.name.clone())))
+        .label("Model").placeholder("Custom model").current(Some(&s.cfg_snapshot.model))
+        .appearance(SelectAppearance::Field).fill().match_trigger_width().control_size(ControlSize::Large)
+        .open_state(&s.model_picker, |s: &mut CompanionState| &mut s.model_picker)
+        .on_choose(move |s: &mut CompanionState, value, _| {
+            let Some(model) = provider_models.iter().find(|m| m.id == value) else { return };
+            s.cfg_snapshot.model = model.id.clone();
+            s.model_edit = TextEdit::new(&model.id);
+            let effort = s.cfg_snapshot.reasoning_effort;
+            if effort != ReasoningEffort::None
+                && !model.supported_efforts.iter().any(|e| e.eq_ignore_ascii_case(effort.as_str()))
+            {
+                if let Some(first) = model.supported_efforts.iter().find_map(|e| ReasoningEffort::from_str_loose(e)) {
+                    s.cfg_snapshot.reasoning_effort = first;
+                }
+            }
+            s.commit_config(true);
+            s.prewarm_selected_provider();
+        }).build(k, overlays);
+
+    let reflex_status = buadive_providers::discover_local_reflex();
+    let onejev_status = buadive_providers::discover_onejev();
+    let speed = ultra_fast_card(s, k, stack, &reflex_status, &onejev_status);
+
+    let (execution, local_models) = {
+        let mut options = col().w_full().gap(12.0);
+        if s.cfg_snapshot.provider == ProviderKind::Codex {
+            options = options.child(toggle_row(
+                "Codex Fast mode",
+                "Request priority processing for supported models. This uses more credits. Turn off to follow your terminal settings.",
+                s.cfg_snapshot.codex_fast,
+                "sw-codex-fast",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.codex_fast = !s.cfg_snapshot.codex_fast;
+                    s.commit_config(true);
+                },
+                k,
+            ));
+        }
+        if s.cfg_snapshot.provider.supports_cli_isolation() {
+            options = options.child(toggle_row(
+                "Skip personal extensions",
+                "Skip skills, connected tools and hooks in Codex or use Claude Code safe mode. Terminal settings stay unchanged.",
+                s.cfg_snapshot.cli_isolation,
+                "sw-cli-isolation",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.cli_isolation = !s.cfg_snapshot.cli_isolation;
+                    s.commit_config(true);
+                    s.reset_session();
+                },
+                k,
+            ));
+        }
+        let reflex_row = if let Some(p) = s.reflex_installing {
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(12.0)
+                .child(
+                    text(format!("Installing Dive Reflex 0.6B · {p}%"))
+                        .font(inter_style(12.5, 500.0).lh(16.0))
+                        .color(text_primary()),
+                )
+                .child(
+                    row()
+                        .w(140.0)
+                        .h(5.0)
+                        .radius(2.5)
+                        .fill(bg_hover())
+                        .child(el().w(1.4 * p as f32).h(5.0).radius(2.5).fill(text_primary())),
+                )
+        } else if reflex_status.model_path.is_none() {
+            let sub = s.reflex_error.clone().unwrap_or_else(|| {
+                format!(
+                    "Guarded offline CPU reflex for instant routine desktop commands. Download size is {} MB.",
+                    crate::install::reflex_download_mb()
+                )
+            });
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(12.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text("Dive Reflex 0.6B")
+                                .font(inter_style(12.5, 500.0).lh(16.0))
+                                .color(text_primary()),
+                        )
+                        .child(
+                            text(sub)
+                                .font(inter_style(11.5, 400.0).lh(15.0))
+                                .color(text_muted())
+                                .wrap(),
+                        ),
+                )
+                .child(
+                    Button::new("Install Reflex")
+                        .variant(ButtonVariant::Contrast)
+                        .control_size(ControlSize::Small)
+                        .on_press(|s: &mut CompanionState| s.install_reflex())
+                        .build(k)
+                        .key("btn-install-reflex"),
+                )
+        } else {
+            let summary = reflex_status.summary();
+            toggle_row(
+                "Dive Reflex 0.6B",
+                &summary,
+                s.cfg_snapshot.local_reflex_enabled,
+                "sw-local-reflex",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.local_reflex_enabled = !s.cfg_snapshot.local_reflex_enabled;
+                    s.commit_config(true);
+                },
+                k,
+            )
+        };
+        let onejev_row = if let Some(p) = s.onejev_installing {
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(12.0)
+                .child(
+                    text(format!("Installing OneJev-0.8B (Vision + Text) · {p}%"))
+                        .font(inter_style(12.5, 500.0).lh(16.0))
+                        .color(text_primary()),
+                )
+                .child(
+                    row()
+                        .w(140.0)
+                        .h(5.0)
+                        .radius(2.5)
+                        .fill(bg_hover())
+                        .child(el().w(1.4 * p as f32).h(5.0).radius(2.5).fill(text_primary())),
+                )
+        } else if !onejev_status.is_installed() {
+            let sub = s.onejev_error.clone().unwrap_or_else(|| {
+                format!(
+                    "Filter side conversations and verify screenshots locally. Download size is {} MB.",
+                    crate::install::onejev_download_mb()
+                )
+            });
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(12.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text("OneJev 0.8B")
+                                .font(inter_style(12.5, 500.0).lh(16.0))
+                                .color(text_primary()),
+                        )
+                        .child(
+                            text(sub)
+                                .font(inter_style(11.5, 400.0).lh(15.0))
+                                .color(text_muted())
+                                .wrap(),
+                        ),
+                )
+                .child(
+                    Button::new("Install OneJev")
+                        .variant(ButtonVariant::Contrast)
+                        .control_size(ControlSize::Small)
+                        .on_press(|s: &mut CompanionState| s.install_onejev())
+                        .build(k)
+                        .key("btn-install-onejev"),
+                )
+        } else {
+            let summary = onejev_status.summary();
+            toggle_row(
+                "OneJev 0.8B",
+                &summary,
+                s.cfg_snapshot.onejev_enabled,
+                "sw-onejev-enabled",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.onejev_enabled = !s.cfg_snapshot.onejev_enabled;
+                    s.commit_config(true);
+                },
+                k,
+            )
+        };
+        let local_models = if onejev_status.is_unified_vision && onejev_status.is_installed() {
+            let summary = onejev_status.summary();
+            let enabled = s.cfg_snapshot.local_reflex_enabled || s.cfg_snapshot.onejev_enabled;
+            col().w_full().gap(12.).child(toggle_row(
+                "Dive Vision 0.8B (Unified)",
+                &summary,
+                enabled,
+                "sw-dive-vision",
+                |s: &mut CompanionState| {
+                    let next = !(s.cfg_snapshot.local_reflex_enabled || s.cfg_snapshot.onejev_enabled);
+                    s.cfg_snapshot.local_reflex_enabled = next;
+                    s.cfg_snapshot.onejev_enabled = next;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+        } else if reflex_status.model_path.is_none() && !onejev_status.is_installed() {
+            let vision_row = if let Some(p) = s.ultra_fast_installing {
+                row()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap(12.0)
+                    .child(
+                        text(format!("Installing Dive Vision 0.8B · {p}%"))
+                            .font(inter_style(12.5, 500.0).lh(16.0))
+                            .color(text_primary()),
+                    )
+                    .child(
+                        row()
+                            .w(140.0)
+                            .h(5.0)
+                            .radius(2.5)
+                            .fill(bg_hover())
+                            .child(el().w(1.4 * p as f32).h(5.0).radius(2.5).fill(text_primary())),
+                    )
+            } else {
+                let sub = s.ultra_fast_error.clone().unwrap_or_else(|| {
+                    format!(
+                        "Unified offline desktop reflex, voice filter, and visual verifier. Download size is {} MB.",
+                        crate::install::vision_download_mb()
+                    )
+                });
+                row()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap(12.0)
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .shrink()
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text("Dive Vision 0.8B (Unified)")
+                                    .font(inter_style(12.5, 500.0).lh(16.0))
+                                    .color(text_primary()),
+                            )
+                            .child(
+                                text(sub)
+                                    .font(inter_style(11.5, 400.0).lh(15.0))
+                                    .color(text_muted())
+                                    .wrap(),
+                            ),
+                    )
+                    .child(
+                        Button::new("Install Dive Vision")
+                            .variant(ButtonVariant::Contrast)
+                            .control_size(ControlSize::Small)
+                            .on_press(|s: &mut CompanionState| s.install_ultra_fast_packs(true))
+                            .build(k)
+                            .key("btn-install-dive-vision"),
+                    )
+            };
+            col().w_full().gap(12.).child(vision_row)
+        } else {
+            col().w_full().gap(12.)
+                .child(reflex_row)
+                .child(onejev_row)
+        };
+        options = options.child(toggle_row(
+                "Real-time mode",
+                "Skip cursor glide and start actions as the model replies.",
+                s.cfg_snapshot.realtime_mode,
+                "sw-realtime-mode",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.realtime_mode = !s.cfg_snapshot.realtime_mode;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Early navigation",
+                "Allow the model to open links or switch tabs before it finishes its reply.",
+                s.cfg_snapshot.speculative_thought_nav,
+                "sw-spec-thought-nav",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.speculative_thought_nav = !s.cfg_snapshot.speculative_thought_nav;
+                    s.commit_config(true);
+                },
+                k,
+            ));
+        (options, local_models)
+    };
+
+    let active_card = section_card(
+        "Connection",
+        col()
+            .w_full()
+            .gap(12.0)
+            .child((if stack { col() } else { row() }).w_full().gap(14.)
+                .child(label_column().gap(6.).child(field_label("Provider")).child(providers))
+                .child(label_column().gap(6.).child(field_label("Model")).child(models)))
+            .children(s.cfg_snapshot.accounts.iter().any(|a| a.kind == s.cfg_snapshot.provider)
+                .then(|| accounts::picker(s, k, &s.cfg_snapshot.provider, "model")))
+            .child(
+                (if stack { col().w_full().gap(8.) } else { row().w_full().gap(12.).items_center() })
+                    .child(
+                        label_column()
+                            .gap(4.0)
+                            .child(field_label("Model identifier"))
+                            .child(
+                                TextInput::new(&s.model_edit)
+                                    .width(None)
+                                    .on_edit(|s: &mut CompanionState| &mut s.model_edit)
+                                    .on_blur(|s: &mut CompanionState, _| {
+                                        s.commit_config(true);
+                                        s.prewarm_selected_provider();
+                                    })
+                                    .label("Model ID")
+                                    .build(k),
+                            ),
+                    )
+                    .child(if !effort_labels.is_empty() {
+                        let choices = supported_efforts.clone();
+                        col()
+                            .gap(4.0)
+                            .child(field_label("Reasoning effort"))
+                            .child(if stack {
+                                let mut buttons = row().key("seg-effort").w_full().gap(5.).flex_wrap();
+                                for (idx, &effort) in choices.iter().enumerate() {
+                                    buttons = buttons.child(Button::new(effort.label())
+                                        .variant(if idx == effort_idx { ButtonVariant::Contrast } else { ButtonVariant::Neutral })
+                                        .on_press(move |s: &mut CompanionState| s.select_effort(effort))
+                                        .build(k).key(format!("effort-{idx}")));
+                                }
+                                buttons
+                            } else {
+                                SegmentedControl::new(&effort_labels, Some(effort_idx))
+                                    .key("seg-effort").fit()
+                                    .on_pick(move |s: &mut CompanionState, idx: usize, _| {
+                                        if let Some(&effort) = choices.get(idx) { s.select_effort(effort); }
+                                    }).build(k)
+                            })
+                    } else {
+                        el()
+                    }),
+            )
+            .child(if s.cfg_snapshot.provider.is_byok() {
+                build_byok_config_section(s, k, stack)
+            } else if let Some(p) = active_provider {
+                let update = p.needs_update().map(|old| old.message(p.kind.short_name()));
+                let note = s.connection_note.as_deref().or(update.as_deref()).unwrap_or_else(|| {
+                    if p.signed_in == Some(true) { p.account_email.as_deref().unwrap_or("Signed in on this computer") }
+                    else if p.signed_in == Some(false) { "Sign in to connect your account." }
+                    else if p.installed { "Manage access in the provider window." }
+                    else if crate::dependencies::package(&p.kind).is_some() { crate::dependencies::INSTALL_NOTE }
+                    else { "Follow the setup guide, then refresh models." }
+                });
+                let info = row().items_center().gap(8.)
+                    .children((p.signed_in == Some(true)).then(|| el().size(6., 6.).radius(3.).fill(success_color())))
+                    .child(field_label(note).grow(1.).shrink().min_w(0.));
+                let actions = accounts::controls(s, p, k, "selected");
+                if stack {
+                    col().w_full().gap(10.).child(info.w_full()).child(actions)
+                } else {
+                    row().w_full().items_center().gap(16.).child(info.grow(1.).shrink().min_w(0.)).child(actions)
+                }
+            } else {el()}),
+    );
+    col().gap(16.)
+        .child(speed)
+        .child(active_card)
+        .child(section_card("Execution", execution))
+        .child(section_card("Local models", local_models))
+}
+
+fn ultra_fast_card(
+    s: &CompanionState,
+    k: &Kit,
+    stack: bool,
+    reflex_status: &buadive_providers::LocalReflexStatus,
+    onejev_status: &buadive_providers::OneJevStatus,
+) -> El {
+    let active = s.cfg_snapshot.ultra_fast_mode;
+    let runtime_ready = reflex_status.server_exe.is_some() && onejev_status.server_exe.is_some();
+    let all_ready = reflex_status.is_ready() && onejev_status.has_vision();
+
+    let description = if s.cfg_snapshot.provider == ProviderKind::Codex {
+        "Reduces reasoning and skips cursor glide. Codex Fast can use more credits."
+    } else {
+        "Reduces reasoning, skips cursor glide and starts navigation early."
+    };
+    let heading = col().grow(1.).shrink().min_w(0.).gap(5.)
+        .child(text("Ultra-fast mode").font(inter_style(16., 570.).lh(22.)).color(text_primary()))
+        .child(text(description).w_full().wrap().font(inter_style(13., 430.).lh(18.)).color(text_muted()));
+    let mut card = col().key("ultra-fast-settings").w_full().gap(14.)
+        .px(19.).py(18.).radius(14.).fill(bg_surface()).border(1., border_subtle())
+        .child(row().w_full().gap(18.).items_center()
+            .child(heading)
+            .child(ultra_fast_switch(s, k, "sw-ultra-fast")));
+
+    if let Some(p) = s.ultra_fast_installing {
+        let progress = p.min(100);
+        card = card.child(col().w_full().gap(8.)
+            .child(row().w_full().items_center().justify_between()
+                .child(field_label("Downloading local models"))
+                .child(field_label(&format!("{progress}%"))))
+            .child(row().w_full().h(4.).radius(2.).fill(bg_hover())
+                .child(el().w_frac(f32::from(progress) / 100.).h_full().radius(2.).fill(accent()))));
+    } else if active && !all_ready {
+        let missing_mb = crate::install::ultra_fast_missing_mb();
+        let needs_pack = missing_mb > 0;
+        let mut info = col().gap(4.).min_w(0.);
+        if let Some(error) = &s.ultra_fast_error {
+            info = info.child(field_label(error).color(warning_color()).w_full());
+        } else if needs_pack && !runtime_ready {
+            info = info.child(field_label("Install Dive Vision 0.8B and llama.cpp for local processing.").w_full());
+        } else if needs_pack {
+            info = info.child(field_label("Download Dive Vision 0.8B for local processing.").w_full());
+        } else if !runtime_ready {
+            info = info.child(field_label("Install llama.cpp runtime to run local models.").w_full());
+        }
+        let mut setup = if stack {
+            col().child(info.w_full())
+        } else {
+            row().items_center().child(info.grow(1.).shrink())
+        };
+        if needs_pack || !runtime_ready {
+            let label = if s.ultra_fast_error.is_some() {
+                if needs_pack { format!("Retry · {missing_mb} MB") } else { "Retry install".into() }
+            } else if needs_pack && !runtime_ready {
+                format!("Install · {missing_mb} MB")
+            } else if needs_pack {
+                format!("Download · {missing_mb} MB")
+            } else {
+                "Install runtime".into()
+            };
+            setup = setup.child(Button::new(&label)
+                .variant(ButtonVariant::Neutral)
+                .disabled(s.reflex_installing.is_some() || s.onejev_installing.is_some())
+                .on_press(|s: &mut CompanionState| s.install_ultra_fast_packs(false))
+                .build(k).key("btn-install-ultra-fast"));
+        }
+        card = card.child(setup.key("ultra-fast-setup").w_full().pt(13.).gap(12.)
+            .border_sides([1., 0., 0., 0.], border_subtle()));
+    }
+    card
+}
+
+fn provider_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
+    let mut roster = col().w_full();
+    for p in &s.providers {
+        let (status, color) = if p.kind.is_byok() {
+            ("Built in", text_muted())
+        } else if p.needs_update().is_some() {
+            ("Outdated", warning_color())
+        } else if p.signed_in == Some(true) {
+            ("Signed in", success_color())
+        } else if p.installed {
+            ("Installed", text_muted())
+        } else {
+            ("Optional", text_dim())
+        };
+        let name = s.cfg_snapshot.account(&p.kind)
+            .map(|a| format!("{} · {}", p.short_label, a.name)).unwrap_or_else(|| p.label.clone());
+        let detail = format!("{}  ·  {} model{}", p.protocol, p.models.len(), if p.models.len() == 1 { "" } else { "s" });
+        let summary = col().gap(4.)
+            .child(text(name.clone()).truncate().help(name).font(inter_style(14., 520.)).color(text_primary()))
+            .child(text(detail).truncate().font(inter_style(12.5, 420.)).color(text_dim()));
+        let summary = if stack { summary.w_full() } else { summary.grow(1.).shrink().min_w(0.) };
+        let actions = row().items_center().gap(12.).flex_wrap()
+            .child(pill_badge(status, color)).child(accounts::controls(s, p, k, "roster"));
+        let line = if stack { col().child(summary).child(actions.w_full()) }
+            else { row().items_center().child(summary).child(actions) };
+        roster = roster.child(line.key(format!("roster-{}", p.id))
+            .w_full().py(13.).gap(10.).border_sides([1., 0., 0., 0.], border_subtle()));
+    }
+    let roster_card = col().w_full().gap(14.).child(accounts::panel(s, k));
+    #[cfg(target_os = "linux")]
+    let roster_card = roster_card.child(jev::panel(s, k, stack));
+    let roster_card = roster_card
+        .child(section_card("Provider availability", col().w_full().gap(10.)
+            .child(field_label(s.connection_note.as_deref().unwrap_or("Each provider uses its selected account.")))
+            .child(roster)));
+    roster_card
+}
+
+fn voice_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<El>) -> El {
+    let line = || if stack { col().w_full().gap(8.) } else { row().w_full().items_center().justify_between().gap(12.) };
+    let label_column = || if stack { col().w_full() } else { col().grow(1.).shrink().min_w(0.) };
+    let devices = std::iter::once(SelectOption::new("", "System default"))
+        .chain(s.input_devices.iter().map(|name| SelectOption::new(name, name)));
+    let current = s.cfg_snapshot.voice.input_device.as_deref().unwrap_or_default().trim();
+    let microphone = Select::options("microphone-picker", devices)
+        .current(Some(current)).placeholder("Device unavailable").label("Input device")
+        .appearance(SelectAppearance::Field).fill().match_trigger_width().control_size(ControlSize::Large)
+        .open_state(&s.microphone_picker, |s: &mut CompanionState| &mut s.microphone_picker)
+        .on_choose(|s: &mut CompanionState, name, _| {
+            s.select_microphone((!name.is_empty()).then(|| name.to_owned()));
+        }).build(k, overlays);
+    let meter_width = if stack { 60. } else { 136. };
+    let listening = s.voice_ui.listening;
+    let level = if listening { (s.voice_ui.rms_level * 1800.).clamp(0., meter_width) } else { 0. };
+    let name = if s.voice_ui.mic_name.is_empty() { "Waiting for microphone…" } else { &s.voice_ui.mic_name };
+    let input = section_card("Microphone", col().w_full().gap(14.)
+        .child(row().w_full().gap(12.).items_center()
+            .child(col().grow(1.).shrink().min_w(0.).child(microphone))
+            .child(Button::new("Refresh").variant(ButtonVariant::GhostMuted)
+                .on_press(|s: &mut CompanionState| s.refresh_microphones())
+                .build(k).key("btn-refresh-mics")))
+        .child(row().w_full().gap(10.).items_center()
+            .child(pill_badge(if listening { "Listening" } else { "Muted" },
+                if listening { success_color() } else { text_muted() }))
+            .child(text(name.to_owned()).grow(1.).min_w(0.).shrink().truncate()
+                .font(inter_style(13., 440.)).color(text_muted()))
+            .child(row().w(meter_width).h(5.).radius(3.).fill(bg_hover())
+                .child(el().w(level).h_full().radius(3.).fill(success_color()))))
+            .children(cfg!(target_os = "macos").then(|| {
+                row()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap(10.0)
+                    .child(
+                        text("Sound from this Mac is left out. To leave out other people and noise, start listening and choose Voice Isolation.")
+                            .font(inter_style(12.0, 400.0).lh(15.0))
+                            .color(text_muted()),
+                    )
+                    .child(
+                        Button::new("Voice Isolation")
+                            .variant(ButtonVariant::GhostMuted)
+                            .control_size(ControlSize::Small)
+                            .on_press(|_: &mut CompanionState| {
+                                #[cfg(target_os = "macos")]
+                                buadive_voice::show_microphone_modes();
+                            })
+                            .build(k)
+                            .key("btn-mic-modes"),
+                    )
+            }))
+    );
+    let legacy_speech = Select::options(
+        "legacy-speech-picker",
+        SpeechModel::LEGACY
+            .iter()
+            .map(|m| SelectOption::new(m.file_name(), format!("{} · Retired", m.display_name()))),
+    )
+    .label("Legacy models")
+    .placeholder("Legacy models (Moonshine Medium · Retired)")
+    .current(s.speech_model.is_legacy().then(|| s.speech_model.file_name()))
+    .appearance(SelectAppearance::Field)
+    .fill()
+    .match_trigger_width()
+    .control_size(ControlSize::Regular)
+    .open_state(&s.legacy_speech_picker, |s: &mut CompanionState| {
+        &mut s.legacy_speech_picker
+    })
+    .on_choose(|s: &mut CompanionState, file, _| {
+        let picked = SpeechModel::from_path(file);
+        s.choose_speech_model(picked);
+    })
+    .build(k, overlays);
+    let voice_card = section_card("Speech recognition", col().w_full().gap(12.)
+            .child(field_label("Cohere Transcribe 2 Nano is the main model. Speech is transcribed locally on this computer."))
+            .child(speech_options(s, k, "seg-speech-model", stack))
+            .child(legacy_speech)
+            .children((s.speech_model == SpeechModel::ParakeetUltra).then(|| {
+                toggle_row(
+                    "Romanian speech (Română)",
+                    "Write what you say with Romanian letters. Turn off for languages other than Romanian and English.",
+                    s.cfg_snapshot.voice.romanian_speech,
+                    "sw-romanian-speech",
+                    |s: &mut CompanionState| {
+                        s.cfg_snapshot.voice.romanian_speech = !s.cfg_snapshot.voice.romanian_speech;
+                        s.commit_config(true);
+                        if let Some(ref deps) = s.deps {
+                            deps.voice.reload(s.cfg_snapshot.voice.clone());
+                        }
+                    },
+                    k,
+                )
+            }))
+            .children((s.speech_model == SpeechModel::Cohere2Nano).then(|| {
+                toggle_row(
+                    "Vietnamese speech (Tiếng Việt)",
+                    "Use Vietnamese for speech recognition. Turn off to detect the language automatically.",
+                    s.cfg_snapshot.voice.cohere_vietnamese,
+                    "sw-cohere-vietnamese",
+                    |s: &mut CompanionState| {
+                        s.cfg_snapshot.voice.cohere_vietnamese = !s.cfg_snapshot.voice.cohere_vietnamese;
+                        s.commit_config(true);
+                        if let Some(ref deps) = s.deps {
+                            deps.voice.reload(s.cfg_snapshot.voice.clone());
+                        }
+                    },
+                    k,
+                )
+            }))
+            .child(toggle_row(
+                "Listen on startup",
+                "The shortcut toggles listening. Stop cancels the task.",
+                s.cfg_snapshot.voice.always_listening,
+                "sw-always-listen",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.voice.always_listening = !s.cfg_snapshot.voice.always_listening;
+                    if s.cfg_snapshot.voice.always_listening {
+                        if let Some(ref deps) = s.deps {
+                            deps.voice.start_listening();
+                        }
+                    } else if let Some(ref deps) = s.deps {
+                        deps.voice.stop_listening();
+                    }
+                    if let Some(ref deps) = s.deps {
+                        s.voice_ui = deps.companion_voice();
+                    }
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(
+                line()
+                    .child(
+                        label_column()
+                            .gap(2.0)
+                            .child(
+                                text("Unload speech model when idle")
+                                    .font(inter_style(13.0, 500.0).lh(16.0))
+                                    .color(text_primary()),
+                            )
+                            .child(
+                                text("Free memory after a pause. The shortcut reloads the model.")
+                                    .font(inter_style(11.5, 400.0).lh(15.0))
+                                    .color(text_dim())
+                                    .wrap(),
+                            ),
+                    )
+                    .child({
+                        const IDLE_SECS: [u64; 5] = [0, 60, 300, 900, 1800];
+                        let idle_idx = IDLE_SECS
+                            .iter()
+                            .position(|&v| v == s.cfg_snapshot.voice.idle_unload_secs)
+                            .unwrap_or(2);
+                        SegmentedControl::new(&["Never", "1m", "5m", "15m", "30m"], Some(idle_idx))
+                            .key("seg-voice-idle-unload")
+                            .fit()
+                            .on_pick(|s: &mut CompanionState, idx: usize, _| {
+                                s.cfg_snapshot.voice.idle_unload_secs = IDLE_SECS[idx];
+                                s.commit_config(true);
+                                if let Some(ref deps) = s.deps {
+                                    deps.voice.reload(s.cfg_snapshot.voice.clone());
+                                }
+                            })
+                            .build(k)
+                    }),
+            ),
+    );
+
+    #[cfg(target_os = "linux")]
+    let voice_card = voice_card.child(toggle_row(
+        "Filter side conversations with Jev",
+        &format!(
+            "When the intended listener is unclear, BUA Dive sends the final transcript to TypeSafe. Usage charges may apply. {}",
+            if s.deps.is_some() && buadive_providers::jev::is_configured() {
+                "Manage the key under Providers."
+            } else {
+                "Unavailable until you add a key under Providers or set TYPESAFE_API_KEY."
+            }
+        ),
+        s.cfg_snapshot.jev_voice_filter,
+        "sw-jev-voice-filter",
+        |s: &mut CompanionState| {
+            s.cfg_snapshot.jev_voice_filter = !s.cfg_snapshot.jev_voice_filter;
+            s.commit_config(true);
+        },
+        k,
+    ));
+    col().w_full().gap(16.).child(input).child(voice_card)
+}
+
+fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
+    let line = || if stack { col().w_full().gap(8.) } else { row().w_full().items_center().justify_between().gap(12.) };
+    let label_column = || if stack { col().w_full() } else { col().grow(1.).shrink().min_w(0.) };
+    let notch_mode_idx = match s.cfg_snapshot.notch_mode {
+        NotchMode::Compact => 0,
+        NotchMode::Detailed => 1,
+    };
+    let appearance = section_card(
+        "Window and startup",
+        col()
+            .w_full()
+            .gap(10.0)
+            .child(
+                line()
+                    .child(
+                        label_column()
+                            .gap(2.0)
+                            .child(
+                                text("Notch style")
+                                    .font(inter_style(13.0, 500.0).lh(16.0))
+                                    .color(text_primary()),
+                            )
+                            .child(
+                                text("Choose how much detail to show. Click the notch to switch views.")
+                                    .font(inter_style(11.5, 400.0).lh(15.0))
+                                    .color(text_dim())
+                                    .wrap(),
+                            ),
+                    )
+                    .child(
+                        SegmentedControl::new(&["Compact", "Detailed"], Some(notch_mode_idx))
+                            .key("seg-notch-mode")
+                            .fit()
+                            .on_pick(|s: &mut CompanionState, idx: usize, _| {
+                                s.cfg_snapshot.notch_mode = if idx == 0 {
+                                    NotchMode::Compact
+                                } else {
+                                    NotchMode::Detailed
+                                };
+                                s.commit_config(true);
+                                crate::notch::wake();
+                            })
+                            .build(k),
+                    ),
+            )
+            .child(toggle_row(
+                "Floating notch",
+                "Show a rounded panel with a gap at the top of the screen.",
+                s.cfg_snapshot.floating_notch,
+                "sw-floating-notch",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.floating_notch = !s.cfg_snapshot.floating_notch;
+                    s.commit_config(true);
+                    crate::notch::wake();
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Hide notch",
+                &format!("Keep the top notch off screen. Shortcuts, the {TRAY} icon and Esc to stop still work."),
+                s.cfg_snapshot.hide_notch,
+                "sw-hide-notch",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.hide_notch = !s.cfg_snapshot.hide_notch;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .children(cfg!(unix).then(|| toggle_row(
+                "Answers on screen",
+                "Write replies on a blank part of the screen instead of in the notch, and skip confirmations of things you can see. Esc hides a reply.",
+                s.cfg_snapshot.answers_on_screen,
+                "sw-answers-on-screen",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.answers_on_screen = !s.cfg_snapshot.answers_on_screen;
+                    s.commit_config(true);
+                    crate::notch::wake();
+                },
+                k,
+            )))
+            .child(toggle_row(
+                &format!("Close to {TRAY}"),
+                &format!("Closing the window hides it to the {TRAY} while keeping the Dynamic Notch and shortcuts active."),
+                s.cfg_snapshot.close_to_tray,
+                "sw-close-tray",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.close_to_tray = !s.cfg_snapshot.close_to_tray;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                if cfg!(target_os = "linux") { "Start at login" } else { "Start with Windows" },
+                if cfg!(target_os = "linux") { "Launch quietly in the background (notch + tray) when you sign in." } else { "Launch quietly in the background (notch + tray) when you sign in to Windows." },
+                s.cfg_snapshot.launch_at_startup,
+                "sw-launch-startup",
+                |s: &mut CompanionState| {
+                    let next = !s.cfg_snapshot.launch_at_startup;
+                    match crate::startup::set_launch_at_startup(next) {
+                        Ok(()) => {
+                            s.cfg_snapshot.launch_at_startup = next;
+                            s.commit_config(true);
+                            s.toast = Some(if next {
+                                (if cfg!(target_os = "linux") { "Will launch quietly in the background at login" } else { "Will launch quietly in the background when Windows starts" }).into()
+                            } else {
+                                (if cfg!(target_os = "linux") { "Removed from startup" } else { "Removed from Windows startup" }).into()
+                            });
+                        }
+                        Err(e) => {
+                            s.toast = Some(format!("Startup setting failed: {e:#}"));
+                        }
+                    }
+                },
+                k,
+            )),
+    );
+    let tasks = section_card("Task execution", col().w_full().gap(10.)
+            .child(toggle_row("Live typing", "Start after three words while typing", s.live_word_steer,
+                "sw-3word", |s| s.live_word_steer = !s.live_word_steer, k))
+            .child(toggle_row(
+                "Show agent cursor",
+                "Show the current action beside the agent pointer.",
+                s.cfg_snapshot.animate_cursor,
+                "sw-cursor",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.animate_cursor = !s.cfg_snapshot.animate_cursor;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Follow screen changes",
+                "Watch for changes during a task.",
+                s.cfg_snapshot.dom_event_steering,
+                "sw-dom",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.dom_event_steering = !s.cfg_snapshot.dom_event_steering;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Mouse override",
+                "Cancel when you move the mouse quickly during a glide.",
+                s.cfg_snapshot.human_override_enabled,
+                "sw-override",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.human_override_enabled = !s.cfg_snapshot.human_override_enabled;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Stream actions incrementally",
+                "Dispatch validated actions as tokens arrive instead of waiting for full replies.",
+                s.cfg_snapshot.streaming_execution,
+                "sw-stream-exec",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.streaming_execution = !s.cfg_snapshot.streaming_execution;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Pointer-independent mode",
+                if cfg!(target_os = "linux") { "Use accessible controls or independent touch taps on Hyprland. Block gestures that need your mouse." } else { "Never move the real Windows cursor; explain if a gesture needs foreground pointer." },
+                s.cfg_snapshot.pointer_independent_mode,
+                "sw-ptr-indep",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.pointer_independent_mode = !s.cfg_snapshot.pointer_independent_mode;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Number controls in screenshots",
+                "Label up to 48 targets to help the model click the right control.",
+                s.cfg_snapshot.set_of_mark_enabled,
+                "sw-som",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.set_of_mark_enabled = !s.cfg_snapshot.set_of_mark_enabled;
+                    s.commit_config(true);
+                },
+                k,
+            )),
+    );
+    let safety = section_card("Permissions and network", col().w_full().gap(10.)
+            .child(toggle_row(
+                "Bypass action permissions",
+                "Allow sending, posting, commenting and deleting without asking first.",
+                !s.cfg_snapshot.confirm_dialog_enabled,
+                "sw-confirm-dlg",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.confirm_dialog_enabled = !s.cfg_snapshot.confirm_dialog_enabled;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Track network health",
+                "Detect weak or offline internet and distinguish it from slow AI providers.",
+                s.cfg_snapshot.network_health_monitoring,
+                "sw-net-health",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.network_health_monitoring = !s.cfg_snapshot.network_health_monitoring;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(
+                row()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap(12.0)
+                    .child(
+                        text(
+                            s.network_summary
+                                .clone()
+                                .or_else(|| s.live_status.network_badge.clone())
+                                .unwrap_or_else(|| "Internet health · ready to check".into()),
+                        )
+                        .font(inter_style(11.5, 450.0).lh(15.0))
+                        .color(if s.live_status.network_badge.is_some() {
+                            Color::srgb(0xFBBF24)
+                        } else {
+                            text_muted()
+                        }),
+                    )
+                    .child(
+                        Button::new(if s.network_checking { "Checking…" } else { "Check network" })
+                            .disabled(s.network_checking)
+                            .variant(ButtonVariant::Neutral)
+                            .control_size(ControlSize::Small)
+                            .on_press(|s: &mut CompanionState| s.check_network_now())
+                            .build(k)
+                            .key("btn-check-network"),
+                    ),
+            ),
+    );
+    let other = section_card("Voice and memory", col().w_full().gap(10.)
+            .children(cfg!(windows).then(|| toggle_row(
+                "Unfiltered microphone",
+                "Skips the noise removal of the audio driver, which can cut the first sounds of words.",
+                s.cfg_snapshot.voice.raw_microphone,
+                "sw-raw-mic",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.voice.raw_microphone = !s.cfg_snapshot.voice.raw_microphone;
+                    s.commit_config(true);
+                    if let Some(ref deps) = s.deps {
+                        deps.voice.reload(s.cfg_snapshot.voice.clone());
+                    }
+                },
+                k,
+            )))
+            .child(toggle_row(
+                "Context speech correction",
+                "Normalize app & channel names from screen context without changing dictated text.",
+                s.cfg_snapshot.voice.contextual_correction,
+                "sw-ctx-corr",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.voice.contextual_correction =
+                        !s.cfg_snapshot.voice.contextual_correction;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(
+                line().pt(8.)
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .shrink()
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text("Saved memory & history")
+                                    .font(inter_style(13.0, 500.0).lh(16.0))
+                                    .color(text_primary()),
+                            )
+                            .child(
+                                text("Wipe local scratchpad, long-term memory, recent tabs, and session logs, and start a fresh context.")
+                                    .font(inter_style(11.5, 400.0).lh(15.0))
+                                    .color(text_dim())
+                                    .wrap(),
+                            ),
+                    )
+                    .child(
+                        Button::new("Clear memory")
+                            .variant(ButtonVariant::Neutral)
+                            .control_size(ControlSize::Small)
+                            .on_press(|s: &mut CompanionState| s.clear_memory())
+                            .build(k)
+                            .key("btn-clear-memory"),
+                    ),
+            )
+            .child(
+                line().pt(8.)
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .shrink()
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text("Microphone shortcut")
+                                    .font(inter_style(13.0, 500.0).lh(16.0))
+                                    .color(text_primary()),
+                            )
+                            .child(
+                                text(
+                                    s.hotkey_error
+                                        .clone()
+                                        .unwrap_or_else(|| {
+                                            if s.recording_hotkey {
+                                                "Press Ctrl/Alt/Shift + key now (Esc to cancel)".into()
+                                            } else if s.deps.is_some() && !crate::notch::registered() {
+                                                "Current shortcut unavailable — record a new one".into()
+                                            } else {
+                                                "You can also change this from the sidebar.".into()
+                                            }
+                                        }),
+                                )
+                                .font(inter_style(11.5, 400.0).lh(15.0))
+                                .color(text_dim()),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .gap(8.0)
+                            .items_center()
+                            .flex_wrap()
+                            .child(pill_badge(
+                                if s.recording_hotkey {
+                                    "Listening for keys…"
+                                } else {
+                                    &s.cfg_snapshot.hotkeys.toggle_notch
+                                },
+                                text_primary(),
+                            ))
+                            .child(
+                                Button::new(if s.recording_hotkey { "Cancel" } else { "Record shortcut" })
+                                    .variant(if s.recording_hotkey {
+                                        ButtonVariant::Contrast
+                                    } else {
+                                        ButtonVariant::Neutral
+                                    })
+                                    .control_size(ControlSize::Regular)
+                                    .on_press(|s: &mut CompanionState| s.start_recording_hotkey())
+                                    .build(k)
+                                    .key("btn-record-hotkey"),
+                            ),
+                    ),
+            ),
+    );
+    col().w_full().gap(16.).child(appearance).child(tasks).child(safety).child(other)
+}
+
+fn build_tests_pane(s: &CompanionState, k: &Kit) -> El {
+    let busy = s.test_running;
+    let header = row()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .child(
+            col()
+                .gap(2.0)
+                .child(
+                    text("Tests")
+                        .font(inter_style(17.0, 600.0).lh(22.0))
+                        .color(text_primary()),
+                )
+                .child(
+                    text("Sandbox tests use a temporary window. Live tests control your desktop.")
+                        .font(inter_style(12.5, 400.0).lh(17.0))
+                        .color(text_muted()),
+                ),
+        )
+        .child(
+            Button::new("Clear results")
+                .variant(ButtonVariant::GhostMuted)
+                .control_size(ControlSize::Regular)
+                .on_press(|s: &mut CompanionState| s.test_results.clear())
+                .build(k)
+                .key("btn-clear-tests"),
+        );
+
+    let suite_row = row()
+        .w_full()
+        .flex_wrap()
+        .gap(8.0)
+        .child(
+            Button::new("Sandbox controls")
+                .disabled(busy)
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Large)
+                .on_press(|s: &mut CompanionState| s.run_deterministic_sandbox())
+                .build(k)
+                .key("btn-t1"),
+        )
+        .child(
+            Button::new("Sandbox agent")
+                .disabled(busy)
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Large)
+                .on_press(|s: &mut CompanionState| {
+                    s.run_single_test(
+                        "Sandbox End-to-End (LLM)",
+                        "In the BUADive Sandbox Target window, type 'Hello Rune' into the text box, click Submit Query, toggle Enable Turbo, and click Increment Counter, then call done.".into(),
+                        TestMode::Sandbox,
+                    );
+                })
+                .build(k)
+                .key("btn-t2"),
+        )
+        .child(
+            Button::new("Live calculator")
+                .disabled(busy)
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Large)
+                .on_press(|s: &mut CompanionState| {
+                    s.run_single_test(
+                        "Live Calculator 57*8",
+                        "Open Calculator and compute 57 * 8, then report the result.".into(),
+                        TestMode::Live,
+                    );
+                })
+                .build(k)
+                .key("btn-t3"),
+        )
+        .child(
+            Button::new("Live YouTube")
+                .disabled(busy)
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Large)
+                .on_press(|s: &mut CompanionState| {
+                    s.run_single_test(
+                        "Live YouTube MrBeast",
+                        "Open YouTube and go directly to MrBeast's channel videos.".into(),
+                        TestMode::Live,
+                    );
+                })
+                .build(k)
+                .key("btn-t4"),
+        );
+
+    let custom_bar = row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(
+            el().grow(1.0).shrink().min_w(0.0).child(
+                TextInput::new(&s.custom_test_edit)
+                    .width(None)
+                    .placeholder("Enter a desktop task")
+                    .on_edit(|s: &mut CompanionState| &mut s.custom_test_edit)
+                    .label("Custom benchmark prompt")
+                    .build(k),
+            ),
+        )
+        .child(
+            Button::new("Run on desktop")
+                .disabled(busy)
+                .variant(ButtonVariant::Contrast)
+                .control_size(ControlSize::Regular)
+                .on_press(|s: &mut CompanionState| {
+                    let p = s.custom_test_edit.text.trim().to_string();
+                    if !p.is_empty() {
+                        s.run_single_test("Desktop task", p, TestMode::Live);
+                    }
+                })
+                .build(k)
+                .key("btn-custom-test"),
+        );
+
+    let mut results_col = col().w_full().gap(8.0);
+    if s.test_results.is_empty() {
+        results_col = results_col.child(
+            text("Your results will appear here.")
+                .font(inter_style(12.5, 400.0).lh(17.0))
+                .color(text_dim())
+                .py(10.0),
+        );
+    } else {
+        for (i, r) in s.test_results.iter().rev().enumerate() {
+            let accent = if r.passed { success_color() } else { warning_color() };
+            let mut row_top = row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(pill_badge(if r.passed { "Passed" } else { "Failed" }, accent))
+                .child(
+                    text(r.name.clone())
+                        .font(inter_style(13.0, 600.0).lh(17.0))
+                        .color(text_primary())
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0),
+                )
+                .child(
+                    text(format!("{:?} · {} steps · {} ms", r.mode, r.steps, r.duration_ms))
+                        .font(inter_style(11.0, 400.0).lh(14.0))
+                        .color(text_muted()),
+                );
+            if let Some(ref rid) = r.run_id {
+                let rid = rid.clone();
+                row_top = row_top.child(
+                    Button::new("Inspect trace")
+                        .variant(ButtonVariant::GhostMuted)
+                        .control_size(ControlSize::Small)
+                        .on_press(move |s: &mut CompanionState| {
+                            s.fresh_session = false;
+                            s.selected_run_id = Some(rid.clone());
+                            s.tab = ActiveTab::Timeline;
+                        })
+                        .build(k)
+                        .key(format!("btn-tr-{i}")),
+                );
+            }
+            results_col = results_col.child(
+                col()
+                    .key(format!("res-{i}"))
+                    .w_full()
+                    .px(14.0)
+                    .py(11.0)
+                    .gap(5.0)
+                    .radius(8.0)
+                    .fill(bg_code())
+                    .border(1.0, border_subtle())
+                    .child(row_top)
+                    .child(
+                        text(r.details.clone())
+                            .font(inter_style(11.5, 400.0).lh(16.0))
+                            .color(text_muted())
+                            .wrap(),
+                    ),
+            );
+        }
+    }
+
+    col()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .w_full()
+        .px(24.0)
+        .py(20.0)
+        .gap(16.0)
+        .scroll(ScrollSpec::default())
+        .child(header)
+        .child(section_card("Choose a test", col().w_full().gap(10.0).child(suite_row).child(custom_bar)))
+        .child(section_card("Results", results_col))
+}
+
+fn section_card(title: &str, content: El) -> El {
+    col().w_full().gap(13.).px(19.).py(18.).radius(14.)
+        .fill(bg_surface()).border(1., border_subtle())
+        .child(text(title.to_owned()).font(inter_style(16., 570.).lh(22.)).color(text_primary()))
+        .child(content)
+}
+
+fn field_label(label: &str) -> El {
+    text(label.to_owned()).font(inter_style(13., 460.).lh(18.)).color(text_muted()).wrap()
+}
+
+fn pill_badge(label: &str, color: Color) -> El {
+    row().px(8.).py(4.).radius(6.).fill(color.alpha(0.08))
+        .child(text(label.to_owned()).font(inter_style(12., 510.).lh(15.)).color(color))
+}
+
+fn code_block(content: &str, color: Color) -> El {
+    el().w_full().px(14.).py(11.).radius(8.).fill(bg_code())
+        .child(text(content.to_owned()).font(inter_style(13., 420.).lh(19.)).color(color).wrap())
+}
+
+fn toggle_row(
+    title: &str,
+    subtitle: &str,
+    checked: bool,
+    key: &'static str,
+    on_toggle: impl Fn(&mut CompanionState) + 'static,
+    k: &Kit,
+) -> El {
+    row().w_full().py(6.).items_center().justify_between().gap(18.)
+        .child(col().grow(1.).shrink().min_w(0.).gap(4.)
+            .child(text(title.to_owned()).w_full().wrap()
+                .font(inter_style(14., 510.).lh(19.)).color(text_primary()))
+            .child(text(subtitle.to_owned()).w_full().wrap()
+                .font(inter_style(12.5, 420.).lh(18.)).color(text_dim())))
+        .child(Switch::new(checked).key(key).label(title).hide_label()
+            .track_on_color(Color::srgb(0x96969E)).on_toggle(on_toggle).build(k))
+}
+
+fn truncate(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        format!("{}…", s.chars().take(max.saturating_sub(1)).collect::<String>())
+    }
+}
+
+fn short_model(m: &str) -> String {
+    m.replace("gemini-4-", "").replace("gemini-", "")
+}
+
+/// 1-click base URLs for the OpenAI-compatible BYOK provider. An empty URL means api.openai.com.
+const OPENAI_BYOK_PRESETS: &[(&str, &str)] = &[
+    ("OpenAI", ""),
+    ("Groq (Fast)", "https://api.groq.com/openai/v1"),
+    ("Cerebras (Fast)", "https://api.cerebras.ai/v1"),
+    ("Fireworks", "https://api.fireworks.ai/inference/v1"),
+    ("OpenRouter", "https://openrouter.ai/api/v1"),
+    ("AI/ML API", "https://api.aimlapi.com/v1"),
+    ("Ollama (Local)", "http://127.0.0.1:11434/v1"),
+    ("LM Studio (Local)", "http://127.0.0.1:1234/v1"),
+];
+
+/// Inline BYOK API Key + Custom endpoint + live "Test API" card rendered right inside
+/// the OpenAI / Anthropic / Gemini provider area in Settings → Model.
+fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
+    let (key_label, key_placeholder, url_placeholder, key_edit, kind) =
+        match s.cfg_snapshot.provider {
+            ProviderKind::OpenAiByok => (
+                "OpenAI access key",
+                "sk-...",
+                "https://api.openai.com/v1",
+                &s.openai_key_edit,
+                ProviderKind::OpenAiByok,
+            ),
+            ProviderKind::AnthropicByok => (
+                "Anthropic access key",
+                "sk-ant-...",
+                "https://api.anthropic.com",
+                &s.anthropic_key_edit,
+                ProviderKind::AnthropicByok,
+            ),
+            ProviderKind::FreebuffByok => (
+                "Codebuff access key",
+                "codebuff.com/api-keys",
+                "",
+                &s.freebuff_key_edit,
+                ProviderKind::FreebuffByok,
+            ),
+            _ => (
+                "Gemini access key",
+                "AIza...",
+                "https://generativelanguage.googleapis.com",
+                &s.gemini_key_edit,
+                ProviderKind::GeminiByok,
+            ),
+        };
+
+    let key_input = match kind {
+        ProviderKind::OpenAiByok => TextInput::new(key_edit)
+            .secure()
+            .width(None)
+            .placeholder(key_placeholder)
+            .on_edit(|s: &mut CompanionState| &mut s.openai_key_edit)
+            .on_blur(|s: &mut CompanionState, _| s.commit_config(true))
+            .label(key_label)
+            .build(k),
+        ProviderKind::AnthropicByok => TextInput::new(key_edit)
+            .secure()
+            .width(None)
+            .placeholder(key_placeholder)
+            .on_edit(|s: &mut CompanionState| &mut s.anthropic_key_edit)
+            .on_blur(|s: &mut CompanionState, _| s.commit_config(true))
+            .label(key_label)
+            .build(k),
+        ProviderKind::FreebuffByok => TextInput::new(key_edit)
+            .secure()
+            .width(None)
+            .placeholder(key_placeholder)
+            .on_edit(|s: &mut CompanionState| &mut s.freebuff_key_edit)
+            .on_blur(|s: &mut CompanionState, _| s.commit_config(true))
+            .label(key_label)
+            .build(k),
+        _ => TextInput::new(key_edit)
+            .secure()
+            .width(None)
+            .placeholder(key_placeholder)
+            .on_edit(|s: &mut CompanionState| &mut s.gemini_key_edit)
+            .on_blur(|s: &mut CompanionState, _| s.commit_config(true))
+            .label(key_label)
+            .build(k),
+    };
+
+    let url_input = match kind {
+        ProviderKind::OpenAiByok => TextInput::new(&s.openai_url_edit)
+            .width(None)
+            .placeholder(url_placeholder)
+            .on_edit(|s: &mut CompanionState| &mut s.openai_url_edit)
+            .on_blur(|s: &mut CompanionState, _| s.commit_config(true))
+            .label("Custom endpoint")
+            .build(k),
+        ProviderKind::AnthropicByok => TextInput::new(&s.anthropic_url_edit)
+            .width(None)
+            .placeholder(url_placeholder)
+            .on_edit(|s: &mut CompanionState| &mut s.anthropic_url_edit)
+            .on_blur(|s: &mut CompanionState, _| s.commit_config(true))
+            .label("Custom endpoint")
+            .build(k),
+        ProviderKind::FreebuffByok => field_label("Testing and usage require separate Codebuff credits. See the setup guide."),
+        _ => TextInput::new(&s.gemini_url_edit)
+            .width(None)
+            .placeholder(url_placeholder)
+            .on_edit(|s: &mut CompanionState| &mut s.gemini_url_edit)
+            .on_blur(|s: &mut CompanionState, _| s.commit_config(true))
+            .label("Custom endpoint")
+            .build(k),
+    };
+
+    let status_el = if let Some((ok, ref msg)) = s.byok_test_status {
+        text(msg.clone())
+            .font(inter_style(12.5, 500.).lh(17.))
+            .color(if ok { success_color() } else { warning_color() })
+            .truncate()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+    } else {
+        field_label("Changes save when you leave a field or click Save.")
+    };
+
+    col().w_full().pt(14.).gap(12.)
+        .border_sides([1., 0., 0., 0.], border_subtle())
+        .child(
+            (if stack { col() } else { row() }).w_full().gap(12.)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0)
+                        .gap(4.0)
+                        .child(field_label(key_label))
+                        .child(key_input),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0)
+                        .gap(4.0)
+                        .child(field_label(if kind == ProviderKind::FreebuffByok { "Freebuff credits unavailable" } else { "Custom endpoint (optional)" }))
+                        .child(url_input),
+                ),
+        )
+        .child(if kind == ProviderKind::OpenAiByok {
+            let mut presets = row().w_full().flex_wrap().gap(6.0).items_center();
+            presets = presets.child(field_label("Presets"));
+            for &(label, url) in OPENAI_BYOK_PRESETS {
+                let active = s.openai_url_edit.text.trim().eq_ignore_ascii_case(url);
+                let target_url = url.to_string();
+                presets = presets.child(
+                    row()
+                        .key(format!("byok-preset-{label}"))
+                        .px(8.0)
+                        .py(4.0)
+                        .radius(5.0)
+                        .fill(if active { bg_hover() } else { bg_elevated() })
+                        .border(1.0, if active { text_primary().alpha(0.55) } else { border_subtle() })
+                        .hover(bg_hover())
+                        .on_press(move |s: &mut CompanionState| {
+                            s.openai_url_edit = TextEdit::new(&target_url);
+                            s.commit_config(true);
+                        })
+                        .child(
+                            text(label)
+                                .font(inter_style(11.0, if active { 600.0 } else { 400.0 }).lh(14.0))
+                                .color(if active { text_primary() } else { text_muted() }),
+                        ),
+                );
+            }
+            presets
+        } else if kind == ProviderKind::GeminiByok {
+            toggle_row(
+                "Free Gemini key",
+                "Sends fewer requests by waiting for the end of your sentence, and asks another free model when one is at its limit. With Flash-Lite selected, Helium draws and plans complex tasks.",
+                s.cfg_snapshot.api().gemini_free_key,
+                "sw-gemini-free-key",
+                |s: &mut CompanionState| {
+                    let api = s.cfg_snapshot.api_mut();
+                    api.gemini_free_key = !api.gemini_free_key;
+                    s.commit_config(true);
+                },
+                k,
+            )
+        } else {
+            row()
+        })
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .items_center()
+                .child(
+                    Button::new(if s.byok_testing { "Testing…" } else { "Test connection" })
+                        .disabled(s.byok_testing)
+                        .variant(ButtonVariant::Contrast)
+                        .control_size(ControlSize::Small)
+                        .on_press(|s: &mut CompanionState| s.test_current_byok())
+                        .build(k)
+                        .key("btn-test-byok"),
+                )
+                .child(status_el.shrink().min_w(0.).grow(1.)),
+        )
+}
+
+/// Captures a live key chord when interactive shortcut recording is active.
+fn handle_key_capture(s: &mut CompanionState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
+    if !s.recording_hotkey {
+        return false;
+    }
+    #[cfg(target_os = "linux")]
+    if s.tab == ActiveTab::Models && s.settings_page == 3 && s.jev_key.edit.focused {
+        // A shortcut recording left open in Controls must not capture key entry or paste.
+        s.recording_hotkey = false;
+        return false;
+    }
+    if ev.key == Key::Escape {
+        s.recording_hotkey = false;
+        s.hotkey_error = None;
+        s.toast = Some("Shortcut recording cancelled".into());
+        return true;
+    }
+    if matches!(ev.key, Key::Modifier { .. }) {
+        return true;
+    }
+
+    let key_part = match &ev.key {
+        Key::Text(t) if t == " " => Some("Space".to_string()),
+        Key::Text(t) if t.len() == 1 && t.as_bytes()[0].is_ascii_alphanumeric() => {
+            Some(t.to_ascii_uppercase())
+        }
+        Key::Command(' ') => Some("Space".to_string()),
+        Key::Command(c) if c.is_ascii_alphanumeric() => Some(c.to_ascii_uppercase().to_string()),
+        Key::Function(n) if (1..=24).contains(n) && *n != 12 => Some(format!("F{}", n)),
+        _ => None,
+    };
+
+    let Some(key_name) = key_part else {
+        s.hotkey_error = Some("Use Ctrl, Alt, or Shift + Space, letter, digit, or F1–F11".into());
+        return true;
+    };
+
+    let mut parts = Vec::new();
+    #[cfg(target_os = "macos")]
+    if ev.mods.cmd {
+        parts.push("Cmd".to_string());
+    }
+    if ev.mods.ctrl || (ev.mods.cmd && cfg!(not(target_os = "macos"))) {
+        parts.push("Ctrl".to_string());
+    }
+    if ev.mods.alt {
+        parts.push("Alt".to_string());
+    }
+    if ev.mods.shift {
+        parts.push("Shift".to_string());
+    }
+    if parts.is_empty() {
+        s.hotkey_error = Some("Hold at least one modifier (Ctrl, Alt, or Shift) with the key".into());
+        return true;
+    }
+    parts.push(key_name);
+    let chord = parts.join("+");
+    s.apply_recorded_hotkey(chord);
+    true
+}
+
+/// Where the app lives while its window is closed.
+const TRAY: &str = if cfg!(target_os = "macos") { "menu bar" } else { "tray" };
+
+/// Handles closes that come from the system, such as Alt+F4, Cmd+W or the taskbar's Close window.
+fn handle_close_request(s: &mut CompanionState, _tx: &mut Tx) -> CloseResponse {
+    if s.hide_to_tray(crate::notch::tray_ready()) {
+        CloseResponse::Defer
+    } else {
+        CloseResponse::Close
+    }
+}
+
+/// Applies the executable's embedded BUA PNG icon (`buadive.ico` resource #1) to our Win32 window
+/// so the Windows taskbar and Alt-Tab switcher show the crisp BUA Dive logo instead of a generic exe icon.
+#[cfg(windows)]
+fn apply_window_icon_from_exe() {
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR,
+        WM_SETICON,
+    };
+    unsafe {
+        let hwnd = FindWindowW(PCWSTR::null(), w!("BUA Dive")).unwrap_or_default();
+        if hwnd.0.is_null() {
+            return;
+        }
+        let Ok(hmod) = GetModuleHandleW(None) else { return };
+        let res_id = PCWSTR(1usize as *const u16);
+        if let Ok(sm) = LoadImageW(hmod, res_id, IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR) {
+            if !sm.is_invalid() {
+                let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(sm.0 as isize));
+            }
+        }
+        if let Ok(lg) = LoadImageW(hmod, res_id, IMAGE_ICON, 64, 64, LR_DEFAULTCOLOR) {
+            if !lg.is_invalid() {
+                let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(lg.0 as isize));
+            }
+        }
+    }
+}
+
+/// Launches the pure-Rust GPU-rendered Rune Companion App window.
+pub fn run_rune_companion(deps: Arc<AppDeps>) {
+    // Rune's default fast exit ends the process via TerminateProcess/_exit without returning
+    // from `App::run()`, which would skip `updates::finish()`, hotkey cleanup, and instance release.
+    rune::orderly_exit();
+    let spec = AppSpec::<CompanionState> {
+        fonts: FONTS,
+        families: FAMILIES,
+        ..AppSpec::new(
+            "BUA Dive",
+            (1140.0, 720.0),
+            CompanionState::preview_demo,
+            view,
+        )
+    };
+
+    let app = App::new(spec)
+        .color_scheme(ColorScheme::Dark)
+        .titlebar(Titlebar::new(34.0).controls(false))
+        .on_key_capture(handle_key_capture)
+        .on_close_request(handle_close_request);
+    // Keep the workspace opaque. Only the sidebar reveals the system surface.
+    #[cfg(windows)]
+    let app = app.transparent(true).window_backdrop(rune::WindowBackdrop::Acrylic);
+    #[cfg(target_os = "linux")]
+    let app = app.transparent(true).window_backdrop(rune::WindowBackdrop::Blur);
+    #[cfg(target_os = "macos")]
+    let app = app.transparent(true);
+    let handle = app.handle();
+    {
+        // Refresh the companion as startup guards enter and leave, even while idle.
+        let startup_handle = handle.clone();
+        deps.harness.providers.set_startup_notify(move || {
+            crate::notch::wake();
+            startup_handle.update(|_, _| {});
+        });
+    }
+    let ready_handle = handle.clone();
+    let init_handle = handle.clone();
+    let init_deps = Arc::clone(&deps);
+    let ready_deps = Arc::clone(&deps);
+
+    app.init(move || CompanionState::from_deps(Arc::clone(&init_deps), Some(init_handle.clone())))
+        .on_ready(move |_| {
+            #[cfg(windows)]
+            apply_window_icon_from_exe();
+            if ready_deps.start_in_background && crate::notch::tray_ready() {
+                ready_handle.hide();
+            }
+            #[cfg(unix)]
+            crate::notch::attach(ready_handle.clone());
+            if !welcome_marker().is_file() {
+                let intro = ready_handle.clone();
+                ready_deps.runtime.spawn(async move {
+                    let start = std::time::Instant::now();
+                    loop {
+                        let seconds = start.elapsed().as_secs_f32();
+                        intro.update(move |s, _| s.intro_seconds = seconds);
+                        if seconds >= 1.45 { break; }
+                        tokio::time::sleep(Duration::from_millis(16)).await;
+                    }
+                });
+            }
+            let updates = ready_handle.clone();
+            ready_deps.runtime.spawn(async move {
+                loop {
+                    updates.update(|s, _| s.check_updates());
+                    tokio::time::sleep(Duration::from_secs(6 * 60 * 60)).await;
+                }
+            });
+            // Reconcile external CLI sign-ins as well as browser callbacks after the login terminal exits.
+            let auth_handle = ready_handle.clone();
+            let auth_deps = Arc::clone(&ready_deps);
+            ready_deps.runtime.spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(15)).await;
+                    let (tx, outdated) = tokio::sync::oneshot::channel();
+                    auth_handle.update(move |s, _| {
+                        s.recheck_outdated();
+                        let _ = tx.send(s.selected_outdated());
+                    });
+                    // Only the recheck above may probe a CLI that is known to be outdated.
+                    if outdated.await.unwrap_or(true) { continue; }
+                    let kind = ProviderKind::Antigravity;
+                    let cfg = auth_deps.config.read().clone();
+                    if cfg.provider != kind || auth_deps.harness.status().running { continue; }
+                    let id = cfg.account_id(&kind);
+                    let fresh = buadive_providers::discovery::discover_provider(kind.clone(), false, None).await;
+                    if fresh.signed_in.is_none() { continue; }
+                    auth_handle.update(move |s, _| {
+                        if s.connecting.is_some() || s.live_status.running || s.cfg_snapshot.provider != kind
+                            || s.cfg_snapshot.account_id(&kind) != id || s.selected_outdated() { return; }
+                        let Some(old) = s.providers.iter_mut().find(|p| p.kind == kind) else { return };
+                        if old.signed_in == fresh.signed_in && old.account_email == fresh.account_email {return;}
+                        *old = fresh;
+                        s.connection_note = None;
+                        s.reset_session();
+                        if let Some(deps) = &s.deps {
+                            let engine = deps.harness.providers.for_account(id);
+                            deps.runtime.spawn(async move { engine.disconnect(&kind).await; });
+                        }
+                        s.trigger_provider_discovery(true);
+                    });
+                }
+            });
+            // 1. Initial fast CLI probe + automatic background live model discovery
+            let probe_handle = ready_handle.clone();
+            let probe_deps = Arc::clone(&ready_deps);
+            probe_deps.runtime.spawn(async move {
+                let quick = probe_all_providers(false, &[]).await;
+                let last = quick.clone();
+                probe_handle.update(move |s, _| {
+                    if s.discovery_version != 0 { return; }
+                    s.set_providers(quick);
+                    s.discovering_providers = false;
+                });
+                let live = probe_all_providers(true, &last).await;
+                probe_handle.update(move |s, _| {
+                    if s.discovery_version != 0 { return; }
+                    s.set_providers(live);
+                });
+            });
+
+            // 2. Reactive TraceStore event stream -> pushes UI updates immediately (0% idle spin!)
+            let trace_handle = ready_handle.clone();
+            let trace_deps = Arc::clone(&ready_deps);
+            let trace_rt = trace_deps.runtime.clone();
+            trace_rt.spawn(async move {
+                let mut rx = trace_deps.harness.traces.subscribe();
+                while !matches!(rx.recv().await, Err(tokio::sync::broadcast::error::RecvError::Closed)) {
+                    while rx.try_recv().is_ok() {}
+                    trace_handle.update(|s, _| s.sync_from_live());
+                }
+            });
+
+            // 3. Lightweight heartbeat ONLY while voice/agent is active or Notch requested Companion focus
+            let pulse_handle = ready_handle.clone();
+            let pulse_deps = Arc::clone(&ready_deps);
+            let pulse_rt = pulse_deps.runtime.clone();
+            pulse_rt.spawn(async move {
+                let mut was_active = false;
+                let mut was_running = false;
+                let mut voice_state = None;
+                #[cfg(target_os = "linux")]
+                let mut last_meter = (0u8, String::new(), false, false);
+                let mut notch_hidden = pulse_deps.config.read().hide_notch;
+                loop {
+                    tokio::time::sleep(Duration::from_millis(120)).await;
+                    if pulse_deps.quit_signal.load(Ordering::SeqCst) {
+                        pulse_handle.quit();
+                        break;
+                    }
+                    let running = pulse_deps.harness.status().running;
+                    let listening = pulse_deps.voice.is_listening();
+                    let open_req = pulse_deps
+                        .open_companion_signal
+                        .swap(false, Ordering::SeqCst)
+                        | pulse_deps.instance.open_requested();
+
+                    if open_req { pulse_handle.open(); }
+                    if (running || listening) && !was_active { crate::notch::wake(); }
+                    let pulse_voice = pulse_deps.companion_voice();
+                    let next = (pulse_voice.ready, pulse_voice.listening, pulse_voice.last_error.clone());
+                    let voice_changed = voice_state.as_ref() != Some(&next);
+                    voice_state = Some(next);
+                    // Voice can change this setting. Without this, the next save here would undo it.
+                    let hidden = pulse_deps.config.read().hide_notch;
+                    if std::mem::replace(&mut notch_hidden, hidden) != hidden {
+                        pulse_handle.update(move |s, _| s.cfg_snapshot.hide_notch = hidden);
+                    }
+                    #[cfg(target_os = "linux")]
+                    let needs_pulse = {
+                        // Don't rebuild the companion for silent microphone frames.
+                        let meter = ((layout::level(&pulse_voice) * 10.) as u8,
+                            pulse_voice.partial_transcript.clone(), listening, running);
+                        let changed = meter != last_meter;
+                        last_meter = meter;
+                        running || was_running || (changed && (listening || was_active))
+                    };
+                    #[cfg(not(target_os = "linux"))]
+                    let needs_pulse = running || listening || was_active;
+                    if needs_pulse || open_req || voice_changed {
+                        let pulse_deps_status = pulse_deps.harness.status();
+                        pulse_handle.update(move |s, _| {
+                            s.live_status = pulse_deps_status;
+                            // A queued frame must not relight the mic after Stop.
+                            if let Some(deps) = &s.deps {
+                                s.voice_ui = capture_state(pulse_voice, deps.voice.is_listening());
+                            }
+                            if !running && was_running { s.sync_from_live(); }
+                        });
+                    }
+                    was_active = running || listening;
+                    was_running = running;
+                }
+            });
+        })
+        .run();
+}
+
+fn preview_runtime(state: CompanionState, size: (f32, f32), scale: f32) -> rune::Runtime<CompanionState> {
+    let mut rt = rune::Runtime::new(state, view, size, rune::Env::new(true, scale));
+    for font in FONTS {
+        rt.add_font(font.to_vec());
+    }
+    rt.set_font_families(FAMILIES.0, FAMILIES.1);
+    rt
+}
+
+/// Paint a sample companion window without starting the agent, voice or tray.
+pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> anyhow::Result<()> {
+    use rune::render::cpu_boot::{CpuPainter, Scene, Target};
+
+    let mut state = CompanionState::preview_demo();
+    state.tab = tab;
+    match screen {
+        "welcome" => state.setup_page = Some(0),
+        "setup" => {state.setup_page = Some(1); state.voice_ui.ready = false; state.voice_ui.listening = false;}
+        "ready" => state.setup_page = Some(2),
+        "fresh" => {
+            state.setup_page = Some(2);
+            for p in &mut state.providers {p.installed = false; p.signed_in = None;}
+        }
+        "outdated" | "outdated-model" | "outdated-providers" => {
+            for p in state.providers.iter_mut().filter(|p| p.kind != ProviderKind::Claude) {
+                let (installed, required, update_command) = if p.kind == ProviderKind::Codex {
+                    ("0.1.2504161551", "0.100.0", "npm install -g --prefix /Users/you/.npm-global @openai/codex@latest")
+                } else {
+                    ("1.5.10", "1.5.28", "/Users/you/.gemini/bin/agy update")
+                };
+                p.signed_in = None;
+                p.outdated = Some(buadive_providers::OutdatedCli {
+                    installed: installed.into(), required: required.into(), update_command: update_command.into(),
+                });
+            }
+            if screen == "outdated" {
+                state.setup_page = Some(2);
+            } else {
+                state.tab = ActiveTab::Models;
+                state.settings_page = if screen == "outdated-model" { 0 } else { 3 };
+                state.cfg_snapshot.provider = ProviderKind::Codex;
+            }
+        }
+        "home" => {
+            state.runs.clear();
+            state.live_status.running = false;
+            state.voice_ui.listening = false;
+            state.voice_ui.partial_transcript.clear();
+        }
+        "startup" | "startup-timeline" | "startup-settings" => {
+            state.preview_startup = Some(state.cfg_snapshot.provider.clone());
+            if screen == "startup" {
+                state.runs.clear();
+            } else if screen == "startup-settings" {
+                state.tab = ActiveTab::Models;
+            }
+        }
+        "home-ultra" => {
+            state.runs.clear();
+            state.live_status.running = false;
+            state.voice_ui.listening = false;
+            state.voice_ui.partial_transcript.clear();
+            state.cfg_snapshot.provider = ProviderKind::Codex;
+            state.cfg_snapshot.model = "gpt-6-luna".into();
+            state.cfg_snapshot.set_ultra_fast_mode(true);
+        }
+        "models-ultra" => {
+            state.tab = ActiveTab::Models;
+            state.settings_page = 0;
+            state.cfg_snapshot.provider = ProviderKind::Codex;
+            state.cfg_snapshot.model = "gpt-6-luna".into();
+            state.model_edit = TextEdit::new("gpt-6-luna");
+            state.cfg_snapshot.set_ultra_fast_mode(true);
+        }
+        "listening" => {
+            state.runs.clear();
+            state.live_status.running = false;
+            state.voice_ui.listening = true;
+        }
+        "details" => state.details = true,
+        "provider-menu" => { state.tab = ActiveTab::Models; state.provider_picker.open(); }
+        "model-menu" => { state.tab = ActiveTab::Models; state.model_picker.open(); }
+        "microphone-menu" => {
+            state.tab = ActiveTab::Models;
+            state.settings_page = 1;
+            state.microphone_picker.open();
+        }
+        "providers" => { state.tab = ActiveTab::Models; state.settings_page = 3; }
+        #[cfg(target_os = "linux")]
+        "jev" => {
+            state.tab = ActiveTab::Models;
+            state.settings_page = 3;
+            state.jev_key.edit.paste("demo-only-masked-input");
+        }
+        "add-provider" => {
+            state.tab = ActiveTab::Models;
+            state.settings_page = 3;
+            state.adding_account = Some(ProviderKind::Codex);
+            state.account_name = TextEdit::new("Work");
+        }
+        "accounts" => {
+            state.tab = ActiveTab::Models;
+            state.settings_page = 3;
+            state.cfg_snapshot.add_account(ProviderKind::Codex, "Work", "gpt-6-luna")?;
+            if let Some(p) = state.providers.iter_mut().find(|p| p.kind == ProviderKind::Codex) {
+                p.signed_in = Some(false);
+            }
+        }
+        "updates" => { state.tab = ActiveTab::Models; state.settings_page = 4; }
+        "controls" => { state.tab = ActiveTab::Models; state.settings_page = 2; }
+        "byok" => {
+            state.tab = ActiveTab::Models;
+            state.settings_page = 0;
+            state.cfg_snapshot.provider = ProviderKind::OpenAiByok;
+            state.cfg_snapshot.model = "gpt-5.4-mini".into();
+            state.model_edit = TextEdit::new("gpt-5.4-mini");
+        }
+        "voice" => { state.tab = ActiveTab::Models; state.settings_page = 1; }
+        _ => {}
+    }
+    let w_pt = 1180.0f32;
+    let h_pt = 740.0f32;
+    let scale = 1.5f32;
+    let (w_pt, h_pt, scale) = match std::env::var("BUADIVE_SNAP_SIZE") {
+        Ok(value) => {
+            let (w, h) = value.split_once('x').ok_or_else(|| anyhow::anyhow!("Expected WIDTHxHEIGHT"))?;
+            (w.parse::<u16>()?.clamp(240, 3840) as f32, h.parse::<u16>()?.clamp(200, 2160) as f32, 1.0f32)
+        }
+        Err(_) => (w_pt, h_pt, scale),
+    };
+    let mut rt = preview_runtime(state, (w_pt, h_pt), scale);
+    rt.frame(0.0);
+    rt.frame(0.1);
+    let px_w = (w_pt * scale).round() as u32;
+    let px_h = (h_pt * scale).round() as u32;
+    let stride = px_w as usize * 4;
+    let mut bgra = vec![0u8; stride * px_h as usize];
+    let mut painter = CpuPainter::new(2);
+    {
+        let core = rt.core_mut();
+        painter.fill_masks(&mut core.text.atlas);
+        let scene = Scene::new(
+            &core.instances,
+            &core.text.atlas,
+            &core.images,
+            (px_w, px_h),
+            core.clear_color(),
+        )
+        .srgb_blend(core.srgb_blend())
+        .fade_stops(core.fade_stops())
+        .font_smoothing(core.font_smoothing())
+        .spatial_nodes(core.spatial_nodes());
+        painter
+            .paint(&scene, &mut Target::with_stride(&mut bgra, px_w, px_h, stride))
+            .map_err(|e| anyhow::anyhow!("Rune CpuPainter failed: {:?}", e))?;
+    }
+
+    // Convert BGRA (premultiplied) -> straight RGBA for FramePixels::to_png()
+    let mut rgba = vec![0u8; bgra.len()];
+    for (src, dst) in bgra.chunks_exact(4).zip(rgba.chunks_exact_mut(4)) {
+        let a = src[3];
+        if a == 255 {
+            dst[0] = src[2];
+            dst[1] = src[1];
+            dst[2] = src[0];
+            dst[3] = 255;
+        } else if a > 0 {
+            let af = a as f32 / 255.0;
+            dst[0] = ((src[2] as f32 / af).round().clamp(0.0, 255.0)) as u8;
+            dst[1] = ((src[1] as f32 / af).round().clamp(0.0, 255.0)) as u8;
+            dst[2] = ((src[0] as f32 / af).round().clamp(0.0, 255.0)) as u8;
+            dst[3] = a;
+        }
+    }
+
+    let fp = rune::FramePixels {
+        width: px_w,
+        height: px_h,
+        scale,
+        rgba: rgba.into(),
+    };
+    let png = fp
+        .to_png()
+        .ok_or_else(|| anyhow::anyhow!("FramePixels::to_png returned None"))?;
+    std::fs::write(out_path, png)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn runtime(close_to_tray: bool) -> rune::Runtime<CompanionState> {
+        let app = App::new(AppSpec::new(
+            "BUA Dive test",
+            (1140.0, 720.0),
+            CompanionState::preview_demo,
+            view,
+        ));
+        let handle = app.handle();
+        app.init(move || {
+            let mut state = CompanionState::preview_demo();
+            state.app_handle = Some(handle);
+            state.cfg_snapshot.close_to_tray = close_to_tray;
+            state
+        })
+        .headless_runtime((1140.0, 720.0), rune::Env::new(true, 1.0))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn update_warning_and_prewarming_wait_for_a_supported_version() {
+        use std::os::unix::fs::PermissionsExt;
+        const ROOT: &str = "BUADIVE_RECHECK_TEST";
+        let Some(root) = std::env::var_os(ROOT).map(std::path::PathBuf::from) else {
+            // Use a new process so no other tests inherit the fixture PATH.
+            let root = std::env::temp_dir().join(format!("buadive-recheck-{}", buadive_core::Uuid::new_v4()));
+            std::fs::create_dir(&root).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "companion::tests::update_warning_and_prewarming_wait_for_a_supported_version"])
+                .env("PATH", format!("{}:/usr/bin:/bin", root.display())).env("HOME", &root).env(ROOT, &root)
+                .status().unwrap();
+            std::fs::remove_dir_all(root).unwrap();
+            assert!(status.success());
+            return;
+        };
+        let (cli, version, calls) = (root.join("codex"), root.join("version"), root.join("calls"));
+        std::fs::write(&cli, format!("#!/bin/sh\necho \"$*\" >> '{}'\ncat '{}'\n", calls.display(), version.display())).unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut state = CompanionState::preview_demo();
+        state.cfg_snapshot.provider = ProviderKind::Codex;
+        // Returns whether prewarming resumed, whether it is blocked, and what the CLI was asked.
+        let mut step = |output: &str| {
+            std::fs::write(&version, output).unwrap();
+            let _ = std::fs::remove_file(&calls);
+            let codex = state.providers.iter().find(|p| p.kind == ProviderKind::Codex).unwrap();
+            let fresh = rt.block_on(buadive_providers::discover_provider(ProviderKind::Codex, false, codex.outdated.clone()));
+            let resumed = state.apply_recheck(fresh);
+            (resumed, state.selected_outdated(), std::fs::read_to_string(&calls).unwrap())
+        };
+        assert_eq!(step("codex-cli 0.99.0"), (false, true, "--version\n".into()));
+        assert_eq!(step("updating"), (false, true, "--version\n".into()));
+        assert_eq!(step("codex-cli 0.180.0"), (true, false, "--version\nlogin status\n".into()));
+        assert_eq!(step("codex-cli 0.180.0"), (false, false, "--version\nlogin status\n".into()));
+    }
+
+    #[test]
+    fn aimlapi_preset_sets_only_the_openai_byok_endpoint() {
+        let url = OPENAI_BYOK_PRESETS.iter().find(|(label, _)| *label == "AI/ML API").unwrap().1;
+        let parsed = reqwest::Url::parse(url).unwrap();
+        assert_eq!(parsed.scheme(), "https");
+        assert_eq!(parsed.host_str(), Some("api.aimlapi.com"));
+        assert_eq!(parsed.path(), "/v1");
+
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 0;
+        state.cfg_snapshot.provider = ProviderKind::OpenAiByok;
+        state.model_edit = TextEdit::new("openai/gpt-4.1-mini");
+        state.openai_key_edit = TextEdit::new("test-key");
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, "");
+
+        rt.click("byok-preset-AI/ML API");
+        rt.frame(0.1);
+        let cfg = &rt.state.cfg_snapshot;
+        assert_eq!(cfg.byok.openai_base_url, "https://api.aimlapi.com/v1");
+        assert_eq!(cfg.byok.openai_api_key, "test-key");
+        assert_eq!(cfg.model, "openai/gpt-4.1-mini");
+        assert_eq!(cfg.provider, ProviderKind::OpenAiByok);
+    }
+
+    #[test]
+    fn startup_notice_tracks_selection_without_moving_the_prompt() {
+        let mut state = CompanionState::preview_demo();
+        state.runs.clear();
+        state.cfg_snapshot.provider = ProviderKind::Codex;
+        state.preview_startup = Some(ProviderKind::Codex);
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        let [x, y, w, h] = rt.find_by_role("status", "Starting Codex CLI").unwrap().rect;
+        assert_eq!(x + w, 1140. - 18.);
+        assert_eq!(y + h, 720. - 18.);
+        let composer = |rt: &rune::Runtime<CompanionState>| {
+            rt.elements().iter().find(|e| e.key.as_deref() == Some("composer-frame")).unwrap().rect
+        };
+        let prompt = composer(&rt);
+        assert!(y > prompt[1] + prompt[3]);
+
+        rt.update(|s, _| s.cfg_snapshot.provider = ProviderKind::Antigravity);
+        rt.frame(0.1);
+        assert!(rt.find("cli-startup").is_none());
+        assert_eq!(composer(&rt), prompt);
+
+        rt.click("nav-models");
+        rt.update(|s, _| s.preview_startup = Some(ProviderKind::Antigravity));
+        rt.frame(0.2);
+        assert!(rt.find_by_role("status", "Starting Antigravity CLI").is_ok());
+        rt.update(|s, _| s.preview_startup = None);
+        rt.frame(0.3);
+        assert!(rt.find("cli-startup").is_none());
+    }
+
+    #[test]
+    fn provider_startup_leaves_the_input_and_speed_controls_clear() {
+        for size in [(390., 300.), (600., 390.), (390., 400.), (390., 510.), (800., 500.)] {
+            let mut state = CompanionState::preview_demo();
+            state.runs.clear();
+            state.preview_startup = Some(state.cfg_snapshot.provider.clone());
+            let mut rt = preview_runtime(state, size, 1.);
+            rt.frame(0.);
+            let elements = rt.elements();
+            let notice = elements.iter().find(|el| el.key.as_deref() == Some("cli-startup")).unwrap();
+            for el in &elements {
+                if matches!(el.key.as_deref(), Some("composer-frame" | "home-ultra-fast")) {
+                    assert!(el.rect[1] + el.rect[3] <= notice.rect[1], "{size:?} {:?}", el.key);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mute_wins_over_a_late_capture_frame() {
+        let mut state = CompanionState::preview_demo();
+        state.runs.clear();
+        let frame = VoiceUiState {
+            ready: true,
+            listening: true,
+            partial_transcript: "previous phrase".into(),
+            rms_level: 0.8,
+            waveform: [0.8; 16],
+            ..Default::default()
+        };
+        state.voice_ui = capture_state(frame.clone(), true);
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        assert!(rt.find("voice-level").is_some());
+        assert!(rt.find("titlebar-kill-switch").is_some());
+
+        rt.update(move |s, _| s.voice_ui = capture_state(frame, false));
+        rt.frame(0.15);
+        assert!(!rt.state.voice_ui.listening);
+        assert!(rt.state.voice_ui.partial_transcript.is_empty());
+        assert_eq!(rt.state.voice_ui.rms_level, 0.);
+        assert!(rt.find("voice-level").is_none());
+        assert!(rt.find("titlebar-kill-switch").is_none());
+        assert!(!capture_state(VoiceUiState::default(), true).listening);
+    }
+
+    #[test]
+    fn sidebar_spans_the_window_and_leaves_the_caption_buttons_clear() {
+        let mut rt = preview_runtime(CompanionState::preview_demo(), (1140., 720.), 1.);
+        rt.frame(0.);
+        let elements = rt.elements();
+        let bounds = |key| elements.iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect;
+        assert_eq!(bounds("sidebar"), [0., 0., layout::SIDEBAR, 720.]);
+        assert_eq!(bounds("custom-titlebar")[0], layout::SIDEBAR);
+        assert!(bounds("win-close")[0] > 1080.);
+        rt.click("new-session-btn");
+        assert!(rt.find("home").is_some());
+        assert_eq!(rt.state.runs.len(), 1);
+        rt.click("nav-timeline");
+        assert!(rt.find("details").is_some());
+        rt.click("details");
+        assert!(rt.state.details);
+    }
+
+    #[test]
+    fn home_arrow_stays_centered_and_submits_by_accessible_name() {
+        for size in [(1140., 720.), (390., 700.)] {
+            let mut state = CompanionState::preview_demo();
+            state.runs.clear();
+            state.voice_ui.listening = false;
+            state.goal_edit = TextEdit::new("Open calculator");
+            let mut rt = preview_runtime(state, size, 1.);
+            rt.frame(0.);
+            let elements = rt.elements();
+            let bounds = |key| elements.iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect;
+            let [x, y, w, h] = bounds("composer-frame");
+            let [bx, by, bw, bh] = bounds("btn-run");
+            assert_eq!(bw, bh);
+            assert_eq!(by - y, x + w - bx - bw);
+            assert_eq!(by - y, y + h - by - bh);
+            rt.click_by_role("button", "Run");
+            assert!(rt.state.goal_edit.text.is_empty());
+        }
+    }
+
+    #[test]
+    fn compact_navigation_can_open_recent_tasks_and_return_to_settings() {
+        let mut rt = preview_runtime(CompanionState::preview_demo(), (390., 700.), 1.);
+        rt.frame(0.);
+        assert!(rt.find("sidebar").is_none());
+        rt.click("mobile-recent");
+        assert!(rt.state.menu_open);
+        rt.click("sidebar-model");
+        assert!(!rt.state.menu_open);
+        assert_eq!(rt.state.tab, ActiveTab::Models);
+        rt.click("settings-page-1");
+        assert_eq!(rt.state.settings_page, 1);
+        rt.click("mobile-timeline");
+        assert!(rt.find("composer-frame").is_some());
+    }
+
+    #[test]
+    fn provider_model_and_microphone_menus_open_above_settings() {
+        for (label, page) in [
+            ("Provider", 0),
+            ("Model", 0),
+            ("Input device", 1),
+            ("Legacy models", 1),
+        ] {
+            let mut state = CompanionState::preview_demo();
+            state.tab = ActiveTab::Models;
+            state.settings_page = page;
+            let mut rt = preview_runtime(state, (1140., 720.), 1.);
+            rt.frame(0.);
+            rt.click_by_role("combobox", label);
+            rt.frame(0.25);
+            assert!(rt.elements().iter().any(|e| e.role == "listbox"), "{label}");
+            assert!(rt.elements().iter().any(|e| e.role == "option"), "{label}");
+        }
+    }
+
+    #[test]
+    fn voice_tab_shows_model_names_with_languages_and_retires_moonshine_to_legacy_dropdown() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 1;
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        assert_eq!(rt.state.speech_model, SpeechModel::Cohere2Nano);
+        // Primary buttons show exact model names + bracketed languages; Moonshine is retired from primary chips.
+        for model in SpeechModel::PRIMARY {
+            assert!(
+                rt.find(&format!("speech-{}", model.languages())).is_some(),
+                "missing primary chip for {}",
+                model.display_name()
+            );
+        }
+        assert!(
+            rt.find(&format!("speech-{}", SpeechModel::Moonshine.languages())).is_none(),
+            "Moonshine must be retired out of primary chips into Legacy models dropdown"
+        );
+        // Selecting Moonshine via the Legacy models dropdown still works cleanly.
+        rt.click_by_role("combobox", "Legacy models");
+        rt.frame(0.25);
+        rt.click_by_role("option", "Moonshine Medium (English) · Retired");
+        rt.frame(0.1);
+        assert_eq!(rt.state.speech_model, SpeechModel::Moonshine);
+        // Clicking Cohere switches right back to main.
+        rt.click(&format!("speech-{}", SpeechModel::Cohere2Nano.languages()));
+        assert_eq!(rt.state.speech_model, SpeechModel::Cohere2Nano);
+    }
+
+    #[test]
+    fn closing_only_hides_to_tray_when_enabled_and_recoverable() {
+        assert!(runtime(true).state.hide_to_tray(true));
+        assert!(!runtime(false).state.hide_to_tray(true), "off by default: close still quits");
+        assert!(!runtime(true).state.hide_to_tray(false), "never hide without a tray icon to return from");
+
+        let mut detached = CompanionState::preview_demo();
+        detached.cfg_snapshot.close_to_tray = true;
+        assert!(!detached.hide_to_tray(true), "nothing to hide without a window");
+    }
+
+    #[test]
+    fn ultra_fast_mode_toggles_from_compact_home_sidebar_and_settings() {
+        let mut state = CompanionState::preview_demo();
+        state.runs.clear();
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        assert!(!rt.state.cfg_snapshot.ultra_fast_mode);
+        assert!(rt.find("home-ultra-fast").is_none());
+        rt.click("sidebar-ultra-fast");
+        assert!(rt.state.cfg_snapshot.ultra_fast_mode);
+        assert!(rt.state.cfg_snapshot.realtime_mode);
+        assert!(rt.state.cfg_snapshot.local_reflex_enabled);
+        assert!(rt.state.cfg_snapshot.onejev_enabled);
+
+        rt.click("sidebar-ultra-fast");
+        assert!(!rt.state.cfg_snapshot.ultra_fast_mode);
+
+        rt.click("nav-models");
+        rt.frame(0.);
+        let mut compact = CompanionState::preview_demo();
+        compact.runs.clear();
+        let mut small = preview_runtime(compact, (390., 700.), 1.);
+        small.frame(0.);
+        assert!(small.find("sidebar-ultra-fast").is_none());
+        small.click("home-ultra-fast");
+        assert!(small.state.cfg_snapshot.ultra_fast_mode);
+
+        assert!(rt.find("ultra-fast-settings").is_some());
+        rt.click("sw-ultra-fast");
+        assert!(rt.state.cfg_snapshot.ultra_fast_mode);
+    }
+
+    #[test]
+    fn system_close_request_quits_when_the_tray_icon_is_missing() {
+        // No notch thread runs in tests, so there is no tray icon.
+        let mut rt = runtime(true);
+        let mut response = CloseResponse::Defer;
+        rt.update(|s, tx| response = handle_close_request(s, tx));
+        assert_eq!(response, CloseResponse::Close);
+    }
+
+    #[test]
+    fn sidebar_shows_v5_brand_and_feedback_button_below_model_selection() {
+        assert_eq!(APP_SHORT_VERSION, "v5.0");
+        assert_eq!(FEEDBACK_FORM_URL, "https://forms.gle/5bHhbgA2NSRwJCUM9");
+        let mut rt = preview_runtime(CompanionState::preview_demo(), (1140., 720.), 1.);
+        rt.frame(0.);
+        let elements = rt.elements();
+        let rect = |key| elements.iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect;
+        let model_r = rect("sidebar-model");
+        let fb_r = rect("sidebar-feedback");
+        assert!(
+            fb_r[1] >= model_r[1] + model_r[3],
+            "feedback button ({fb_r:?}) must sit below model selector ({model_r:?})"
+        );
+        rt.click("sidebar-feedback");
+        assert!(rt.state.toast.as_deref().is_some_and(|t| t.contains("Feedback / Complaints")));
+    }
+}
