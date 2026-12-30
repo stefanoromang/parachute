@@ -1,5 +1,11 @@
 # Parachute: product verification
 
+## Current repository screenshots
+
+The [public gallery](docs/screenshots/current/) was captured from Parachute’s setup and bar renderers at `f905efa`. It shows eight current views in Light and Dark, including Windows shortcut setup, Linux’s local-voice setup choice, Guide mode, and Activity exports. Windows and Linux labels come from the real renderer’s platform branches; the images are not photographs of those operating systems or their installers.
+
+The [capture script](scripts/screenshots-current.js) serves only allowlisted local files, with simulated settings and model metadata in a fresh offline browser profile. The key field is empty. All eight PNGs were regenerated independently and matched byte for byte. Older screenshots below document the builds on which the earlier checks ran.
+
 ## Rust migration on `first-use-experience`
 
 Parachute’s desktop now calls a shared Rust core for Guide actions, workflow conditions, local phrases, speech energy and image comparisons. A native Rust program provides offline practice, summarizes exported Activity CSVs and can launch the Electron app from the same installation. The bar, permissions, approvals, provider sessions and native input still belong to the desktop host. The [migration record](docs/rust-migration.md) maps all seven reference crates and records the remaining gaps.
