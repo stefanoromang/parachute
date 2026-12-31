@@ -39,6 +39,7 @@ Each row is a Parachute rule this build does not keep. Do not use the build for 
 | RUN-2 | Runs the AI's steps as they arrive, not as one checked group. |
 | CMD-6 | Lets the AI open almost any program and read files in the home folder. |
 | RUN-1, ASK-1 | Starts apps, sites and scrolling from an unfinished sentence. |
+| RUN-1 | Asks the AI whether it can be reached before a built-in command such as "open Calculator", so built-in commands do not work offline. |
 | ASK-6 | Accepts a spoken "yes" for paying, sending or deleting on Windows and Linux. |
 | ASK-2 | Waits forever for an answer. It does not time out to "no". |
 | ASK-4, ASK-9 | Uses a system dialog on Mac and Linux, which cannot show the exact text or ignore an early click. |
