@@ -485,9 +485,13 @@ pub fn preview(path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Parachute: a mark with no colour named is the accent, CollectivIQ indigo (DESIGN.md, Color).
+/// The same value as `ACCENT` in parachute-app's theme.rs; this crate cannot see that file.
+const MARK: (u8, u8, u8) = (0x4b, 0x55, 0xd6);
+
 pub fn parse_color(name: Option<&str>) -> (u8, u8, u8) {
     let Some(raw) = name.map(str::trim).filter(|s| !s.is_empty()) else {
-        return (65, 124, 237);
+        return MARK;
     };
     if let Some(hex) = raw.strip_prefix('#') {
         if hex.len() == 6 && hex.is_ascii() {
@@ -500,16 +504,19 @@ pub fn parse_color(name: Option<&str>) -> (u8, u8, u8) {
             }
         }
     }
+    // Named colours: CollectivIQ's five where it has one, the palette's status colours otherwise.
     match raw.to_ascii_lowercase().as_str() {
-        "green" | "lime" | "emerald" => (34, 197, 94),
-        "yellow" | "amber" | "gold" => (250, 204, 21),
+        "pink" | "rose" => (0xff, 0x4f, 0xa0),
+        "magenta" => (0xe8, 0x39, 0x8c),
+        "purple" | "violet" => (0x8d, 0x3f, 0xbf),
+        "indigo" => MARK,
+        "blue" | "cyan" | "sky" => (0x2f, 0x7f, 0xe0),
+        "green" | "lime" | "emerald" => (0x4c, 0xc3, 0x8a),
+        "yellow" | "amber" | "gold" => (0xe0, 0xb0, 0x4a),
+        "red" | "crimson" => (0xff, 0x7b, 0x84),
         "orange" => (251, 146, 60),
-        "red" | "crimson" => (239, 68, 68),
-        "pink" | "magenta" | "rose" => (236, 72, 153),
-        "purple" | "violet" => (168, 85, 247),
         "white" => (248, 250, 252),
-        "blue" | "cyan" | "sky" => (56, 189, 248),
-        _ => (56, 189, 248),
+        _ => MARK,
     }
 }
 
@@ -584,6 +591,19 @@ mod tests {
         let rendered = render_annotations(&items, None).unwrap();
         assert!(rendered.2.data().iter().any(|&b| b > 0));
         assert_eq!(parse_color(Some("#FF6B6B")), (255, 107, 107));
-        assert_eq!(parse_color(Some("green")), (34, 197, 94));
+        // Parachute (DESIGN.md, Color): marks on the screen use the accent, CollectivIQ indigo,
+        // and a colour asked for by name comes from CollectivIQ's own five where it has one.
+        assert_eq!(parse_color(None), (0x4b, 0x55, 0xd6), "a mark with no colour named is indigo");
+        assert_eq!(parse_color(Some("  ")), (0x4b, 0x55, 0xd6));
+        assert_eq!(parse_color(Some("something unknown")), (0x4b, 0x55, 0xd6));
+        assert_eq!(parse_color(Some("blue")), (0x2f, 0x7f, 0xe0), "CollectivIQ blue");
+        assert_eq!(parse_color(Some("pink")), (0xff, 0x4f, 0xa0), "CollectivIQ pink");
+        assert_eq!(parse_color(Some("Magenta")), (0xe8, 0x39, 0x8c), "CollectivIQ magenta");
+        assert_eq!(parse_color(Some("purple")), (0x8d, 0x3f, 0xbf), "CollectivIQ purple");
+        assert_eq!(parse_color(Some("indigo")), (0x4b, 0x55, 0xd6));
+        // Status colours are the palette's, not the brand's.
+        assert_eq!(parse_color(Some("green")), (0x4c, 0xc3, 0x8a));
+        assert_eq!(parse_color(Some("amber")), (0xe0, 0xb0, 0x4a));
+        assert_eq!(parse_color(Some("red")), (0xff, 0x7b, 0x84));
     }
 }

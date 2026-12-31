@@ -38,7 +38,7 @@ const IDLE_H: i32 = 26;
 const COMPACT_W: i32 = 342;
 const COMPACT_H: i32 = 36;
 const COMPACT_OUT_PAD_TOP: f32 = 8.0;
-const COMPACT_OUT_LINE_H: f32 = 16.0;
+const COMPACT_OUT_LINE_H: f32 = 18.0;
 const COMPACT_OUT_PAD_BOT: f32 = 11.0;
 const COMPACT_OUT_MAX_LINES: usize = 5;
 const EXP_W: i32 = 492;
@@ -47,7 +47,7 @@ const ROW1_Y0: f32 = 6.0;
 const ROW1_H: f32 = 28.0;
 const ROW_H: f32 = 24.0;
 const EXPAND_PAD_TOP: f32 = 4.0;
-const EXPAND_LINE_H: f32 = 15.5;
+const EXPAND_LINE_H: f32 = 18.0;
 const EXPAND_PAD_BOT: f32 = 10.0;
 const MAX_EXPAND_LINES: usize = 7;
 
@@ -354,7 +354,7 @@ fn compact_output_lines(output: &str, font: Option<&Font>, scale: f32) -> Vec<St
         return Vec::new();
     }
     let max_w = (COMPACT_W as f32 - 74.0) * scale;
-    let px = 11.8 * scale;
+    let px = 13.0 * scale;
     wrap_text_lines(trimmed, font, px, max_w, COMPACT_OUT_MAX_LINES)
 }
 
@@ -997,6 +997,7 @@ fn paint_compact_notch(
     paint.set_color(Color::BLACK);
     paint.anti_alias = true;
     frame.fill_path(&body, &paint, FillRule::Winding, Transform::identity(), None);
+    brand_edge(&mut frame, &body, w, scale, t);
 
     let transform = Transform::from_scale(scale, scale);
     let cy = base_h * 0.5;
@@ -1101,13 +1102,14 @@ fn paint_compact_notch(
             let ring_r = ease(EaseOutCubic, 3.0, 8.6, p);
             let ring_a = (ease(EaseOutCubic, 190.0, 0.0, p) * alpha_f) as u8;
             if ring_a > 4 {
-                paint.set_color(Color::from_rgba8(228, 228, 232, ring_a));
+                paint.set_color(skia(crate::theme::ICE, ring_a));
                 if let Some(ring) = PathBuilder::from_circle(gcx, cy, ring_r) {
                     frame.stroke_path(&ring, &paint, &round_stroke(1.2), transform, None);
                 }
             }
             let core_r = ease(EaseInOutQuad, 2.3, 3.0, kf_ping_pong(sec * 0.65));
-            paint.set_color(Color::from_rgba8(244, 244, 246, alpha));
+            // Parachute: listening is the palette's light pink.
+            paint.set_color(skia(crate::theme::ICE, alpha));
             if let Some(core) = PathBuilder::from_circle(gcx, cy, core_r) {
                 frame.fill_path(&core, &paint, FillRule::Winding, transform, None);
             }
@@ -1173,8 +1175,9 @@ fn paint_compact_notch(
             for i in 0..3 {
                 let bh = 4.2 + i as f32 * 3.0;
                 let p = kf_ping_pong(sec * 0.9 - i as f32 * 0.18);
-                let shade = ease(EaseInOutQuad, 92.0, 238.0, p) as u8;
-                paint.set_color(Color::from_rgba8(shade, shade, shade, alpha));
+                // Parachute: it needs you, so it is amber. The pulse is in its strength.
+                let shade = ease(EaseInOutQuad, 92.0, 238.0, p);
+                paint.set_color(skia(crate::theme::WARN, (shade / 238.0 * alpha as f32) as u8));
                 if let Some(bar) = rounded_rect(gx0 + 6.5 + i as f32 * 4.8, cy + 5.2 - bh, 2.6, bh, 1.1) {
                     frame.fill_path(&bar, &paint, FillRule::Winding, transform, None);
                 }
@@ -1182,11 +1185,12 @@ fn paint_compact_notch(
         }
         CompactPhase::Done => {
             // Minimalist crisp monochrome checkmark inside subtle zinc circle
-            paint.set_color(Color::from_rgba8(44, 44, 50, alpha));
+            // Parachute: it worked, so it is green, with a tick in ink.
+            paint.set_color(skia(crate::theme::OK, alpha));
             if let Some(c) = PathBuilder::from_circle(gcx, cy, 7.0) {
                 frame.fill_path(&c, &paint, FillRule::Winding, transform, None);
             }
-            paint.set_color(Color::from_rgba8(244, 244, 246, alpha));
+            paint.set_color(skia(crate::theme::ON_ACTION, alpha));
             let mut pb = PathBuilder::new();
             pb.move_to(gcx - 3.1, cy + 0.1);
             pb.line_to(gcx - 0.8, cy + 2.5);
@@ -1236,8 +1240,8 @@ fn paint_compact_notch(
     let max_text_w = (text_right - text_x).max(40.0) * scale;
     let face_bold = bold.or(regular);
     let face_reg = regular.or(bold);
-    let primary_px = 12.6 * scale;
-    let sub_px = 11.2 * scale;
+    let primary_px = 14.0 * scale;
+    let sub_px = 13.0 * scale;
     let baseline = ((cy + 4.3) * scale) as i32;
 
     if let Some(fb) = face_bold {
@@ -1310,7 +1314,7 @@ fn paint_compact_notch(
             frame.fill_path(&pill, &paint, FillRule::Winding, transform, None);
         }
         if let Some(fb) = face_bold {
-            let hide_px = 10.2 * scale;
+            let hide_px = 13.0 * scale;
             let hw = parachute_cursor::typography::measure_text("Hide", hide_px, Some(fb));
             let hx = ((hx0 + hx1) * 0.5 * scale - hw * 0.5) as i32;
             let hy = (((hy0 + hy1) * 0.5 + 3.4) * scale) as i32;
@@ -1325,7 +1329,7 @@ fn paint_compact_notch(
         // Wrapped monochrome agent reply text
         if let Some(fr) = face_reg {
             let lines = compact_output_lines(rows.output, Some(fr), scale);
-            let px = 11.8 * scale;
+            let px = 13.0 * scale;
             for (i, line) in lines.iter().enumerate() {
                 let ly = top_y + COMPACT_OUT_PAD_TOP + 11.5 + (i as f32) * COMPACT_OUT_LINE_H;
                 if ly + 4.0 > lh {
@@ -1388,6 +1392,7 @@ fn paint_notch(
     paint.set_color(Color::BLACK);
     paint.anti_alias = true;
     frame.fill_path(&body, &paint, FillRule::Winding, Transform::identity(), None);
+    brand_edge(&mut frame, &body, w, scale, t);
 
     let transform = Transform::from_scale(scale, scale);
 
@@ -1509,7 +1514,7 @@ fn paint_notch(
     };
     let phase = phase_owned.as_str();
     let face = bold.or(regular);
-    let badge_w = 34. + parachute_cursor::typography::measure_text(phase, 11. * scale, face) / scale;
+    let badge_w = 34. + parachute_cursor::typography::measure_text(phase, 13. * scale, face) / scale;
     let badge_x = if stop_active { lw - 43. - badge_w } else { lw - 14. - badge_w };
     if !phase.is_empty() {
         paint.set_color(Color::from_rgba8(239, 239, 241, alpha));
@@ -1527,7 +1532,7 @@ fn paint_notch(
             frame.fill_path(&tick, &paint, FillRule::Winding, transform, None);
         }
         if let Some(f) = face {
-            draw_text(&mut frame, f, phase, 11. * scale, ((badge_x + 23.) * scale) as i32,
+            draw_text(&mut frame, f, phase, 13. * scale, ((badge_x + 23.) * scale) as i32,
                 (24. * scale) as i32, scale_rgb((18, 18, 20), alpha_f));
         }
     }
@@ -1574,7 +1579,7 @@ fn paint_notch(
 
         // Subtle micro tag ("Think", "Tools", "Reply")
         if let Some(fb) = bold.or(regular) {
-            let tag_size = 10.2 * scale;
+            let tag_size = 13.0 * scale;
             draw_text(
                 &mut frame,
                 fb,
@@ -1592,11 +1597,11 @@ fn paint_notch(
             let has_time = r_idx == 3 && !content.is_empty() && !rows.clock.is_empty();
             let inset = if has_time { 78. } else { 18. };
             if has_time {
-                draw_text(&mut frame, f, rows.clock, 10.8 * scale, ((lw - 62.) * scale) as i32,
+                draw_text(&mut frame, f, rows.clock, 13.0 * scale, ((lw - 62.) * scale) as i32,
                     ((cy + 3.8) * scale) as i32, scale_rgb((155, 165, 173), alpha_f));
             }
             let max_w = (lw - inset - content_x).max(60.0) * scale;
-            let size = if r_idx == 3 { 12.2 * scale } else { 11.6 * scale };
+            let size = 13.0 * scale;
             let flat = content.trim().replace('\n', "  ");
             let display = if flat.is_empty() {
                 if active { format!("{phase}…") } else { "—".into() }
@@ -1633,7 +1638,7 @@ fn paint_notch(
             }
             if let Some(f) = regular {
                 let lines = expanded_detail_lines(er, rows, Some(f), scale);
-                let px = 11.5 * scale;
+                let px = 13.0 * scale;
                 let col = match er {
                     1 => scale_rgb((186, 186, 196), alpha_f),
                     2 => scale_rgb((196, 224, 220), alpha_f),
@@ -1790,6 +1795,40 @@ fn compact_output_drawer_expands_hides_and_reappears_on_new_output() {
     assert!(is_compact_output_visible("New replacement output.", Some(t2), None));
     // 5. Cancellation notices never pop open a sticky output drawer
     assert!(!is_compact_output_visible("Cancelled by user.", Some(t2), None));
+}
+
+/// A palette colour for the hand-drawn notch, at the given opacity.
+fn skia(token: crate::theme::Token, alpha: u8) -> Color {
+    Color::from_rgba8((token.0 >> 16) as u8, (token.0 >> 8) as u8, token.0 as u8, alpha)
+}
+
+/// Parachute (DESIGN.md, The idea): the bar's brand-coloured edge tells it apart from the window
+/// underneath. A hairline in the gradient, pink to blue, along the notch's outline.
+fn brand_edge(frame: &mut Pixmap, outline: &tiny_skia::Path, width: f32, scale: f32, strength: f32) {
+    let alpha = (220.0 * strength.clamp(0.0, 1.0)) as u8;
+    if alpha < 8 {
+        return;
+    }
+    let stops = crate::theme::BRAND
+        .iter()
+        .zip(crate::theme::BRAND_STOPS)
+        .map(|(&rgb, at)| tiny_skia::GradientStop::new(at, skia(crate::theme::Token(rgb, 255), alpha)))
+        .collect();
+    let Some(shader) = tiny_skia::LinearGradient::new(
+        tiny_skia::Point::from_xy(0.0, 0.0),
+        tiny_skia::Point::from_xy(width, 0.0),
+        stops,
+        tiny_skia::SpreadMode::Pad,
+        Transform::identity(),
+    ) else {
+        return;
+    };
+    let mut paint = Paint::default();
+    paint.anti_alias = true;
+    paint.shader = shader;
+    let stroke = Stroke { width: 1.5 * scale, ..Stroke::default() };
+    // The outline's top side sits on the screen edge, so only the sides and the bottom show.
+    frame.stroke_path(outline, &paint, &stroke, Transform::identity(), None);
 }
 
 fn scale_rgb(rgb: (u8, u8, u8), a: f32) -> (u8, u8, u8) {
@@ -2171,3 +2210,122 @@ fn panel_tracks_equal_sized_displays_and_preserves_top_inset() {
     assert_eq!(panel_origin((0, -1080, 1920, 0), 332, 20), (794, -1060));
     assert_eq!(panel_origin((1920, 120, 4480, 1560), 738, 15), (2831, 135));
 }
+
+/// Parachute: the notch speaks in the palette's state colours, and carries the brand on its edge.
+#[cfg(test)]
+mod parachute_look {
+    use super::*;
+    use crate::theme as t;
+
+    fn rows(activity: Activity, listening: bool, running: bool) -> NotchRows<'static> {
+        NotchRows {
+            flash: None, activity, clock: "14:08:37", seconds: 0.25, speech: "", thinking: "", tools: "",
+            tool_history: &[], output: "", show_compact_output: false, partial: "", network_badge: None,
+            cli_startup: None, speaking: false, floating: false, compact: true, running, listening,
+        }
+    }
+
+    /// How many drawn pixels are close to `token`'s colour.
+    fn near(frame: &Pixmap, token: t::Token) -> usize {
+        let want = [(token.0 >> 16) as i32 & 0xff, (token.0 >> 8) as i32 & 0xff, token.0 as i32 & 0xff];
+        frame.pixels().iter().filter(|p| p.alpha() > 200).filter(|p| {
+            let c = p.demultiply();
+            [c.red() as i32, c.green() as i32, c.blue() as i32].iter().zip(want).all(|(got, want)| (got - want).abs() <= 22)
+        }).count()
+    }
+
+    fn drawn(r: &NotchRows<'_>) -> Pixmap {
+        paint_compact_notch(1., 0., 2., &[0.4; 16], r, false, false, false, None, None).expect("a frame")
+    }
+
+    #[test]
+    fn listening_is_pink_done_is_green_and_needing_you_is_amber() {
+        let listening = drawn(&rows(Activity::Idle, true, false));
+        assert!(near(&listening, t::ICE) > 20, "no listening pink: {} pixels", near(&listening, t::ICE));
+
+        let mut done = rows(Activity::Idle, false, false);
+        done.output = "Calculator shows 100.";
+        done.show_compact_output = true;
+        let (phase, label, _) = resolve_compact_phase(&done);
+        assert!(phase == CompactPhase::Done, "the rows describe {label:?}, not Done");
+        let done = drawn(&done);
+        assert!(near(&done, t::OK) > 20, "no green for done: {} pixels", near(&done, t::OK));
+
+        // The bars pulse, so look across one pulse and take the brightest moment. Dimmed amber is
+        // still amber: its hue is checked by channel order, its peak by closeness to the token.
+        let mut peak = 0;
+        for step in 0..12 {
+            let mut offline = rows(Activity::Thinking, true, true);
+            offline.network_badge = Some("Offline - retrying 1/3");
+            offline.seconds = step as f32 / 10.0;
+            let frame = drawn(&offline);
+            peak = peak.max(near(&frame, t::WARN));
+            let greyish = frame.pixels().iter().filter(|p| p.alpha() > 200).filter(|p| {
+                let c = p.demultiply();
+                // In the mark's place: neither white text nor the black body.
+                let (r, g, b) = (c.red() as i32, c.green() as i32, c.blue() as i32);
+                r > 60 && r < 230 && (r - g).abs() < 10 && (g - b).abs() < 10
+            }).count();
+            let amber = frame.pixels().iter().filter(|p| p.alpha() > 200).filter(|p| {
+                let c = p.demultiply();
+                c.red() as i32 > c.blue() as i32 + 40 && c.green() as i32 > c.blue() as i32 + 25
+            }).count();
+            assert!(amber > 20, "no amber bars at {} s ({amber} pixels, {greyish} grey)", offline.seconds);
+        }
+        assert!(peak > 20, "the bars never reach the amber token: {peak} pixels at best");
+        // A state's colour appears only in its own state.
+        assert_eq!(near(&listening, t::OK) + near(&listening, t::WARN), 0);
+    }
+
+    #[test]
+    fn the_expanded_notch_carries_the_edge_too_and_no_words_are_under_13_px() {
+        let mut r = rows(Activity::Thinking, true, true);
+        r.compact = false;
+        r.speech = "Draw a house";
+        let frame = paint_notch(1., 0., 2., &[0.4; 16], &r, None, None, false, false, false, None, None).expect("a frame");
+        let (w, h) = (frame.width(), frame.height());
+        let at = |x: u32| {
+            let c = frame.pixel(x, h - 1).unwrap().demultiply();
+            (c.red() as i32, c.green() as i32, c.blue() as i32)
+        };
+        let (left, right) = (at(w / 6), at(5 * w / 6));
+        assert!(left.0 > left.2 + 40, "the left of the expanded edge is not pink: {left:?}");
+        assert!(right.2 > right.0 + 40, "the right of the expanded edge is not blue: {right:?}");
+        // DESIGN.md rule 11: nothing smaller than 13 px. Sizes are written as `N * scale`.
+        let source = include_str!("notch.rs");
+        let painters = &source[source.find("fn paint_compact_notch").unwrap()..source.find("fn action_flash_holds").unwrap()];
+        let mut small = Vec::new();
+        for (i, _) in painters.match_indices("* scale") {
+            let before = painters[..i].trim_end();
+            let number: String = before.chars().rev().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<String>().chars().rev().collect();
+            let Ok(size) = number.parse::<f32>() else { continue };
+            // Only sizes passed to the text painter or the text measurer count.
+            let line_start = painters[..i].rfind('\n').map_or(0, |n| n + 1);
+            let context = &painters[line_start.saturating_sub(160)..(i + 40).min(painters.len())];
+            if (9.0..13.0).contains(&size) && (context.contains("draw_text") || context.contains("measure_text") || context.contains("truncate")) {
+                small.push(format!("{size} px near: {}", painters[line_start..i + 7].trim()));
+            }
+        }
+        assert!(small.is_empty(), "words under 13 px in the notch: {small:#?}");
+    }
+
+    #[test]
+    fn the_notch_carries_the_brand_gradient_on_its_lower_edge() {
+        let frame = drawn(&rows(Activity::Idle, true, false));
+        let (w, h) = (frame.width(), frame.height());
+        // The bottom row of the notch, away from its rounded corners.
+        let at = |x: u32| {
+            let c = frame.pixel(x, h - 1).unwrap().demultiply();
+            (c.red() as i32, c.green() as i32, c.blue() as i32)
+        };
+        let (left, middle, right) = (at(w / 6), at(w / 2), at(5 * w / 6));
+        // Pink on the left, purple in the middle, blue on the right: the gradient in its order.
+        assert!(left.0 > left.2 + 40, "the left of the edge is not pink: {left:?}");
+        assert!(right.2 > right.0 + 40, "the right of the edge is not blue: {right:?}");
+        assert!(middle.2 > middle.1 && middle.0 > middle.1, "the middle of the edge is not purple: {middle:?}");
+        // Inside, the notch stays black: the brand is an edge, not a fill.
+        let inside = frame.pixel(w / 2, h / 4).unwrap().demultiply();
+        assert_eq!((inside.red(), inside.green(), inside.blue()), (0, 0, 0));
+    }
+}
+

@@ -44,7 +44,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const CARD_W: i32 = 432;
-const CARD_H: i32 = 164;
+const CARD_H: i32 = 182;
 #[cfg(windows)]
 const TIMER_POLL_ID: usize = 0xC0F1;
 
@@ -277,6 +277,29 @@ fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Pat
 }
 
 #[allow(dead_code)]
+/// Parachute: breaks `text` between words into two lines of at most `max_px`. Only what does not
+/// fit in two lines is cut, with an ellipsis.
+fn two_lines(text: &str, max_px: f32, size: f32, font: Option<&fontdue::Font>) -> (String, String) {
+    let text = text.trim();
+    if measure_text(text, size, font) <= max_px {
+        return (text.to_string(), String::new());
+    }
+    let mut first = String::new();
+    let mut rest = text;
+    for (at, _) in text.match_indices(' ') {
+        if measure_text(&text[..at], size, font) > max_px {
+            break;
+        }
+        first = text[..at].to_string();
+        rest = text[at + 1..].trim_start();
+    }
+    if first.is_empty() {
+        // One word wider than the card.
+        return (truncate_to_width(text, max_px, size, font), String::new());
+    }
+    (first, truncate_to_width(rest, max_px, size, font))
+}
+
 fn truncate_to_width(s: &str, max_px: f32, size: f32, font: Option<&fontdue::Font>) -> String {
     if measure_text(s, size, font) <= max_px {
         return s.to_string();
@@ -293,6 +316,24 @@ fn truncate_to_width(s: &str, max_px: f32, size: f32, font: Option<&fontdue::Fon
     }
     out.push('…');
     out
+}
+
+use crate::theme as t;
+
+/// Title, the action, the buttons, and the second lines. Nothing under 13 px (DESIGN.md rule 11).
+const TEXT_SIZES: [f32; 4] = [15.0, 14.0, 14.0, 13.0];
+
+/// A palette colour laid over the card's own surface, for the hand-drawn card.
+fn ink(token: t::Token, alpha: u8) -> Color {
+    let (base, a) = (t::SURFACE_SOLID.0, token.1 as u32);
+    let mix = |shift: u32| ((((token.0 >> shift) & 0xff) * a + ((base >> shift) & 0xff) * (255 - a) + 127) / 255) as u8;
+    Color::from_rgba8(mix(16), mix(8), mix(0), alpha)
+}
+
+/// The same, as the three numbers the text painter takes.
+fn rgb(token: t::Token) -> (u8, u8, u8) {
+    let c = ink(token, 255).to_color_u8();
+    (c.red(), c.green(), c.blue())
 }
 
 /// Renders the dark monotone confirmation card into a premultiplied RGBA `Pixmap`
@@ -317,10 +358,10 @@ pub fn render_confirm_card_pixmap(
 
     // Obsidian monotone card body + crisp hairline border (no glow, no harsh warning colors)
     if let Some(body) = rounded_rect(1.0, 1.0, lw - 2.0, lh - 2.0, 16.0) {
-        paint.set_color(Color::from_rgba8(11, 11, 13, 248));
+        paint.set_color(ink(t::SURFACE_SOLID, 250));
         pm.fill_path(&body, &paint, FillRule::Winding, tr, None);
 
-        paint.set_color(Color::from_rgba8(42, 42, 48, 255));
+        paint.set_color(ink(t::LINE, 255));
         let stroke = Stroke {
             width: 1.0,
             line_cap: LineCap::Round,
@@ -345,7 +386,7 @@ pub fn render_confirm_card_pixmap(
     shield.line_to(sx - 5.5, sy - 4.2);
     shield.close();
     if let Some(p) = shield.finish() {
-        paint.set_color(Color::from_rgba8(228, 228, 232, 230));
+        paint.set_color(ink(t::ICE, 255));
         let st = Stroke { width: 1.35, line_join: LineJoin::Round, ..Stroke::default() };
         pm.stroke_path(&p, &paint, &st, tr, None);
     }
@@ -356,27 +397,27 @@ pub fn render_confirm_card_pixmap(
             &mut pm,
             fb,
             "Confirm action",
-            14.0 * scale,
+            TEXT_SIZES[0] * scale,
             (38.0 * scale).round() as i32,
             (29.5 * scale).round() as i32,
-            (244, 244, 246),
+            rgb(t::TEXT),
         );
     }
 
     // Right-side monochrome voice hint pill
     let hint_text = if !heard.trim().is_empty() {
-        truncate_to_width(&format!("Heard: \"{}\"", heard.trim()), 180.0 * scale, 10.5 * scale, font_reg)
+        truncate_to_width(&format!("Heard: \"{}\"", heard.trim()), 180.0 * scale, TEXT_SIZES[3] * scale, font_reg)
     } else if voice_listening {
         "Say \"Yes\" or \"No\"".to_string()
     } else {
         "Y = Allow · Esc = Deny".to_string()
     };
-    let hint_w = (measure_text(&hint_text, 10.5 * scale, font_reg) / scale + 16.0).min(196.0);
+    let hint_w = (measure_text(&hint_text, TEXT_SIZES[3] * scale, font_reg) / scale + 16.0).min(196.0);
     let hint_x = lw - 16.0 - hint_w;
     if let Some(pill) = rounded_rect(hint_x, 14.0, hint_w, 21.0, 10.5) {
-        paint.set_color(Color::from_rgba8(24, 24, 28, 255));
+        paint.set_color(ink(t::WELL, 255));
         pm.fill_path(&pill, &paint, FillRule::Winding, tr, None);
-        paint.set_color(Color::from_rgba8(48, 48, 56, 255));
+        paint.set_color(ink(t::LINE, 255));
         pm.stroke_path(&pill, &paint, &Stroke { width: 0.9, ..Stroke::default() }, tr, None);
     }
     if let Some(fr) = font_reg {
@@ -384,53 +425,66 @@ pub fn render_confirm_card_pixmap(
             &mut pm,
             fr,
             &hint_text,
-            10.5 * scale,
+            TEXT_SIZES[3] * scale,
             ((hint_x + 8.0) * scale).round() as i32,
             (28.0 * scale).round() as i32,
-            if voice_listening { (212, 212, 220) } else { (148, 148, 158) },
+            if voice_listening { rgb(t::ICE) } else { rgb(t::TEXT_2) },
         );
     }
 
     // Subtle divider line
-    paint.set_color(Color::from_rgba8(32, 32, 38, 255));
+    paint.set_color(ink(t::LINE, 255));
     if let Some(div) = rounded_rect(16.0, 44.0, lw - 32.0, 1.0, 0.5) {
         pm.fill_path(&div, &paint, FillRule::Winding, tr, None);
     }
 
     // Action + Target lines
-    let action_line = truncate_to_width(
+    let (action_line, action_more) = two_lines(
         if req.action.trim().is_empty() { "Consequential action" } else { req.action.trim() },
         (lw - 36.0) * scale,
-        13.2 * scale,
+        TEXT_SIZES[1] * scale,
         font_bold,
     );
+    // The target moves down a line when the action needs two.
+    let target_y = if action_more.is_empty() { 91.0 } else { 109.0 };
     let target_raw = if req.target.trim().is_empty() {
         "Active window".to_string()
     } else {
         req.target.trim().to_string()
     };
-    let target_line = truncate_to_width(&target_raw, (lw - 36.0) * scale, 11.6 * scale, font_reg);
+    let target_line = truncate_to_width(&target_raw, (lw - 36.0) * scale, TEXT_SIZES[3] * scale, font_reg);
 
     if let Some(fb) = font_bold {
         draw_text(
             &mut pm,
             fb,
             &action_line,
-            13.2 * scale,
+            TEXT_SIZES[1] * scale,
             (18.0 * scale).round() as i32,
             (69.0 * scale).round() as i32,
-            (238, 238, 242),
+            rgb(t::TEXT),
         );
+        if !action_more.is_empty() {
+            draw_text(
+                &mut pm,
+                fb,
+                &action_more,
+                TEXT_SIZES[1] * scale,
+                (18.0 * scale).round() as i32,
+                (88.0 * scale).round() as i32,
+                rgb(t::TEXT),
+            );
+        }
     }
     if let Some(fr) = font_reg {
         draw_text(
             &mut pm,
             fr,
             &target_line,
-            11.6 * scale,
+            TEXT_SIZES[3] * scale,
             (18.0 * scale).round() as i32,
-            (91.0 * scale).round() as i32,
-            (146, 146, 156),
+            (target_y * scale).round() as i32,
+            rgb(t::TEXT_2),
         );
     }
 
@@ -440,50 +494,50 @@ pub fn render_confirm_card_pixmap(
     // Deny (monochrome secondary dark pill)
     if let Some(p) = rounded_rect(deny_r.0, deny_r.1, deny_r.2, deny_r.3, 9.0) {
         let bg = if hover == HitBtn::Deny {
-            Color::from_rgba8(46, 46, 54, 255)
+            ink(t::FILL_HOVER, 255)
         } else {
-            Color::from_rgba8(28, 28, 34, 255)
+            ink(t::FILL, 255)
         };
         paint.set_color(bg);
         pm.fill_path(&p, &paint, FillRule::Winding, tr, None);
-        paint.set_color(Color::from_rgba8(64, 64, 74, 255));
+        paint.set_color(ink(t::LINE, 255));
         pm.stroke_path(&p, &paint, &Stroke { width: 1.0, ..Stroke::default() }, tr, None);
     }
     if let Some(fb) = font_bold {
         let lbl = "Deny";
-        let tw = measure_text(lbl, 12.0 * scale, Some(fb)) / scale;
+        let tw = measure_text(lbl, TEXT_SIZES[2] * scale, Some(fb)) / scale;
         draw_text(
             &mut pm,
             fb,
             lbl,
-            12.0 * scale,
+            TEXT_SIZES[2] * scale,
             ((deny_r.0 + (deny_r.2 - tw) * 0.5) * scale).round() as i32,
             ((deny_r.1 + 19.5) * scale).round() as i32,
-            (236, 236, 240),
+            rgb(t::TEXT),
         );
     }
 
     // Allow (high-contrast monochrome white pill with obsidian text)
     if let Some(p) = rounded_rect(allow_r.0, allow_r.1, allow_r.2, allow_r.3, 9.0) {
         let bg = if hover == HitBtn::Allow {
-            Color::from_rgba8(255, 255, 255, 255)
+            ink(t::ACTION, 255)
         } else {
-            Color::from_rgba8(236, 236, 240, 255)
+            ink(t::ACTION_HOVER, 255)
         };
         paint.set_color(bg);
         pm.fill_path(&p, &paint, FillRule::Winding, tr, None);
     }
     if let Some(fb) = font_bold {
         let lbl = "Allow";
-        let tw = measure_text(lbl, 12.0 * scale, Some(fb)) / scale;
+        let tw = measure_text(lbl, TEXT_SIZES[2] * scale, Some(fb)) / scale;
         draw_text(
             &mut pm,
             fb,
             lbl,
-            12.0 * scale,
+            TEXT_SIZES[2] * scale,
             ((allow_r.0 + (allow_r.2 - tw) * 0.5) * scale).round() as i32,
             ((allow_r.1 + 19.5) * scale).round() as i32,
-            (11, 11, 13),
+            rgb(t::ON_ACTION),
         );
     }
 
@@ -1027,6 +1081,82 @@ mod parachute_rules {
     use super::*;
 
     /// ASK-1, ASK-3: no phrase ends asking for good. Each of these must approve nothing.
+    /// Parachute's look on the question that matters most: the palette's surface, the white main
+    /// button with ink on it, and no words under 13 px (DESIGN.md rules 1 and 11).
+    #[test]
+    fn the_confirmation_card_is_in_parachutes_palette_and_its_words_are_13_px_or_larger() {
+        use crate::theme as t;
+        let req = ConfirmRequest { action: "Send the message".into(), target: "Mail".into(), detail: "".into() };
+        let card = render_confirm_card_pixmap(&req, 2.0, HitBtn::None, false, "").unwrap();
+        let rgb = |x: f32, y: f32| {
+            let c = card.pixel((x * 2.0) as u32, (y * 2.0) as u32).unwrap().demultiply();
+            ((c.red() as u32) << 16) | ((c.green() as u32) << 8) | c.blue() as u32
+        };
+        let close = |got: u32, want: u32| (0..3).all(|i| (((got >> (8 * i)) & 0xff) as i32 - ((want >> (8 * i)) & 0xff) as i32).abs() <= 6);
+        // The card's surface, away from any text.
+        assert!(close(rgb(CARD_W as f32 / 2.0, 50.0), t::SURFACE_SOLID.0), "surface is {:06x}", rgb(CARD_W as f32 / 2.0, 50.0));
+        // Allow is the one main button: white, and Deny is the quiet one.
+        let (deny, allow) = btn_rects();
+        assert!(close(rgb(allow.0 + 6.0, allow.1 + allow.3 / 2.0), t::ACTION_HOVER.0), "Allow is {:06x}", rgb(allow.0 + 6.0, allow.1 + allow.3 / 2.0));
+        assert!(!close(rgb(deny.0 + 6.0, deny.1 + deny.3 / 2.0), t::ACTION_HOVER.0), "Deny looks like the main button");
+        // Buttons are tall enough to press: at least 30 px.
+        assert!(allow.3 >= 30.0 && deny.3 >= 30.0);
+        // No text size under 13 px is written in the painter.
+        let source = include_str!("confirm.rs");
+        let painter = &source[source.find("pub fn render_confirm_card_pixmap").unwrap()..source.find("fn draw_text").unwrap_or(source.len())];
+        for small in ["10.5 * scale", "11.6 * scale", "12.0 * scale", "11.0 * scale", "12.5 * scale"] {
+            assert!(!painter.contains(small), "text at {small} on the confirmation card");
+        }
+        assert!(TEXT_SIZES.iter().all(|&size| size >= t::SMALLEST_TEXT), "{TEXT_SIZES:?}");
+    }
+
+    /// DESIGN.md rule 4: the question shows what will be sent. A long action gets a second line
+    /// before any of it is cut off.
+    #[test]
+    fn a_long_action_uses_two_lines_before_anything_is_cut() {
+        let font = parachute_cursor::typography::inter(true);
+        let width = 396.0;
+        let short = two_lines("Delete 3 files", width, 14.0, font);
+        assert_eq!(short, ("Delete 3 files".to_string(), String::new()));
+
+        let long = "Send the message “Quarterly numbers attached, please review before Friday”";
+        let (first, second) = two_lines(long, width, 14.0, font);
+        assert!(!second.is_empty(), "the long action was not wrapped");
+        assert_eq!(format!("{first} {second}"), long, "words were lost: {first:?} / {second:?}");
+        assert!(measure_text(&first, 14.0, font) <= width && measure_text(&second, 14.0, font) <= width);
+        // Lines break between words, never inside one.
+        assert!(long.starts_with(&first) && !first.ends_with(' '));
+
+        // More than two lines' worth: the second line ends in an ellipsis and still fits.
+        let (first, second) = two_lines(&long.repeat(3), width, 14.0, font);
+        assert!(second.ends_with('…') && measure_text(&second, 14.0, font) <= width, "{second:?}");
+        assert!(!first.is_empty());
+        // One word wider than the card is cut, not dropped.
+        let (first, _) = two_lines(&"x".repeat(200), width, 14.0, font);
+        assert!(first.ends_with('…') && measure_text(&first, 14.0, font) <= width);
+    }
+
+    /// Writes the card to PARACHUTE_SHOT_DIR for a person to look at. Changes nothing.
+    #[test]
+    #[ignore = "Writes pictures of the confirmation card for visual review"]
+    fn pictures_of_the_confirmation_card() {
+        let dir = std::path::PathBuf::from(std::env::var_os("PARACHUTE_SHOT_DIR").expect("set PARACHUTE_SHOT_DIR"));
+        let long = ConfirmRequest {
+            action: "Send the message “Quarterly numbers attached, please review before Friday”".into(),
+            target: "Mail — New Message to Samantha Rodriguez-Whitfield and 3 others".into(),
+            detail: "".into(),
+        };
+        let short = ConfirmRequest { action: "Delete 3 files".into(), target: "Finder".into(), detail: "".into() };
+        for (name, req, hover, listening, heard) in [
+            ("confirm-long", &long, HitBtn::None, false, ""),
+            ("confirm-hover-allow", &short, HitBtn::Allow, false, ""),
+            ("confirm-listening", &short, HitBtn::Deny, true, ""),
+            ("confirm-heard", &short, HitBtn::None, true, "yes go ahead and send it now please"),
+        ] {
+            render_confirm_card_pixmap(req, 2.0, hover, listening, heard).unwrap().save_png(dir.join(format!("{name}.png"))).unwrap();
+        }
+    }
+
     #[test]
     fn bypass_phrases_approve_nothing() {
         for said in [
