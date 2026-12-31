@@ -259,9 +259,14 @@ impl CompanionState {
             result,
             task: self.runs.last().map(|run| {
                 use crate::sound::Ended;
-                let stopped = run.summary.as_deref().is_some_and(|words| {
-                    words.starts_with("Cancelled by user") || words.starts_with("Stopped")
-                });
+                // Stop, Deny and taking the pointer back are the person's own choices: the task
+                // ended as they asked. Stop is recorded as an event; the others by their words.
+                let stopped = run.events.iter().rev().take(4).any(|e| e.kind == TraceEventKind::RunCancelled)
+                    || run.summary.as_deref().is_some_and(|words| {
+                        words.starts_with("Cancelled by user") || words.starts_with("Stopped")
+                            || words.starts_with("Not done. You chose Deny")
+                            || words.starts_with("Paused/cancelled by user")
+                    });
                 let how = match run.success {
                     None => Ended::Running,
                     Some(_) if stopped => Ended::Stopped,
@@ -5641,6 +5646,28 @@ mod tests {
             state.runs.last_mut().unwrap().summary = Some(words.into());
             assert_eq!(how(&state), Some(Ended::Stopped), "{words:?} is the person's own Stop");
         }
+        // Deny is the person's own answer too: the task ended as they chose, not by failing.
+        let denied = parachute_agent::harness::denied_summary("Clicking Send");
+        assert_eq!(denied, "Not done. You chose Deny for “Clicking Send”.");
+        assert_eq!(parachute_agent::harness::denied_summary(""), "Not done. You chose Deny.");
+        for words in [denied.as_str(), "Not done. You chose Deny."] {
+            state.runs.last_mut().unwrap().summary = Some(words.into());
+            assert_eq!(how(&state), Some(Ended::Stopped), "{words:?} is the person's own Deny");
+        }
+        // Taking the mouse or keyboard back pauses the task: also the person's own doing.
+        state.runs.last_mut().unwrap().summary = Some("Paused/cancelled by user override.".into());
+        assert_eq!(how(&state), Some(Ended::Stopped));
+        // Stop is recorded as a fact, whatever the words say: the run holds a "cancelled" event.
+        let run = state.runs.last_mut().unwrap();
+        run.summary = Some("Something else entirely".into());
+        assert_eq!(how(&state), Some(Ended::Failed));
+        let run = state.runs.last_mut().unwrap();
+        run.events.push(parachute_core::TraceEvent::new(9, TraceEventKind::RunCancelled, "Run Cancelled", "Cancelled by user."));
+        assert_eq!(how(&state), Some(Ended::Stopped), "a cancelled run counted as a failure");
+        state.runs.last_mut().unwrap().events.pop();
+        // A step that was refused because nobody could be asked is a real failure.
+        state.runs.last_mut().unwrap().summary = Some("Blocked 'click' (Send): it needs a yes, and nobody could be asked in this run.".into());
+        assert_eq!(how(&state), Some(Ended::Failed));
         let run = state.runs.last_mut().unwrap();
         run.success = None;
         run.finished_at = None;

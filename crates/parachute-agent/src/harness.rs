@@ -2758,7 +2758,7 @@ impl AgentHarness {
                                                         });
                                                         if !approved {
                                                             all_ok = false;
-                                                            final_summary = "Action cancelled by user".into();
+                                                            final_summary = denied_summary("");
                                                             break;
                                                         }
                                                     }
@@ -2851,7 +2851,7 @@ impl AgentHarness {
                                                         break;
                                                     }
                                                 } else {
-                                                    final_summary = "Cancelled consequential action".into();
+                                                    final_summary = denied_summary("");
                                                     break;
                                                 }
                                             }
@@ -5047,6 +5047,7 @@ impl AgentHarness {
                                     .map(|s| s.window.title.clone())
                                     .unwrap_or_default();
                                 let detail = shown.to_string();
+                                let asked = action_lbl.clone();
                                 let approved = tokio::task::spawn_blocking(move || {
                                     h(&action_lbl, &win_title, &detail)
                                 })
@@ -5055,10 +5056,7 @@ impl AgentHarness {
                                 if !approved {
                                     verification_state = VerificationState::Blocked;
                                     final_success = false;
-                                    final_summary = format!(
-                                        "Blocked consequential action '{}' — denied in Confirm dialog.",
-                                        planned.tool
-                                    );
+                                    final_summary = denied_summary(&asked);
                                     self.traces.push_event(
                                         &run_id,
                                         TraceEvent::new(
@@ -7112,6 +7110,17 @@ fn mentions_problem(summary: &str) -> bool {
 }
 
 /// Match the normal turn instructions so the first turn can reuse the standby thread.
+/// What Timeline says when a person chose Deny (DESIGN.md, Words: say what happened, in the
+/// names on the buttons). `action` is what the question named, such as "Clicking Send".
+pub fn denied_summary(action: &str) -> String {
+    let action = action.trim();
+    if action.is_empty() {
+        "Not done. You chose Deny.".to_owned()
+    } else {
+        format!("Not done. You chose Deny for “{action}”.")
+    }
+}
+
 pub fn standby_system_prompt(cfg: &AppConfig) -> String {
     build_turn_system_prompt(cfg, &cfg.model, cfg.reasoning_effort)
 }
