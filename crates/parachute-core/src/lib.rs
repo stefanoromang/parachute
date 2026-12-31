@@ -1,3 +1,4 @@
+pub mod local_models;
 pub mod address;
 pub mod secrets;
 pub mod app_command;
