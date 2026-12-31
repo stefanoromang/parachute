@@ -9,8 +9,8 @@ This branch is not a release. It records what was verified on which commit, and 
 | The original code (v5.0.0, unmodified) | Its own tests passed on GitHub's Windows and Linux machines. |
 | The rename to Parachute | A script, with 15 tests. A fresh rename of the original reproduces this tree, and a second run changes nothing. No old name is left outside the license and credits. |
 | Tests on an Apple silicon Mac | 473 passed, 0 failed, 13 skipped. Run with the internet blocked. |
-| Tests on GitHub | Windows, Linux and macOS all passed on commit `382813d`. Windows and Linux also passed on each commit before it. |
-| macOS on GitHub | Ran once, on `382813d`, and passed. On every earlier commit GitHub had no Apple silicon machine free, so those Mac results are from one local Mac. |
+| Tests on GitHub | Windows, Linux and macOS all passed on `cdc1bcf` and on `382813d`. On the commits between them Windows and Linux passed, except where a later push cancelled the run before it finished. |
+| macOS on GitHub | Ran twice and passed both times: on `cdc1bcf` (the rename, 421 tests) and on `382813d`. On every commit between them GitHub had no Apple silicon machine free and the job was cancelled, so those Mac results are from one local Mac. |
 | The app starts | Built and opened once on a Mac with the internet blocked and an empty profile. The window, the notch and the pointer overlay appeared. No task was run. |
 | CollectivIQ | One live check: Claude Haiku 5.5, Gemini 4 Neon and GPT-6 Luna each answered in the app's plan format, read a sample picture and proposed the correct click. The screen was never sent. |
 
