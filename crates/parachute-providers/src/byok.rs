@@ -91,7 +91,9 @@ impl WarmByokClient {
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(idle)
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            // No fallback to a default client: that one follows redirects. A client that can't be
+            // built to these rules is a broken install, and stopping is the safe answer.
+            .expect("the AI client could not be set up");
         Self {
             http,
             sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -256,11 +258,7 @@ impl WarmByokClient {
         if key.is_empty() {
             return Err(anyhow!("Anthropic API key is empty — set it in Settings"));
         }
-        let base = if byok.anthropic_base_url.trim().is_empty() {
-            "https://api.anthropic.com"
-        } else {
-            byok.anthropic_base_url.trim_end_matches('/')
-        };
+        let base = checked_base(&byok.anthropic_base_url, "https://api.anthropic.com")?;
         let endpoint = if base.ends_with("/v1") {
             format!("{}/messages", base)
         } else {
@@ -333,11 +331,7 @@ impl WarmByokClient {
         if key.is_empty() {
             return Err(anyhow!("Gemini API key is empty — set it in Settings"));
         }
-        let base = if byok.gemini_base_url.trim().is_empty() {
-            "https://generativelanguage.googleapis.com"
-        } else {
-            byok.gemini_base_url.trim_end_matches('/')
-        };
+        let base = checked_base(&byok.gemini_base_url, "https://generativelanguage.googleapis.com")?;
 
         let mut contents: Vec<Value> = Vec::with_capacity(history.len() * 2 + 1);
         for (u, a) in history {
@@ -451,6 +445,14 @@ const MAX_ERROR_SNIPPET_CHARS: usize = 320;
 
 /// Checks an HTTP response status without discarding the provider's error body,
 /// and redacts the request secret if a gateway ever echoes it back.
+/// A custom server address, or the company's own when none is set, checked against Parachute's
+/// address rules (AI-8). Every key-based client asks here before it sends anything.
+pub(crate) fn checked_base<'a>(custom: &'a str, company: &'static str) -> Result<&'a str> {
+    let base = if custom.trim().is_empty() { company } else { custom.trim().trim_end_matches('/') };
+    parachute_core::address::place(base).map_err(|why| anyhow!(why))?;
+    Ok(base)
+}
+
 /// The address and key of an OpenAI-compatible server, checked against Parachute's address rules.
 /// Every path that sends to such a server starts here.
 pub(crate) fn openai_endpoint(byok: &ByokConfig) -> Result<(&str, &str)> {
@@ -1189,6 +1191,33 @@ mod tests {
         for address in ["", "   "] {
             let cfg = ByokConfig { openai_api_key: "ciq-key".into(), openai_base_url: address.into(), ..Default::default() };
             assert_eq!(openai_endpoint(&cfg).unwrap(), (parachute_core::COLLECTIVIQ_GATEWAY, "ciq-key"));
+        }
+    }
+
+    /// AI-8 holds for every key-based client, not only the OpenAI-compatible one: a custom address
+    /// that breaks the rules gets no request, so no key and no picture reach it.
+    #[tokio::test]
+    async fn anthropic_and_gemini_custom_addresses_follow_the_same_rules() {
+        for bad in ["http://api.example.com", "http://user:hunter2@127.0.0.1:9", "ftp://127.0.0.1"] {
+            let cfg = ByokConfig {
+                anthropic_api_key: "sk-ant-test".into(),
+                anthropic_base_url: bad.into(),
+                gemini_api_key: "gem-test".into(),
+                gemini_base_url: bad.into(),
+                ..Default::default()
+            };
+            for kind in [ProviderKind::AnthropicByok, ProviderKind::GeminiByok] {
+                let errors = [
+                    WarmByokClient::new().send_turn(&kind, &cfg, &one_turn(), None).await.map(|_| ()).unwrap_err(),
+                    crate::cli_runners::run_byok_turn(&kind, &cfg, &one_turn()).await.map(|_| ()).unwrap_err(),
+                    crate::test_byok_connection(&kind, &cfg, "any-model").await.map(|_| ()).unwrap_err(),
+                ];
+                for err in errors {
+                    let said = format!("{err:#}");
+                    assert!(said.contains("https://"), "{kind:?} {bad}: {said}");
+                    assert!(!said.contains("hunter2") && !said.contains("sk-ant-test") && !said.contains("gem-test"), "{said}");
+                }
+            }
         }
     }
 

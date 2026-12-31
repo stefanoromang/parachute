@@ -379,11 +379,7 @@ pub async fn run_byok_turn(
             if byok.anthropic_api_key.trim().is_empty() {
                 return Err(anyhow!("Anthropic API key is empty — set it in Settings"));
             }
-            let base = if byok.anthropic_base_url.trim().is_empty() {
-                "https://api.anthropic.com"
-            } else {
-                byok.anthropic_base_url.trim_end_matches('/')
-            };
+            let base = crate::byok::checked_base(&byok.anthropic_base_url, "https://api.anthropic.com")?;
             let endpoint = if base.ends_with("/v1") {
                 format!("{}/messages", base)
             } else {
@@ -424,11 +420,7 @@ pub async fn run_byok_turn(
             if byok.gemini_api_key.trim().is_empty() {
                 return Err(anyhow!("Gemini API key is empty — set it in Settings"));
             }
-            let base = if byok.gemini_base_url.trim().is_empty() {
-                "https://generativelanguage.googleapis.com"
-            } else {
-                byok.gemini_base_url.trim_end_matches('/')
-            };
+            let base = crate::byok::checked_base(&byok.gemini_base_url, "https://generativelanguage.googleapis.com")?;
             let mut parts = vec![json!({ "text": req.prompt })];
             for img in &req.images {
                 parts.push(json!({
@@ -536,11 +528,7 @@ pub async fn test_byok_connection(
             if key.is_empty() {
                 return Err(anyhow!("Enter an Anthropic API key first"));
             }
-            let base = if byok.anthropic_base_url.trim().is_empty() {
-                "https://api.anthropic.com"
-            } else {
-                byok.anthropic_base_url.trim_end_matches('/')
-            };
+            let base = crate::byok::checked_base(&byok.anthropic_base_url, "https://api.anthropic.com")?;
             let url = if base.ends_with("/v1") {
                 format!("{}/models", base)
             } else {
@@ -575,11 +563,7 @@ pub async fn test_byok_connection(
             if key.is_empty() {
                 return Err(anyhow!("Enter a Gemini API key first"));
             }
-            let base = if byok.gemini_base_url.trim().is_empty() {
-                "https://generativelanguage.googleapis.com"
-            } else {
-                byok.gemini_base_url.trim_end_matches('/')
-            };
+            let base = crate::byok::checked_base(&byok.gemini_base_url, "https://generativelanguage.googleapis.com")?;
             let url = format!("{}/v1beta/models", base);
             let resp = http
                 .get(&url)

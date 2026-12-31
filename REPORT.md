@@ -26,7 +26,7 @@ The 11 skipped tests need a desktop session, a paid subscription or a large down
 - **No redirects.** A redirect from an AI server is an error. The original followed it and sent the request on.
 - **CollectivIQ's replies are read correctly.** No temperature is sent to it, and a refusal inside its reply is shown with its reason.
 - **Keys leave the settings file.** The settings file never holds a key. On a Mac the keys go to the Keychain, read once per run. If the key store fails, the key is saved nowhere and the person is told. A key store that could not be read is never overwritten with nothing.
-- **Address rules.** An AI server over plain HTTP is accepted only on this computer, on a private network address or under a `.local` device name. Every other name needs HTTPS, and an address with a password in it is refused. A refused address gets no request, so no key and no picture reach it. A model on this computer works without a key, and no made-up key is sent to it.
+- **Address rules, for every key-based client.** An AI server over plain HTTP is accepted only on this computer, on a private network address or under a `.local` device name. Every other name needs HTTPS, and an address with a password in it is refused. A refused address gets no request, so no key and no picture reach it. A model on this computer works without a key, and no made-up key is sent to it.
 - **No silent switch of AI.** The original sent a request to up to three other models when the chosen one was at its limit, busy or silent, and sent complex tasks to a model it picked. Both are removed: only the chosen model is asked, and its error is shown. A stronger model is used only if the person named one.
 - **Quiet by default.** The connection check that contacts Cloudflare, Google and GitHub every 30 seconds is off unless switched on.
 
@@ -48,7 +48,8 @@ Each row is a Parachute rule this build does not keep. Do not use the build for 
 | MODE-1 | Has no Guide or Dry run. |
 | Activity | Keeps requests, typed text and control names in its timeline. |
 | Other providers | Still offers sign-in tools (Codex, Claude Code, Antigravity and others) whose code has not been reviewed. |
-| Voice setup | Downloads speech programs from the internet at one click. |
+| Voice setup | Downloads speech programs from the internet at one click. The screen now names the sites first. On Windows the same click can install Microsoft's Visual C++ runtime through winget. |
+| Local helper models | His two optional on-device models talk to a helper program on this computer with a client that would follow a redirect. Both are off unless switched on. |
 
 ## Not checked
 
