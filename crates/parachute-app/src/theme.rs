@@ -32,6 +32,9 @@ pub const SURFACE_SOLID: Token = Token(0x16161c, 255);
 pub const WELL: Token = Token(0x0a0a0d, 0x99);
 /// Dividers and the 1 px edge around a surface.
 pub const LINE: Token = Token(0xffffff, 0x1f);
+/// The edge of a control that has to be found: a field, an off switch, a choice not picked. The
+/// only line that reaches 3:1 on a surface; `LINE` groups things and need not.
+pub const OUTLINE: Token = Token(0xffffff, 0x80);
 /// Secondary buttons and chips, and their hover and pressed state.
 pub const FILL: Token = Token(0xffffff, 0x1c);
 pub const FILL_HOVER: Token = Token(0xffffff, 0x30);
@@ -75,6 +78,7 @@ pub struct Palette {
     pub surface_solid: Token,
     pub well: Token,
     pub line: Token,
+    pub outline: Token,
     pub fill: Token,
     pub fill_hover: Token,
     pub action: Token,
@@ -100,6 +104,7 @@ pub const DARK: Palette = Palette {
     surface_solid: SURFACE_SOLID,
     well: WELL,
     line: LINE,
+    outline: OUTLINE,
     fill: FILL,
     fill_hover: FILL_HOVER,
     action: ACTION,
@@ -127,6 +132,7 @@ pub const LIGHT: Palette = Palette {
     surface_solid: Token(0xfcfcfe, 255),
     well: Token(0xeff0f4, 255),
     line: Token(0xe2e2e8, 255),
+    outline: Token(0x777780, 255),
     fill: Token(0xececf2, 255),
     fill_hover: Token(0xdedfea, 255),
     action: Token(0x4b55d6, 255),
@@ -290,6 +296,12 @@ mod tests {
         assert_eq!(l.surface_solid, Token(0xfcfcfe, 255));
         assert_eq!(l.well, Token(0xeff0f4, 255));
         assert_eq!(l.line, Token(0xe2e2e8, 255));
+        // The edge of a control that has to be found. tokens.json: #ffffff80 in Dark, #777780 in Light.
+        assert_eq!((DARK.outline, l.outline), (Token(0xffffff, 0x80), Token(0x777780, 255)));
+        for palette in [&DARK, &LIGHT] {
+            let got = contrast(palette.outline, palette.surface_solid, palette.page);
+            assert!(got >= 3.0, "a control's outline is {got:.2}:1 on its card in {}", if palette.dark { "Dark" } else { "Light" });
+        }
         assert_eq!((l.fill, l.fill_hover), (Token(0xececf2, 255), Token(0xdedfea, 255)));
         // In Light the main button is CollectivIQ indigo with white on it.
         assert_eq!((l.action, l.action_hover, l.on_action), (Token(0x4b55d6, 255), Token(0x3840a0, 255), Token(0xffffff, 255)));

@@ -139,6 +139,9 @@ fn bg_elevated() -> Color { flat(pal().surface_top) }
 fn bg_hover() -> Color { flat(pal().fill_hover) }
 fn bg_code() -> Color { flat(pal().well) }
 fn border_subtle() -> Color { flat(pal().line) }
+/// The edge of a control that has to be found (a field, an off switch, a group of choices): the
+/// one line that reaches 3:1 on a surface. `border_subtle` groups things and need not.
+fn control_outline() -> Color { flat(pal().outline) }
 fn border_strong() -> Color { if pal().dark { flat(pal().fill_hover) } else { flat(crate::theme::Token(0xc9cad6, 255)) } }
 fn text_primary() -> Color { pal().text.color() }
 fn text_muted() -> Color { pal().text_2.color() }
@@ -151,6 +154,8 @@ fn brand_accent() -> Color { pal().accent.color() }
 /// only reads the state, so the memory sits behind a lock.
 struct Sounds {
     inner: parking_lot::Mutex<(crate::sound::Manners, Option<crate::sound::Seen>)>,
+    /// Whether sound was allowed at the last look, to notice the moment it stops being allowed.
+    was_quiet: std::sync::atomic::AtomicBool,
     started: std::time::Instant,
     /// A test's own time in milliseconds. `u64::MAX` means the real clock.
     test_ms: std::sync::atomic::AtomicU64,
@@ -160,13 +165,21 @@ impl Sounds {
     fn new(manners: crate::sound::Manners) -> Self {
         Self {
             inner: parking_lot::Mutex::new((manners, None)),
+            was_quiet: std::sync::atomic::AtomicBool::new(false),
             started: std::time::Instant::now(),
             test_ms: std::sync::atomic::AtomicU64::new(u64::MAX),
         }
     }
 
     /// Called each time the app draws itself. The first look makes no sound: it is the app opening.
-    fn look(&self, now: crate::sound::Seen, sound_on: bool) {
+    /// `quiet` says the microphone is open, or a question is about to open it.
+    fn look(&self, now: crate::sound::Seen, sound_on: bool, quiet: bool) {
+        // The moment the microphone opens, stop what is still playing. Once per opening.
+        if quiet && !self.was_quiet.swap(quiet, std::sync::atomic::Ordering::Relaxed) {
+            self.inner.lock().0.hush();
+        } else if !quiet {
+            self.was_quiet.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
         let at_ms = match self.test_ms.load(std::sync::atomic::Ordering::Relaxed) {
             u64::MAX => self.started.elapsed().as_millis() as u64,
             set => set,
@@ -189,7 +202,17 @@ impl CompanionState {
     /// ever played into an open microphone, where it could be heard as a request or as an answer.
     /// What would have been heard is always shown.
     fn may_make_sound(&self) -> bool {
-        self.cfg_snapshot.sound && !self.voice_ui.listening
+        self.cfg_snapshot.sound && !self.microphone_open_or_opening()
+    }
+
+    /// Whether the microphone is open, or a question is about to open it.
+    fn microphone_open_or_opening(&self) -> bool {
+        // The window's copy of "listening" is refreshed on a timer and can be 120 ms old, so the
+        // voice engine itself is asked too.
+        let listening = self.voice_ui.listening || self.deps.as_ref().is_some_and(|deps| deps.voice.is_listening());
+        // A question that takes a spoken answer turns the microphone on a moment after it opens.
+        // While one is open there is no sound at all: no timing can then put a tone into it.
+        listening || (crate::confirm::takes_a_spoken_answer() && crate::confirm::is_asking())
     }
 
     /// Whether a recorded line may be spoken now. The released Parachute's rule: a change of
@@ -1574,6 +1597,22 @@ fn companion_kit() -> Kit {
     k.c.layer_02 = bg_elevated();
     k.c.layer_03 = bg_hover();
     k.c.layer_04 = if pal().dark { flat(crate::theme::Token(0x32323c, 255)) } else { flat(crate::theme::Token(0xd5d6e2, 255)) };
+    // WCAG 1.4.11: a control can be told from what it sits on at 3:1. A field's edge, the edge of
+    // a group of choices, and an off switch take the released `outline` token.
+    k.c.border_weak = control_outline();
+    // A text field's edge is drawn from this list: one inside line, in the outline colour, in
+    // place of the toolkit's faint shadow.
+    k.elevation = k.elevation.clone().with_input(vec![rune::Shadow {
+        x: 0., y: 0., blur: 0., spread: 1., color: control_outline(), inset: true,
+    }]);
+    let mut switch = rune_kit::SwitchLook::kit(&k);
+    switch.track_border = 1.;
+    switch.track_border_off = control_outline();
+    k.metrics.switch_look = Some(switch);
+    let mut choices = rune_kit::SegmentedLook::kit(&k);
+    choices.track_border_width = 1.;
+    choices.track_border_color = control_outline();
+    k.metrics.segmented_look = Some(choices);
     k.c.bg_button_neutral = bg_elevated();
     k.c.bg_contrast = accent();
     k.c.text_contrast = pal().on_action.color();
@@ -1959,7 +1998,7 @@ fn screens(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
     }
     // Parachute: one soft sound for what just changed.
     if let Some(sounds) = &s.sounds {
-        sounds.look(s.seen(), s.may_make_sound());
+        sounds.look(s.seen(), s.may_make_sound(), s.microphone_open_or_opening());
     }
 
     let layout = layout::Layout::new(cx.window_size());
@@ -2083,8 +2122,8 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
             s.details = false;
             s.toast = Some("Next command starts a new session. Saved memory stays available.".into());
         })
-        .child(icon(&ICON_NEW, 17.).color(accent()))
-        .child(text("New session").font(inter_style(14., 560.)).color(accent()));
+        .child(icon(&ICON_NEW, 17.).color(accent_on_tint()))
+        .child(text("New session").font(inter_style(14., 560.)).color(accent_on_tint()));
 
     let nav = col()
         .w_full()
@@ -2124,8 +2163,8 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
                 .child(col().grow(1.).shrink().min_w(0.).gap(4.)
                     .child(text(run.goal.clone()).truncate().font(inter_style(13.5, 500.).lh(18.))
                         .color(if selected { text_primary() } else { text_muted() }))
-                    .child(text(format!("{label}  ·  {duration}")).truncate()
-                        .font(inter_style(13., 420.).lh(18.)).color(text_dim()))),
+                    .child(text(format!("{label}  ·  {duration}")).key(if selected { "recent-first-meta" } else { "recent-meta" }).truncate()
+                        .font(inter_style(13., 420.).lh(18.)).color(if selected { text_muted() } else { text_dim() }))),
         );
     }
 
@@ -2167,8 +2206,8 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
         .border_sides([0., 1., 0., 0.], text_primary().alpha(0.075))
         .child(brand)
         .child(nav)
-        .child(text("Recent activity").px(23.).pt(24.).pb(9.)
-            .font(inter_style(13., 520.).lh(17.)).color(text_dim()))
+        .child(text("Recent activity").key("recent-heading").px(23.).pt(24.).pb(9.)
+            .font(inter_style(13., 520.).lh(17.)).color(text_muted()))
         .child(
             runs_list
                 .px(12.)
@@ -2699,7 +2738,7 @@ fn build_models_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
             .hover(text_primary().alpha(0.045))
             .border_sides([0., 0., 2., 0.], if active { brand_accent() } else { Color::TRANSPARENT })
             .on_press(move |s: &mut CompanionState| s.settings_page = idx)
-            .child(text(label).font(inter_style(if stack { 12.5 } else { 14. }, if active { 560. } else { 450. }))
+            .child(text(label).font(inter_style(if stack { 13. } else { 14. }, if active { 560. } else { 450. }))
                 .color(if active { accent() } else { text_muted() })));
     }
     let mut overlays = Vec::new();
@@ -4112,6 +4151,12 @@ fn section_card_plain(key: &'static str, content: El) -> El {
         .child(content)
 }
 
+/// The action colour for words on a tinted surface (the sidebar's button). In Light the plain
+/// indigo is under 4.5:1 there, so the darker `action-hover` is used; Dark keeps white.
+fn accent_on_tint() -> Color {
+    if pal().dark { pal().action.color() } else { pal().action_hover.color() }
+}
+
 /// A brand colour that words can be read in, on this appearance's surface.
 fn brand_text() -> Color {
     if pal().dark { crate::theme::ICE.color() } else { crate::theme::ACCENT.color() }
@@ -4303,7 +4348,7 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
                         .min_w(0.0)
                         .gap(4.0)
                         .child(field_label(key_label))
-                        .child(key_input),
+                        .child(key_input.key("byok-key-field")),
                 )
                 .child(
                     col()
@@ -4692,8 +4737,6 @@ fn preview_runtime(state: CompanionState, size: (f32, f32), scale: f32) -> rune:
 
 /// Paint a sample companion window without starting the agent, voice or tray.
 pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> anyhow::Result<()> {
-    use rune::render::cpu_boot::{CpuPainter, Scene, Target};
-
     let mut state = CompanionState::preview_demo();
     state.tab = tab;
     // Parachute: "light-<screen>" draws any screen in the Light appearance.
@@ -4833,6 +4876,17 @@ pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> any
     let mut rt = preview_runtime(state, (w_pt, h_pt), scale);
     rt.frame(0.0);
     rt.frame(0.1);
+    let (px_w, px_h, rgba) = paint_rgba(&mut rt, (w_pt, h_pt), scale)?;
+    let fp = rune::FramePixels { width: px_w, height: px_h, scale, rgba: rgba.into() };
+    let png = fp.to_png().ok_or_else(|| anyhow::anyhow!("FramePixels::to_png returned None"))?;
+    std::fs::write(out_path, png)?;
+    Ok(())
+}
+
+/// Paints what `rt` shows into straight RGBA pixels, on the CPU. Used by the `snap` command and by
+/// the tests that measure what is really drawn.
+fn paint_rgba(rt: &mut rune::Runtime<CompanionState>, (w_pt, h_pt): (f32, f32), scale: f32) -> anyhow::Result<(u32, u32, Vec<u8>)> {
+    use rune::render::cpu_boot::{CpuPainter, Scene, Target};
     let px_w = (w_pt * scale).round() as u32;
     let px_h = (h_pt * scale).round() as u32;
     let stride = px_w as usize * 4;
@@ -4874,18 +4928,7 @@ pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> any
             dst[3] = a;
         }
     }
-
-    let fp = rune::FramePixels {
-        width: px_w,
-        height: px_h,
-        scale,
-        rgba: rgba.into(),
-    };
-    let png = fp
-        .to_png()
-        .ok_or_else(|| anyhow::anyhow!("FramePixels::to_png returned None"))?;
-    std::fs::write(out_path, png)?;
-    Ok(())
+    Ok((px_w, px_h, rgba))
 }
 
 #[cfg(test)]
@@ -5253,15 +5296,35 @@ mod tests {
             assert_eq!(heard.len(), 3, "the question made no sound during a task");
             assert_eq!(heard[2], length_of(crate::sound::Sound::Dialog));
         }
+        // The real order on Windows and Linux: the question opens FIRST, and it is the question
+        // that turns the microphone on, a moment later. The window's copy of "listening" lags by
+        // up to 120 ms, so it cannot be what keeps the sound out of the microphone. Where a spoken
+        // answer is accepted, a question that can be heard makes no sound at all.
+        rt.update(|s, _| { s.voice_ui.listening = false; s.voice_ui.ready = true; });
+        frame(&mut rt, 7.5);
+        {
+            let before = speaker.0.lock().unwrap().len();
+            let _open = crate::confirm::Asking::begin();
+            rt.update(|_, _| {});
+            frame(&mut rt, 7.6);
+            let made = speaker.0.lock().unwrap().len() - before;
+            let spoken_answers = cfg!(any(windows, target_os = "linux"));
+            assert_eq!(made, usize::from(!spoken_answers),
+                "a question that is about to open the microphone made {made} sound(s) (spoken answers accepted: {spoken_answers})");
+            assert_eq!(crate::confirm::takes_a_spoken_answer(), spoken_answers);
+        }
+        rt.update(|s, _| { s.voice_ui.ready = false; });
+        frame(&mut rt, 7.8);
         // The same question with the microphone open, as it is on Windows and Linux where a spoken
         // answer is accepted: silent. A sound must never be mistaken for an answer.
         rt.update(|s, _| { s.live_status.running = true; s.voice_ui.listening = true; });
         frame(&mut rt, 8.0);
         {
+            let before = speaker.0.lock().unwrap().len();
             let _open = crate::confirm::Asking::begin();
             rt.update(|_, _| {});
             frame(&mut rt, 9.0);
-            assert_eq!(speaker.0.lock().unwrap().len(), 3, "the question sounded into the open microphone");
+            assert_eq!(speaker.0.lock().unwrap().len(), before, "the question sounded into the open microphone");
         }
     }
 
@@ -5303,12 +5366,33 @@ mod tests {
             for call in ["inter_style(", "display_style(", "mono_style("] {
                 for (at, _) in source.match_indices(call) {
                     let rest = &source[at + call.len()..];
-                    let number: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
-                    // A size computed at run time (a variable, an `if`) is checked where it is set.
-                    let Ok(size) = number.trim_end_matches('.').parse::<f32>() else { continue };
-                    if size < crate::theme::SMALLEST_TEXT {
-                        let line = source[..at].matches('\n').count() + 1;
-                        small.push(format!("{file}:{line} {call}{number}"));
+                    // The size is the first argument: everything up to the comma or bracket that
+                    // closes it. It may be a number, or a choice such as `if small { 12.5 } else { 14. }`,
+                    // so every number in it is read. (A reviewer found a 12.5 this test had missed
+                    // because it only read sizes written as a plain number.)
+                    let mut depth = 0usize;
+                    let end = rest.char_indices().find(|(_, c)| match c {
+                        '(' | '{' => { depth += 1; false }
+                        ')' | '}' if depth > 0 => { depth -= 1; false }
+                        ',' | ')' => depth == 0,
+                        _ => false,
+                    }).map_or(rest.len(), |(i, _)| i);
+                    let argument = &rest[..end];
+                    let line = source[..at].matches('\n').count() + 1;
+                    let mut found = false;
+                    for word in argument.split(|c: char| !(c.is_ascii_digit() || c == '.')) {
+                        let Ok(size) = word.trim_end_matches('.').parse::<f32>() else { continue };
+                        found = true;
+                        if size < crate::theme::SMALLEST_TEXT {
+                            small.push(format!("{file}:{line} {call}{argument}"));
+                        }
+                    }
+                    // A size that holds no number at all is a name: it must be one of the few that
+                    // are known to be 13 or more.
+                    if !found {
+                        let known = ["style.size", "size", "TEXT_SIZES"];
+                        assert!(known.iter().any(|name| argument.trim().starts_with(name)),
+                            "{file}:{line} a text size this test cannot read: {call}{argument}");
                     }
                 }
             }
@@ -5559,7 +5643,12 @@ mod tests {
         }
         // The key: where it is kept on this system, in this system's words.
         assert_eq!(text.contains("Keychain"), cfg!(target_os = "macos"));
-        assert_eq!(text.contains("isn’t saved on this computer yet"), !cfg!(target_os = "macos"));
+        // "this PC" on Windows, "this computer" on Linux (DESIGN.md, Words).
+        assert_eq!(text.contains("isn’t saved on this PC yet"), cfg!(windows));
+        assert_eq!(text.contains("isn’t saved on this computer yet"), cfg!(target_os = "linux"));
+        // The key the request is sent with carries the name this system prints on it.
+        assert_eq!(text.contains("press Return"), cfg!(target_os = "macos"));
+        assert_eq!(text.contains("press Enter"), !cfg!(target_os = "macos"));
         assert!(!text.contains("contacts no one"), "a promise wider than what was checked");
         // A switch can be either way: the page says what it does and how it starts, not where it is.
         assert!(!text.contains("Controls is off"), "the page asserts where a switch stands");
@@ -5580,15 +5669,23 @@ mod tests {
         // The app asks before a control that sends, posts, pays or deletes. Sharing is not on its list.
         // (The notice's "use, change and share the code" is the released wording and stays.)
         let asks = text.lines().find(|l| l.starts_with("Before a ")).expect("the page says what Parachute asks before");
-        assert!(!asks.contains("share"), "the page says Parachute asks before sharing: {asks}");
-        for word in ["sends", "posts", "pays", "deletes"] {
+        assert!(!asks.to_lowercase().contains("share"), "the page says Parachute asks before sharing: {asks}");
+        for word in ["Send", "Post", "Pay", "Delete"] {
             assert!(asks.contains(word), "{asks:?} leaves out {word}");
         }
+        // What is said about keys is what each system really does (a security review checked each
+        // against the code): on Windows the card does not take the keyboard, so only a click and
+        // Esc are promised; on a Mac, Return always presses Deny; on Linux Return presses Deny as
+        // the question opens, and Tab can move it, so the page says "when the question opens".
+        let keys = text.lines().find(|l| l.starts_with("Choose Allow or Deny")).expect("the page says how to answer");
         if cfg!(windows) {
-            assert!(text.contains("Y means Allow") && !text.contains("Return and Esc both mean Deny"));
+            assert_eq!(keys, "Choose Allow or Deny with a click. Esc means Deny.");
+        } else if cfg!(target_os = "macos") {
+            assert_eq!(keys, "Choose Allow or Deny. Return and Esc both mean Deny, so a key you press by accident approves nothing.");
         } else {
-            assert!(text.contains("Return and Esc both mean Deny"));
+            assert_eq!(keys, "Choose Allow or Deny. When the question opens, Enter and Esc both mean Deny.");
         }
+        assert!(!text.contains("Y means Allow"), "the page promises a key the card may not receive");
         // On a Mac, text being typed finishes after Stop: the page must not promise an instant stop.
         assert!(!text.contains("the moment you press Stop") && !text.contains("stops immediately"));
         assert!(text.contains("The MIT license does not cover the AI Solution logo or the CollectivIQ name. They belong to their owner."));
@@ -5607,6 +5704,38 @@ mod tests {
         rt.frame(0.1);
         assert_eq!(rt.state.tab, ActiveTab::Help);
         assert!(rt.find("help-first").is_some(), "the page did not open");
+    }
+
+    /// What the page says Parachute asks before is checked against the real rule, word by word.
+    /// The rule is a list of button names, not an understanding of what a button does: the page
+    /// names the words it knows, and says plainly that it can miss others. (A security review
+    /// found the page promising "sends, posts, pays or deletes" when "Purchase", "Checkout",
+    /// "Subscribe" and "Move to Trash" get no question.)
+    #[test]
+    fn how_to_use_promises_only_the_questions_the_code_asks() {
+        use parachute_providers::is_consequential_label as asks;
+        let text = help::everything_said();
+        let line = text.lines().find(|l| l.starts_with("Before a button")).expect("the page says when Parachute asks");
+        // Every button name the page gives is one the code really asks for.
+        let named: Vec<&str> = line.split('“').skip(1).filter_map(|part| part.split('”').next()).collect();
+        assert!(named.len() >= 5, "the page names {} button words: {line}", named.len());
+        for word in &named {
+            assert!(asks(word), "the page says Parachute asks before “{word}”, and the code does not");
+        }
+        // And it does not claim the general thing: these are real buttons that get no question.
+        for missed in ["Purchase", "Checkout", "Subscribe", "Order now", "Transfer", "Share", "Move to Trash", "Empty Trash", "Publish now"] {
+            assert!(!asks(missed), "{missed} is asked about now: say so on the page and drop it from this list");
+        }
+        assert!(text.contains("It can miss a button that says it another way"), "the page does not say the list can miss a button");
+        for too_wide in ["sends, posts, pays or deletes", "before anything is sent", "anything that costs"] {
+            assert!(!line.contains(too_wide), "the page still promises {too_wide:?}");
+        }
+        // The same limit is listed where the page says what this build cannot do yet.
+        let limits = text.split("What this build can’t do yet").nth(1).expect("the limits section");
+        assert!(limits.contains("only knows a short list of button names"), "the limits section leaves this out");
+        // The story's third step says the same, not more.
+        let story = help::story();
+        assert!(!story.steps[2].paragraph.contains("sends, posts, pays or deletes"), "{}", story.steps[2].paragraph);
     }
 
     /// The story is within the template's limits (build-templates.md), counted.
@@ -5802,12 +5931,152 @@ mod tests {
         assert!(logo[1] + logo[3] > 0. && logo[1] < 720., "the notice logo is at {}", logo[1]);
     }
 
+    /// The colours of one drawn element, read from the painted picture: the most common colour
+    /// in its box (what it sits on) and the colour furthest from that which still covers a real
+    /// share of the box (its words or its line), with their WCAG contrast.
+    fn drawn_contrast(rgba: &[u8], width: u32, rect: [f32; 4], scale: f32) -> (u32, u32, f64) {
+        let (x0, y0) = ((rect[0] * scale).floor().max(0.) as u32, (rect[1] * scale).floor().max(0.) as u32);
+        let (x1, y1) = (((rect[0] + rect[2]) * scale).ceil() as u32, ((rect[1] + rect[3]) * scale).ceil() as u32);
+        let mut counts = std::collections::HashMap::<u32, u32>::new();
+        for y in y0..y1 {
+            for x in x0..x1.min(width) {
+                let i = ((y * width + x) * 4) as usize;
+                let Some(p) = rgba.get(i..i + 3) else { continue };
+                *counts.entry(((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32).or_default() += 1;
+            }
+        }
+        let total: u32 = counts.values().sum();
+        let ground = *counts.iter().max_by_key(|(_, n)| **n).expect("the box has pixels").0;
+        let lum = |c: u32| {
+            let ch = |v: u32| { let v = v as f64 / 255.; if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } };
+            0.2126 * ch((c >> 16) & 255) + 0.7152 * ch((c >> 8) & 255) + 0.0722 * ch(c & 255)
+        };
+        let ratio = |a: u32, b: u32| { let (a, b) = (lum(a), lum(b)); (a.max(b) + 0.05) / (a.min(b) + 0.05) };
+        // The ink: among colours covering at least 1.5% of the box (so not a soft edge pixel), the
+        // one that contrasts most with the ground.
+        let ink = counts.iter().filter(|(_, n)| **n * 1000 >= total * 15)
+            .max_by(|a, b| ratio(*a.0, ground).total_cmp(&ratio(*b.0, ground))).map_or(ground, |(c, _)| *c);
+        (ink, ground, ratio(ink, ground))
+    }
+
+    /// The edge of one drawn control against what it sits on: walks in from the left along the
+    /// box's middle row and returns the first colour that differs from the outside colour, which
+    /// is the control's outline or, if it has none, its own fill. WCAG 1.4.11 asks 3:1 here, so
+    /// the control can be found.
+    fn drawn_edge(rgba: &[u8], width: u32, rect: [f32; 4], scale: f32) -> (u32, u32, f64) {
+        let at = |x: u32, y: u32| {
+            let i = ((y * width + x) * 4) as usize;
+            ((rgba[i] as u32) << 16) | ((rgba[i + 1] as u32) << 8) | rgba[i + 2] as u32
+        };
+        let lum = |c: u32| {
+            let ch = |v: u32| { let v = v as f64 / 255.; if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } };
+            0.2126 * ch((c >> 16) & 255) + 0.7152 * ch((c >> 8) & 255) + 0.0722 * ch(c & 255)
+        };
+        let ratio = |a: u32, b: u32| { let (a, b) = (lum(a), lum(b)); (a.max(b) + 0.05) / (a.min(b) + 0.05) };
+        let y = ((rect[1] + rect[3] / 2.) * scale) as u32;
+        let left = (rect[0] * scale) as u32;
+        let outside = at(left.saturating_sub((4. * scale) as u32), y);
+        // The strongest colour met in the first few pixels of the edge: the outline's full colour,
+        // past its soft outer pixel.
+        let edge = (left.saturating_sub(1)..left + (4. * scale) as u32)
+            .map(|x| at(x, y))
+            .max_by(|a, b| ratio(*a, outside).total_cmp(&ratio(*b, outside)))
+            .unwrap_or(outside);
+        (edge, outside, ratio(edge, outside))
+    }
+
+    /// What an independent audit measured from the pictures, kept as a test: in Light and in Dark,
+    /// every label can be read on what it sits on (4.5:1), and an off switch, a field's outline
+    /// and a segmented control's outline can be told from their card (3:1, WCAG 1.4.11).
+    #[test]
+    fn words_and_controls_can_be_seen_on_the_drawn_screens() {
+        use crate::theme::Appearance;
+        let mut failures = Vec::new();
+        for appearance in [Appearance::Dark, Appearance::Light] {
+            let checks: [(ActiveTab, usize, &[(&str, f64, &str)]); 3] = [
+                (ActiveTab::Timeline, 0usize, &[("new-session-btn", 4.5, "New session"), ("recent-first-meta", 4.5, "the selected recent row's second line"),
+                    ("recent-heading", 4.5, "Recent activity")][..]),
+                (ActiveTab::Models, 2, &[("sw-pause-motion", -3.0, "an off switch"), ("seg-appearance", -3.0, "the segmented control's outline")][..]),
+                (ActiveTab::Models, 0, &[("byok-key-field", -3.0, "a text field's outline")][..]),
+            ];
+            for (tab, page, checks) in checks {
+                let mut state = CompanionState::preview_demo();
+                state.cfg_snapshot.appearance = appearance;
+                state.tab = tab;
+                state.settings_page = page;
+                let (size, scale) = ((1140., 1400.), 2.);
+                let mut rt = preview_runtime(state, size, scale);
+                rt.frame(0.);
+                rt.frame(0.1);
+                let (width, _, rgba) = paint_rgba(&mut rt, size, scale).expect("the screen paints");
+                let elements = rt.elements();
+                for (key, least, name) in checks {
+                    let Some(element) = elements.iter().find(|e| e.key.as_deref() == Some(*key)) else {
+                        failures.push(format!("{appearance:?}: no element keyed {key} ({name})"));
+                        continue;
+                    };
+                    // A negative number asks for the control's edge against its surroundings; a
+                    // positive one for its words against what they sit on.
+                    let (ink, ground, ratio) = if *least < 0. {
+                        drawn_edge(&rgba, width, element.rect, scale)
+                    } else {
+                        drawn_contrast(&rgba, width, element.rect, scale)
+                    };
+                    let least = least.abs();
+                    if ratio < least {
+                        failures.push(format!("{appearance:?}: {name}: #{ink:06x} on #{ground:06x} is {ratio:.2}:1, under {least}:1"));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{} things are hard to see:\n{}", failures.len(), failures.join("\n"));
+    }
+
     /// Stands in for the speaker in screen tests: remembers how many samples each sound had.
     #[derive(Default)]
-    struct Heard(std::sync::Mutex<Vec<usize>>);
+    struct Heard(std::sync::Mutex<Vec<usize>>, std::sync::atomic::AtomicUsize);
     impl crate::sound::Output for Heard {
         fn play(&self, samples: std::sync::Arc<[f32]>) {
             self.0.lock().unwrap().push(samples.len());
+        }
+        fn hush(&self) {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// When the microphone opens, whatever is still playing is stopped at once, so the tail of a
+    /// sound or of "Dark Mode Activated" is not recorded as part of a request. Once per opening.
+    #[test]
+    fn opening_the_microphone_stops_what_is_playing() {
+        let _questions = crate::confirm::ASKING_IN_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let speaker = std::sync::Arc::new(Heard::default());
+        let mut state = CompanionState::preview_demo();
+        state.sounds = Some(Sounds::new(crate::sound::Manners::new(speaker.clone())));
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        let hushes = || speaker.1.load(std::sync::atomic::Ordering::Relaxed);
+        rt.frame(0.);
+        rt.frame(0.1);
+        assert_eq!(hushes(), 0, "hushed with the microphone closed");
+        rt.update(|s, _| s.voice_ui.listening = true);
+        rt.frame(0.2);
+        assert_eq!(hushes(), 1, "the microphone opened and what was playing kept playing");
+        rt.frame(0.3);
+        rt.frame(0.4);
+        assert_eq!(hushes(), 1, "hushed again on every redraw");
+        rt.update(|s, _| s.voice_ui.listening = false);
+        rt.frame(0.5);
+        rt.update(|s, _| s.voice_ui.listening = true);
+        rt.frame(0.6);
+        assert_eq!(hushes(), 2, "the second opening did not hush");
+        // A question that takes a spoken answer is about to open the microphone: hush then too.
+        rt.update(|s, _| s.voice_ui.listening = false);
+        rt.frame(0.7);
+        let before = hushes();
+        {
+            let _open = crate::confirm::Asking::begin();
+            rt.update(|_, _| {});
+            rt.frame(0.8);
+            assert_eq!(hushes() - before, usize::from(crate::confirm::takes_a_spoken_answer()));
         }
     }
     fn length_of(sound: crate::sound::Sound) -> usize {

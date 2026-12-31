@@ -39,7 +39,7 @@ pub(super) fn story() -> Story {
             Step {
                 label: "🚀 Step 3: The Solution Delivered",
                 headline: "“We put Allow, Deny and Stop first.”",
-                paragraph: "We built Parachute so you can type or say a request to CollectivIQ, or to a model on your own computer, and watch each step it takes on the screen. Before a button that sends, posts, pays or deletes, it asks you to choose Allow or Deny. Stop stays in the bar for the whole task.",
+                paragraph: "We built Parachute so you can type or say a request to CollectivIQ, or to a model on your own computer, and watch each step it takes on the screen. Before a button it knows to be risky, such as Send or Delete, it asks you to choose Allow or Deny. Stop stays in the bar for the whole task.",
                 tag: "Your screen. Your call.",
             },
         ],
@@ -57,19 +57,29 @@ struct Section {
     lines: &'static [&'static str],
 }
 
-/// How a question is answered on this system. Windows draws Parachute's own card, where a key
-/// answers; a Mac and Linux show the system's dialog, where Deny is the default button.
+/// How a question is answered on this system. Windows draws Parachute's own card, which does not
+/// take the keyboard: a click answers, and Esc denies from anywhere. A Mac's dialog always presses
+/// Deny on Return. Linux's does as it opens; Tab can move the focus to Allow after that.
 const ANSWER_KEYS: &str = if cfg!(windows) {
-    "Choose Allow or Deny. Y means Allow. N and Esc mean Deny."
-} else {
+    "Choose Allow or Deny with a click. Esc means Deny."
+} else if cfg!(target_os = "macos") {
     "Choose Allow or Deny. Return and Esc both mean Deny, so a key you press by accident approves nothing."
+} else {
+    "Choose Allow or Deny. When the question opens, Enter and Esc both mean Deny."
+};
+
+/// How a request is sent, with the name this system prints on the key.
+const SEND_KEY: &str = if cfg!(target_os = "macos") {
+    "3. Type your request in Timeline and press Return."
+} else {
+    "3. Type your request in Timeline and press Enter."
 };
 
 /// Where the key is kept on this system (AI-4).
 const KEY_HOME: &str = if cfg!(target_os = "macos") {
     "Your key is kept in this Mac’s Keychain. The settings file never holds it."
 } else if cfg!(windows) {
-    "Your key isn’t saved on this computer yet. Paste it again each time you open Parachute on this PC."
+    "Your key isn’t saved on this PC yet. Paste it again each time you open Parachute."
 } else {
     "Your key isn’t saved on this computer yet. Paste it again each time you open Parachute."
 };
@@ -81,7 +91,7 @@ const SECTIONS: [Section; 5] = [
         lines: &[
             "1. Open Settings → Model. Paste your CollectivIQ API key, or choose a model under “On this computer”.",
             "2. Close private windows before you ask about the screen. A picture of it goes to the AI you chose.",
-            "3. Type your request in Timeline and press Return.",
+            SEND_KEY,
             "4. To speak instead, set up speech in Settings → Voice, then use the microphone button.",
             "5. Watch the bar at the top of the screen. It shows what Parachute is doing.",
             "6. Read the result in Timeline. Every step of the task is listed there.",
@@ -91,7 +101,8 @@ const SECTIONS: [Section; 5] = [
         key: "help-ask",
         heading: "When Parachute asks first",
         lines: &[
-            "Before a button that sends, posts, pays or deletes, Parachute names the action and waits.",
+            "Before a button named “Send”, “Post”, “Publish”, “Pay”, “Buy now”, “Delete” or “Remove”, Parachute names the action and waits.",
+            "It can miss a button that says it another way, such as “Purchase” or “Move to Trash”. Watch what it does.",
             ANSWER_KEYS,
             "Stop ends the task. It can’t undo a step that already happened.",
         ],
@@ -124,6 +135,7 @@ const SECTIONS: [Section; 5] = [
         heading: "What this build can’t do yet",
         lines: &[
             "This build isn’t ready for real work. It can click and type, and it lacks several of Parachute’s safety rules.",
+            "Parachute only knows a short list of button names to ask about. A button with other words gets no question.",
             "The AI’s steps run as they arrive. Parachute doesn’t check them as a group first.",
             "A question waits until you answer. It doesn’t time out to Deny.",
             "On Windows and Linux a spoken yes can approve a step. Answer by hand for anything that costs money.",
@@ -134,8 +146,9 @@ const SECTIONS: [Section; 5] = [
 
 const LICENSE: &str = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.";
 
-const NOTICE: [&str; 4] = [
-    "You may use, change and share the code under the MIT license. Keep the copyright and permission notices with copies. The software comes without warranty.",
+const NOTICE: [&str; 5] = [
+    "You may use, change and share the code under the MIT license. Keep the copyright and permission notices with copies.",
+    "The software comes without warranty.",
     "Copyright (c) 2026 Ali Sharjeel",
     "Copyright (c) 2026 Stefano Roman and Parachute contributors",
     "The MIT license does not cover the AI Solution logo or the CollectivIQ name. They belong to their owner.",

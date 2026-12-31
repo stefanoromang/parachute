@@ -248,8 +248,23 @@ impl AppConfig {
 
     pub fn load_from(path: &std::path::Path, store: &dyn KeyStore) -> Self {
         let mut cfg = Self::read_file(path);
+        // A key written in the file itself (by the original app, or by hand).
+        let in_file = slots(&mut cfg).iter().any(|(_, key)| !key.is_empty());
         if let Err(e) = cfg.take_keys_from(store) {
             tracing::warn!("{e:#}");
+        }
+        // AI-4: the settings file never holds a key. One found there moves to the key store now,
+        // and the file is rewritten without it, not at some later save. The file is written only
+        // after the key store took the keys, so a refusal leaves the file, and the key, as they were.
+        if in_file && !cfg.keys_unread {
+            match cfg.to_disk(store) {
+                Ok((body, Ok(()))) => {
+                    if let Err(e) = Self::write_file(path, &body) {
+                        tracing::warn!("a key is still in the settings file: {e:#}");
+                    }
+                }
+                Ok((_, Err(e))) | Err(e) => tracing::warn!("a key is still in the settings file: {e:#}"),
+            }
         }
         cfg
     }
@@ -326,6 +341,45 @@ mod tests {
         stored.unwrap();
         assert!(!file.contains("ciq-secret-one"));
         assert!(store.read().unwrap().unwrap().contains("ciq-secret-one"));
+    }
+
+    /// A settings file that already holds a key in plain text (written by the original app, or by
+    /// hand) does not keep it past the first load: the key moves to the key store and the file is
+    /// rewritten without it at once, not at some later save. If the key store refuses, the file is
+    /// left exactly as it was, so the key is never lost.
+    #[test]
+    fn a_key_found_in_the_settings_file_leaves_it_on_the_first_load() {
+        let dir = std::env::temp_dir().join(format!("parachute-key-move-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        let old_file = serde_json::to_string_pretty(&with_two_keys()).unwrap();
+        assert!(old_file.contains("ciq-secret-one") && old_file.contains("gem-secret-two"), "the fixture holds no key");
+
+        // The key store works: after one load the file holds no key and the store holds both.
+        std::fs::write(&path, &old_file).unwrap();
+        let store = Mem::default();
+        let loaded = AppConfig::load_from(&path, &store);
+        assert_eq!(loaded.byok.openai_api_key, "ciq-secret-one", "the key was lost on the way");
+        let on_disk = std::fs::read_to_string(&path).unwrap();
+        assert!(!on_disk.contains("ciq-secret-one") && !on_disk.contains("gem-secret-two"), "a key is still in the file after loading it");
+        let kept = store.kept.lock().unwrap().clone().expect("the key store holds the keys");
+        assert!(kept.contains("ciq-secret-one") && kept.contains("gem-secret-two"));
+
+        // The key store refuses: the file is not touched, so the key still exists somewhere.
+        std::fs::write(&path, &old_file).unwrap();
+        let broken = Mem { broken: true, ..Mem::default() };
+        let loaded = AppConfig::load_from(&path, &broken);
+        assert_eq!(loaded.byok.openai_api_key, "ciq-secret-one");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), old_file, "the file was rewritten though the key could not be stored");
+
+        // A file with no key in it is not rewritten at all.
+        let (clean, _) = with_two_keys().to_disk(&Mem::default()).unwrap();
+        std::fs::write(&path, &clean).unwrap();
+        let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let _ = AppConfig::load_from(&path, &Mem::default());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), clean);
+        assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), before, "a clean file was rewritten on load");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

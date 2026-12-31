@@ -40,11 +40,26 @@ Parachute's approved design (`DESIGN.md` and `design/tokens.json` on `main`) was
 
 **How to use.** A page that is last in the navigation: the steps, when Parachute asks first, what the build cannot do yet, the story, and the license and trademark notice with the AI Solution logo. A test reads the page and fails if it names a feature the build lacks.
 
+### Found by two independent reviews of this pass, and fixed
+
+A security review and an accessibility review read the code and measured the 54 pictures. Each line below was confirmed in the code, then fixed with a test that failed first.
+
+- **A sound could reach the microphone.** On Windows and Linux the question turns the microphone on, and the question's own sound could start in the same moment. While a question that takes a spoken answer is open there is now no sound at all, the voice engine is asked directly instead of a copy up to 120 ms old, and whatever is still playing is stopped the moment the microphone opens.
+- **The Mac question did not say who was asking.** Its title had become "Allow this?", and the rest of the dialog is text the AI and window titles write. It now reads "Parachute: allow this?" and opens with "Parachute is asking before it acts."
+- **How to use promised more than the code does.** It said Parachute asks before a button that "sends, posts, pays or deletes". The rule is a list of button names. The page now names them and says a button with other words gets no question. On Windows it no longer promises the Y key, which the card may not receive.
+- **A key written in an old settings file stayed there** until the next save. It now moves to the key store on the first load, and the file is rewritten without it.
+- **A faulty speaker could crash the app.** A driver reporting no channels or an absurd rate is refused. Waiting sounds no longer pile up when a speaker is unplugged, and a missing speaker is retried every five seconds instead of on every sound.
+- **Things that were hard to see.** In Light, "New session" was 4.11:1 and the selected recent row's second line 3.96:1; both are above 4.5:1 now. A field's edge, an off switch and a group of choices were under 3:1 in both appearances and now take the released `outline` colour. The Settings tabs in a narrow window were 12.5 px and are 13.
+
+Contrast is now tested on the painted pixels of the real screens, not only on the palette.
+
 ### Not done in this pass
 
 - **The bar is drawn dark in both appearances.** Its 60 colours are written by hand in its painter and are not tokens yet. `DESIGN.md` says the bar follows the appearance.
 - **A Mac and Linux show the system's own dialog for a question**, so it keeps the system's look.
 - **Nobody has listened to the sounds.** Their length and level are measured; their character is for a person to judge.
+- **A card's border against the page is under 3:1** in both appearances (1.35:1 in Dark, 1.19:1 in Light). It only groups things, which WCAG 1.4.11 does not require to reach 3:1, and it is the released design's `line` colour.
+- **On Linux, Tab then Return approves.** The question opens with Deny as the default; after Tab the focus is on Allow. How to use says "when the question opens".
 - **The two download lines** ("Downloading Data in PDF", "Downloading Data File") are not bundled: this app has no PDF or CSV download yet.
 - **No pointer-follow light, 3D or charts.** `DESIGN.md` forbids motion that explains nothing, and it wins over the general build standard inside this project.
 
@@ -73,6 +88,7 @@ Each row is a Parachute rule this build does not keep. Do not use the build for 
 | CMD-6 | Lets the AI open almost any program and read files in the home folder. |
 | RUN-1, ASK-1 | Starts apps, sites and scrolling from an unfinished sentence. |
 | RUN-1 | Asks the AI whether it can be reached before a built-in command such as "open Calculator", so built-in commands do not work offline. |
+| ASK-1 | Decides which steps need a question from a short list of button names (Send, Post, Publish, Comment, Pay, Buy now, Place order, Delete, Remove, and the same in Polish and Romanian). A button that says it another way gets no question: Purchase, Checkout, Subscribe, Order now, Transfer, Share, Move to Trash, Empty Trash. Dragging is never asked about, so dragging a file to the Trash is not. How to use now says this. |
 | ASK-6 | Accepts a spoken "yes" for paying, sending or deleting on Windows and Linux. |
 | ASK-2 | Waits forever for an answer. It does not time out to "no". |
 | ASK-4, ASK-9 | Uses a system dialog on Mac and Linux, which cannot show the exact text or ignore an early click. |

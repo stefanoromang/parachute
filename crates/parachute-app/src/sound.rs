@@ -221,6 +221,8 @@ pub fn sound_for(before: &Seen, after: &Seen) -> Option<Sound> {
 /// Where sound goes. The app has one real output; tests use a recorder, so tests are silent.
 pub trait Output: Send + Sync {
     fn play(&self, samples: std::sync::Arc<[f32]>);
+    /// Stop whatever is playing now.
+    fn hush(&self) {}
 }
 
 /// When a sound may play (Signature Kit, 10.3 and 10.5).
@@ -240,6 +242,11 @@ const REPEAT_MS: u64 = 90;
 impl Manners {
     pub fn new(out: std::sync::Arc<dyn Output>) -> Self {
         Self { out, unlocked: false, last_ms: None, last_by: Default::default(), cache: Default::default() }
+    }
+
+    /// Stops whatever is playing: the microphone is open, or about to be.
+    pub fn hush(&self) {
+        self.out.hush();
     }
 
     /// The person pressed or typed something. From now on sounds may play.
@@ -340,30 +347,92 @@ pub fn decode_wav(file: &[u8]) -> Option<(u32, Vec<f32>)> {
 /// that plays is mixed into it. If no speaker can be opened the app stays silent and says nothing:
 /// sound is never the only signal.
 pub struct Speaker {
-    queue: std::sync::mpsc::Sender<(u32, std::sync::Arc<[f32]>)>,
+    queue: std::sync::mpsc::Sender<Ask>,
+}
+
+/// Whether a speaker can be used, from what its driver reports. A faulty or virtual device can
+/// report no channels (which would panic in the audio callback) or an absurd rate (which would
+/// ask for gigabytes when a sound is brought to it).
+fn usable_speaker(writes_f32: bool, channels: usize, rate: u32) -> bool {
+    writes_f32 && channels > 0 && (8_000..=384_000).contains(&rate)
+}
+
+/// The most sounds that may wait to be played. The app makes at most 25 a second, each a fraction
+/// of a second long, so more than this means the speaker has stopped taking them.
+const MOST_AT_ONCE: usize = 16;
+
+/// What is playing: each sound's samples at the speaker's rate, and how far into it we are.
+type Playing = Vec<(Vec<f32>, usize)>;
+
+/// Adds a sound to what is playing. A new spoken line cuts off one still playing; short sounds
+/// overlap; and when too many are waiting the oldest are dropped.
+fn queue_for_playing(playing: &mut Playing, ready: Vec<f32>, speaker_rate: u32) {
+    if ready.len() > speaker_rate as usize {
+        playing.retain(|(samples, _)| samples.len() <= speaker_rate as usize);
+    }
+    playing.push((ready, 0));
+    if playing.len() > MOST_AT_ONCE {
+        let extra = playing.len() - MOST_AT_ONCE;
+        playing.drain(..extra);
+    }
+}
+
+/// Stops everything that is playing, at once.
+fn hush(playing: &mut Playing) {
+    playing.clear();
+}
+
+/// What the sound thread is asked to do.
+enum Ask {
+    Play(u32, std::sync::Arc<[f32]>),
+    /// Stop what is playing now: the microphone has opened.
+    Hush,
 }
 
 impl Speaker {
     /// Starts the thread that owns the stream. The stream itself opens when the first sound arrives.
     pub fn start() -> Self {
-        let (queue, sounds) = std::sync::mpsc::channel::<(u32, std::sync::Arc<[f32]>)>();
+        let (queue, asks) = std::sync::mpsc::channel::<Ask>();
         let _ = std::thread::Builder::new().name("parachute-sound".into()).spawn(move || {
             use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-            // What is playing now: samples already brought to the speaker's rate, and how far in.
-            let playing = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(Vec<f32>, usize)>::new()));
+            let playing = std::sync::Arc::new(std::sync::Mutex::new(Playing::new()));
+            // Set by the stream's error callback: the device went away (unplugged, Bluetooth off).
+            let broken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let mut stream = None;
             let mut speaker_rate = 0u32;
-            for (rate, samples) in sounds {
+            // After a failed open, wait before trying again: a missing or unsupported speaker is
+            // not asked 25 times a second.
+            let mut not_before: Option<std::time::Instant> = None;
+            for ask in asks {
+                let (rate, samples) = match ask {
+                    Ask::Play(rate, samples) => (rate, samples),
+                    Ask::Hush => {
+                        if let Ok(mut playing) = playing.lock() {
+                            hush(&mut playing);
+                        }
+                        continue;
+                    }
+                };
+                if broken.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    stream = None;
+                    if let Ok(mut playing) = playing.lock() {
+                        hush(&mut playing);
+                    }
+                }
                 if stream.is_none() {
+                    if not_before.is_some_and(|at| std::time::Instant::now() < at) {
+                        continue;
+                    }
                     let opened = (|| {
                         let device = cpal::default_host().default_output_device()?;
                         let config = device.default_output_config().ok()?;
-                        if config.sample_format() != cpal::SampleFormat::F32 {
-                            return None;
-                        }
                         let channels = config.channels() as usize;
                         let out_rate = config.sample_rate().0;
+                        if !usable_speaker(config.sample_format() == cpal::SampleFormat::F32, channels, out_rate) {
+                            return None;
+                        }
                         let mixing = playing.clone();
+                        let failed = broken.clone();
                         let stream = device
                             .build_output_stream(
                                 &config.into(),
@@ -381,7 +450,7 @@ impl Speaker {
                                     }
                                     playing.retain(|(samples, at)| *at < samples.len());
                                 },
-                                |_| {},
+                                move |_| failed.store(true, std::sync::atomic::Ordering::Relaxed),
                                 None,
                             )
                             .ok()?;
@@ -389,35 +458,46 @@ impl Speaker {
                         Some((stream, out_rate))
                     })();
                     match opened {
-                        Some((opened, rate)) => (stream, speaker_rate) = (Some(opened), rate),
-                        // No speaker: stay silent, and try again with the next sound.
-                        None => continue,
+                        Some((opened, rate)) => {
+                            (stream, speaker_rate) = (Some(opened), rate);
+                            not_before = None;
+                        }
+                        // No speaker: stay silent, and try again in a few seconds.
+                        None => {
+                            not_before = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
+                            continue;
+                        }
                     }
                 }
                 let ready = resample(&samples, rate, speaker_rate);
                 if let Ok(mut playing) = playing.lock() {
-                    // A new spoken line cuts off one still playing; short sounds simply overlap.
-                    if ready.len() > speaker_rate as usize {
-                        playing.retain(|(samples, _)| samples.len() <= speaker_rate as usize);
-                    }
-                    playing.push((ready, 0));
+                    queue_for_playing(&mut playing, ready, speaker_rate);
                 }
             }
         });
         Self { queue }
     }
 
+    /// Stops what is playing. Called when the microphone opens, so the tail of a sound or a
+    /// spoken line is not recorded as part of a request.
+    pub fn hush(&self) {
+        let _ = self.queue.send(Ask::Hush);
+    }
+
     /// Plays a recorded line at its own rate and level.
     pub fn say(&self, line: Spoken) {
         if let Some((rate, samples)) = line.samples() {
-            let _ = self.queue.send((rate, samples.into()));
+            let _ = self.queue.send(Ask::Play(rate, samples.into()));
         }
     }
 }
 
 impl Output for Speaker {
     fn play(&self, samples: std::sync::Arc<[f32]>) {
-        let _ = self.queue.send((RATE, samples));
+        let _ = self.queue.send(Ask::Play(RATE, samples));
+    }
+    fn hush(&self) {
+        Speaker::hush(self);
     }
 }
 
@@ -567,6 +647,58 @@ mod tests {
         let lengths = speaker.0.lock().unwrap().clone();
         assert_eq!(lengths, vec![render(Sound::Press).len(); 3]);
         assert_eq!(m.rendered(), 1, "the same sound was rendered again");
+    }
+
+    /// A speaker is used only when what its driver reports can be played safely: a sound format
+    /// this code writes, at least one channel, and a rate in the range of real hardware. A faulty
+    /// or virtual device that reports nonsense is refused, and the app stays silent instead of
+    /// crashing in the audio callback or asking for gigabytes of memory.
+    #[test]
+    fn a_speaker_that_reports_nonsense_is_refused() {
+        assert!(usable_speaker(true, 2, 48_000));
+        assert!(usable_speaker(true, 1, 44_100));
+        assert!(usable_speaker(true, 8, 192_000));
+        assert!(!usable_speaker(false, 2, 48_000), "a format this code does not write");
+        assert!(!usable_speaker(true, 0, 48_000), "no channels: the callback would divide a buffer by zero");
+        for rate in [0, 7_999, 384_001, u32::MAX] {
+            assert!(!usable_speaker(true, 2, rate), "a rate of {rate} Hz was accepted");
+        }
+        // The largest clip, at the highest rate accepted, stays a small allocation.
+        let (rate, line) = Spoken::Dark.samples().unwrap();
+        let longest = resample(&line, rate, 384_000).len() * std::mem::size_of::<f32>();
+        assert!(longest < 4 * 1024 * 1024, "{longest} bytes for one line");
+    }
+
+    /// What is waiting to be played never grows without limit. If the speaker stops taking sound
+    /// (unplugged, Bluetooth off), old sounds are dropped instead of piling up.
+    #[test]
+    fn sounds_do_not_pile_up_when_the_speaker_stops_taking_them() {
+        let mut playing = Vec::new();
+        for _ in 0..500 {
+            queue_for_playing(&mut playing, vec![0.1; 3_000], 48_000);
+        }
+        assert!(playing.len() <= MOST_AT_ONCE, "{} sounds are waiting", playing.len());
+        // A new spoken line still cuts off one that is playing, and is never the one dropped.
+        queue_for_playing(&mut playing, vec![0.1; 60_000], 48_000);
+        queue_for_playing(&mut playing, vec![0.2; 70_000], 48_000);
+        let long: Vec<usize> = playing.iter().map(|(s, _)| s.len()).filter(|n| *n > 48_000).collect();
+        assert_eq!(long, [70_000], "two spoken lines at once, or the new one was dropped");
+        // Hush empties everything at once: used when the microphone opens.
+        hush(&mut playing);
+        assert!(playing.is_empty());
+    }
+
+    /// Both bundled recordings and both bundled logos decode. A bad replacement fails here, not
+    /// the first time a person opens a page.
+    #[test]
+    fn the_bundled_pictures_decode() {
+        for (name, png) in [
+            ("ai-solution-logo-dark.png", &include_bytes!("../../../assets/brand/ai-solution-logo-dark.png")[..]),
+            ("ai-solution-logo-light.png", &include_bytes!("../../../assets/brand/ai-solution-logo-light.png")[..]),
+        ] {
+            let image = tiny_skia::Pixmap::decode_png(png).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!((image.width(), image.height()), (822, 288), "{name}");
+        }
     }
 
     #[test]
