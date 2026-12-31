@@ -14,6 +14,9 @@ from pathlib import Path
 
 # The licence and the font licence are never edited. The tool and its test have
 # to spell the old name to find it.
+# Not part of the product: git's own data, working notes and nested worktrees. Never read or changed.
+PRIVATE = {".git", ".superpowers", ".worktrees"}
+
 KEEP_FILES = {
     "LICENSE",
     "assets/fonts/Inter-LICENSE.txt",
@@ -70,10 +73,10 @@ def sort_lock(data: bytes) -> bytes:
 
 
 def walk(root: Path):
-    """Every real file and folder under root, deepest first. Never .git, never through a link."""
+    """Every real file and folder under root, deepest first. Never private folders, never through a link."""
     found = []
     for folder, dirs, files in os.walk(root, followlinks=False):
-        dirs[:] = [d for d in dirs if d != ".git" and not (Path(folder) / d).is_symlink()]
+        dirs[:] = [d for d in dirs if d not in PRIVATE and not (Path(folder) / d).is_symlink()]
         here = Path(folder)
         found += [here / name for name in files if not (here / name).is_symlink()]
         found += [here / name for name in dirs]

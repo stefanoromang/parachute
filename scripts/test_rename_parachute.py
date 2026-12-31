@@ -157,6 +157,19 @@ class Rename(unittest.TestCase):
         )
         self.assertEqual((run(self.dir, "--check").returncode, run(self.dir, "--check").stdout), (0, ""))
 
+    def test_private_notes_are_left_alone(self):
+        # Working notes under .superpowers/ and the nested worktrees are not part of the product.
+        # They name the original project on purpose, and the tool must neither rewrite nor flag them.
+        notes = "Branch vendor-buadive holds BUADive v5.0.0.\n"
+        self.put(".superpowers/sdd/progress.md", notes)
+        self.put(".worktrees/other/README.md", notes)
+        self.put("docs/guide.md", "BUA Dive opens.\n")
+        self.assertEqual(run(self.dir).returncode, 0)
+        self.assertEqual(self.text(".superpowers/sdd/progress.md"), notes)
+        self.assertEqual(self.text(".worktrees/other/README.md"), notes)
+        self.assertEqual(self.text("docs/guide.md"), "Parachute opens.\n")
+        self.assertEqual((run(self.dir, "--check").returncode, run(self.dir, "--check").stdout), (0, ""))
+
     def test_binary_files_are_skipped(self):
         png = b"\x89PNG\r\n\x1a\n\x00\x00buadive BUA Dive\x00"
         self.put("assets/logo.png", png)
