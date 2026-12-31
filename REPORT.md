@@ -8,13 +8,13 @@ This branch is not a release. It records what was verified on which commit, and 
 | --- | --- |
 | The original code (v5.0.0, unmodified) | Its own tests passed on GitHub's Windows and Linux machines. |
 | The rename to Parachute | A script, with 15 tests. A fresh rename of the original reproduces this tree, and a second run changes nothing. No old name is left outside the license and credits. |
-| Tests on an Apple silicon Mac | 432 passed, 0 failed, 11 skipped. Run with the internet blocked. |
-| Tests on GitHub | Windows and Linux passed through the removal of the updater, the outside connection and "Bypass all". Later commits are tested by the workflow on this branch. |
-| macOS on GitHub | **Never ran.** GitHub had no Apple silicon machine free. The Mac result above is from one local Mac. |
+| Tests on an Apple silicon Mac | 473 passed, 0 failed, 13 skipped. Run with the internet blocked. |
+| Tests on GitHub | Windows, Linux and macOS all passed on commit `382813d`. Windows and Linux also passed on each commit before it. |
+| macOS on GitHub | Ran once, on `382813d`, and passed. On every earlier commit GitHub had no Apple silicon machine free, so those Mac results are from one local Mac. |
 | The app starts | Built and opened once on a Mac with the internet blocked and an empty profile. The window, the notch and the pointer overlay appeared. No task was run. |
 | CollectivIQ | One live check: Claude Haiku 5.5, Gemini 4 Neon and GPT-6 Luna each answered in the app's plan format, read a sample picture and proposed the correct click. The screen was never sent. |
 
-The 11 skipped tests need a desktop session, a paid subscription or a large download.
+The 13 skipped tests need a desktop session, a paid subscription, a large download, a real keychain or a real settings folder. One Windows timing test (Stop acknowledged within 50 ms) failed once at 53 ms on GitHub and passed when run again.
 
 ## Changed from the original, each with a test that failed first
 
