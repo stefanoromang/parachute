@@ -678,9 +678,12 @@ impl CompanionState {
     }
 
     fn finish_setup(&mut self, settings: bool) {
-        let path = welcome_marker();
-        if let Err(err) = std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| std::fs::write(path, "1")) {
-            self.toast = Some(format!("Could not remember setup: {err}"));
+        // Headless previews exercise real buttons without a live profile.
+        if self.deps.is_some() {
+            let path = welcome_marker();
+            if let Err(err) = std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| std::fs::write(path, "1")) {
+                self.toast = Some(format!("Could not remember setup: {err}"));
+            }
         }
         self.setup_page = None;
         self.tab = if settings { ActiveTab::Models } else { ActiveTab::Timeline };
@@ -1381,31 +1384,24 @@ fn welcome(s: &CompanionState, page: usize, k: &Kit, window: (f32, f32)) -> El {
                 .child(next(if s.voice_ui.ready { "Continue" } else { "Continue with text" }, "voice-next", 2));
         }
         _ => {
-            let mut choices = if small { col() } else { row() }.gap(10.).items_center();
-            for provider in s.providers.iter().filter(|p| matches!(p.kind, ProviderKind::Antigravity | ProviderKind::Codex)) {
-                choices = choices.child(provider_button(s, provider, k, "welcome"));
-            }
-            let selected = s.providers.iter().find(|p| p.kind == s.cfg_snapshot.provider && p.installed);
             center = center.child(logo(84.)).child(heading("You’re in control."))
                 .child(note(&format!("{} toggles the microphone. {} ends the task.", s.cfg_snapshot.hotkeys.toggle_notch,
                     if s.cfg_snapshot.hide_notch { "Esc" } else { "Stop on the notch" })))
                 .child(note("Try saying “Open YouTube” or type a task."))
                 .child(el().h(12.))
-                .child(note(&format!("{}  ·  {}", s.cfg_snapshot.model_pill_label(),
-                    match selected {
-                        Some(p) if p.needs_update().is_some() => "Update needed",
-                        Some(_) => "Provider detected",
-                        None => "Choose one provider to get started",
-                    })))
-                .child(choices)
-                .child(text(s.connection_note.clone().unwrap_or_else(|| welcome_note(&s.providers)))
+                // Parachute: the first run points to CollectivIQ and its key. Sign-in tools are not
+                // offered here; installing one is never a single click on a welcome screen.
+                .child(note("Parachute uses CollectivIQ. Add your API key to start."))
+                .child(text(s.connection_note.clone().unwrap_or_else(|| {
+                        "In CollectivIQ: Settings → Developer Access → Create API key → Developer API.".to_string()
+                    }))
                     .w(content_width.min(560.)).wrap().align(rune::Align::Center)
                     .font(inter_style(13., 420.).lh(19.)).color(text_muted()))
                 .child(row().w_full().flex_wrap().gap(12.).center()
-                    .child(Button::new("Choose model").variant(ButtonVariant::Neutral).control_size(ControlSize::Large)
-                        .on_press(|s: &mut CompanionState| s.finish_setup(true)).build(k).key("choose-model"))
-                    .child(Button::new("Open Parachute").variant(ButtonVariant::Contrast).control_size(ControlSize::Large)
-                        .on_press(|s: &mut CompanionState| s.finish_setup(false)).build(k).key("finish")));
+                    .child(Button::new("Open Parachute").variant(ButtonVariant::Neutral).control_size(ControlSize::Large)
+                        .on_press(|s: &mut CompanionState| s.finish_setup(false)).build(k).key("finish"))
+                    .child(Button::new("Add API key").variant(ButtonVariant::Contrast).control_size(ControlSize::Large)
+                        .on_press(|s: &mut CompanionState| s.finish_setup(true)).build(k).key("add-key")));
         }
     }
     if window.1 < 700. || small {
@@ -1425,21 +1421,6 @@ fn welcome(s: &CompanionState, page: usize, k: &Kit, window: (f32, f32)) -> El {
             .child(Button::new("Skip setup").variant(ButtonVariant::GhostMuted)
                 .on_press(|s: &mut CompanionState| s.finish_setup(false)).build(k).key("intro-skip")))
         .child(center).child(dots)
-}
-
-/// Explains the provider buttons on the welcome screen.
-fn welcome_note(providers: &[ProviderStatus]) -> String {
-    let offered = || providers.iter().filter(|p| matches!(p.kind, ProviderKind::Antigravity | ProviderKind::Codex));
-    let updates: Vec<_> = offered()
-        .filter_map(|p| Some(p.needs_update()?.message(p.kind.short_name())))
-        .collect();
-    if !updates.is_empty() {
-        updates.join("\n")
-    } else if offered().all(|p| p.installed) {
-        "Sign in with your own account.".into()
-    } else {
-        format!("{} Sign in with your own account.", crate::dependencies::INSTALL_NOTE)
-    }
 }
 
 fn build_custom_titlebar(s: &CompanionState) -> El {
@@ -4551,6 +4532,36 @@ mod tests {
         assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, "https://api.openai.com/v1");
         rt.click("byok-preset-CollectivIQ");
         rt.frame(0.2);
+        assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, parachute_core::COLLECTIVIQ_GATEWAY);
+    }
+
+    /// The last setup screen points to CollectivIQ and offers no one-click install of a sign-in
+    /// tool. Those tools are not offered until their code has been reviewed.
+    #[test]
+    fn the_last_setup_screen_points_to_collectiviq_and_installs_nothing() {
+        let mut state = CompanionState::preview_demo();
+        state.setup_page = Some(2);
+        for p in &mut state.providers {
+            p.installed = false;
+            p.signed_in = None;
+        }
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        for id in ["welcome-antigravity", "welcome-codex"] {
+            assert!(rt.find(id).is_none(), "{id} is offered on the first run");
+        }
+        assert!(rt.find_by_role("text", "Homebrew will install the CLI. Sign in with your own account.").is_err());
+        assert!(
+            rt.find_by_role("text", "Parachute uses CollectivIQ. Add your API key to start.").is_ok(),
+            "the screen says which AI is used and what is needed"
+        );
+        // The main button leads to where the key is pasted, with CollectivIQ still selected.
+        rt.click("add-key");
+        rt.frame(0.1);
+        assert_eq!(rt.state.setup_page, None);
+        assert_eq!(rt.state.tab, ActiveTab::Models);
+        assert_eq!(rt.state.settings_page, 0);
+        assert_eq!(rt.state.cfg_snapshot.provider, ProviderKind::OpenAiByok);
         assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, parachute_core::COLLECTIVIQ_GATEWAY);
     }
 
