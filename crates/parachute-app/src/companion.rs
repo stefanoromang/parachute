@@ -3879,7 +3879,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                     .build(k)))
             .child(toggle_row(
                 "Pause motion",
-                "Hold Parachute’s windows still. When off, Parachute follows your computer’s motion setting.",
+                "Hold this window and the bar still. When off, this window follows your computer’s motion setting.",
                 s.cfg_snapshot.pause_motion,
                 "sw-pause-motion",
                 |s: &mut CompanionState| {
@@ -3890,7 +3890,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
             ))
             .child(toggle_row(
                 "Sound",
-                "Soft sounds for a press, a switch and a result. Nothing plays before your first action.",
+                "Soft sounds for a press, a switch, a question and a result. Silent while the microphone is on.",
                 s.cfg_snapshot.sound,
                 "sw-sound",
                 |s: &mut CompanionState| {
@@ -5842,9 +5842,9 @@ mod tests {
         let mut rt = preview_runtime(state, (1140., 1400.), 1.);
         rt.frame(0.);
         assert!(rt.find_by_role("text", "Pause motion").is_ok());
-        assert!(rt.find_by_role("text", "Hold Parachute’s windows still. When off, Parachute follows your computer’s motion setting.").is_ok());
+        assert!(rt.find_by_role("text", "Hold this window and the bar still. When off, this window follows your computer’s motion setting.").is_ok());
+        assert!(rt.find_by_role("text", "Soft sounds for a press, a switch, a question and a result. Silent while the microphone is on.").is_ok());
         assert!(rt.find_by_role("text", "Sound").is_ok());
-        assert!(rt.find_by_role("text", "Soft sounds for a press, a switch and a result. Nothing plays before your first action.").is_ok());
         assert!(!rt.state.cfg_snapshot.pause_motion && rt.state.cfg_snapshot.sound);
         rt.click("sw-pause-motion");
         rt.frame(0.1);

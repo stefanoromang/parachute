@@ -62,7 +62,7 @@ struct Section {
 const ANSWER_KEYS: &str = if cfg!(windows) {
     "Choose Allow or Deny. Y means Allow. N and Esc mean Deny."
 } else {
-    "Choose Allow or Deny. Return and Esc both mean Deny, so a key pressed by accident approves nothing."
+    "Choose Allow or Deny. Return and Esc both mean Deny, so a key you press by accident approves nothing."
 };
 
 /// Where the key is kept on this system (AI-4).
@@ -101,11 +101,11 @@ const SECTIONS: [Section; 5] = [
         heading: "Appearance, motion and sound",
         lines: &[
             "In Settings → Controls, choose Light, Dark or System. System follows your computer.",
-            "Pause motion holds this window and the bar still, and the pointer goes straight to each control.",
+            "Pause motion holds this window and the bar still. The pointer then goes straight to each control.",
             "When Pause motion is off, this window follows your computer’s motion setting.",
             "Sound plays a soft tone when a switch changes, a result arrives or Parachute asks a question.",
             "Choosing Light or Dark says so aloud. Turn Sound off to silence both.",
-            "Nothing plays while the microphone is on, so a sound is never heard as a request or an answer.",
+            "Nothing plays while the microphone is on. Parachute could hear its own sound as a request or an answer.",
         ],
     },
     Section {
@@ -114,7 +114,7 @@ const SECTIONS: [Section; 5] = [
         lines: &[
             "Parachute has no AI of its own. It uses CollectivIQ, or a model on your own computer from your OpenCode settings.",
             KEY_HOME,
-            "“Use this model” tests a local model with a sample picture, never your screen, before it replaces your connection.",
+            "“Use this model” tests a local model first, with a sample picture. Your screen isn’t sent for that test.",
             "Parachute never switches to another AI by itself.",
             "“Track network health” in Settings → Controls is off. Turned on, it contacts Cloudflare, Google and GitHub every 30 seconds.",
         ],
@@ -123,9 +123,9 @@ const SECTIONS: [Section; 5] = [
         key: "help-limits",
         heading: "What this build can’t do yet",
         lines: &[
-            "This build isn’t ready for real work. It can click and type, and several of Parachute’s safety rules aren’t in it.",
-            "The AI’s steps run as they arrive. Nothing checks them as a group first.",
-            "A question waits for as long as it takes. It never answers itself with no.",
+            "This build isn’t ready for real work. It can click and type, and it lacks several of Parachute’s safety rules.",
+            "The AI’s steps run as they arrive. Parachute doesn’t check them as a group first.",
+            "A question waits until you answer. It doesn’t time out to Deny.",
             "On Windows and Linux a spoken yes can approve a step. Answer by hand for anything that costs money.",
             "On a Mac, text Parachute is already typing finishes after Stop.",
         ],
