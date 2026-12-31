@@ -45,15 +45,11 @@ const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a Gemini model may stay silent before another one takes the turn.
 const GEMINI_PATIENCE: Duration = Duration::from_secs(25);
 
-/// Google limits each model separately and free keys reach those limits quickly, so other models
-/// that free keys can use take the turn when the chosen one is at its limit, busy or silent.
-fn gemini_stand_ins(model: &str) -> &'static [&'static str] {
-    match model {
-        "gemini-3.5-flash-lite" => &["gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"],
-        "gemini-helium" => &["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
-        "gemini-3.8-flash" => &["gemini-3.6-flash", "gemini-3.5-flash-lite"],
-        _ => &[],
-    }
+/// Parachute rule AI-5: Parachute never switches to another AI by itself. The original listed other
+/// models here to take the turn when the chosen one was at its limit, busy or silent. The list is
+/// empty, so the chosen model is the only one asked and its error reaches the person.
+fn gemini_stand_ins(_model: &str) -> &'static [&'static str] {
+    &[]
 }
 
 /// How long to leave a Gemini model alone after this error. None when another model would not help.
@@ -1547,8 +1543,31 @@ mod tests {
         }
     }
 
+    /// Parachute rule AI-5: Parachute never switches to another AI by itself. A model at its limit is
+    /// an error the person sees, also with the setting that used to allow a quiet handover.
     #[tokio::test]
-    async fn a_gemini_model_at_its_limit_hands_over_and_rests() {
+    async fn a_model_at_its_limit_is_an_error_and_no_other_model_is_asked() {
+        for chosen in ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash"] {
+            let (cfg, seen) = gemini_server(|_| {
+                Some(("429 Too Many Requests", r#"{"error":{"message":"You exceeded your current quota"}}"#))
+            })
+            .await;
+            assert!(cfg.gemini_free_key, "the setting that used to allow the handover is on");
+            let client = WarmByokClient::new();
+            let err = client
+                .send_turn(&ProviderKind::GeminiByok, &cfg, &gemini_turn(chosen, true), None)
+                .await
+                .expect_err("the limit is an error");
+            assert!(format!("{err:#}").contains("429"), "{err:#}");
+            let asked: Vec<String> = seen.lock().await.iter().map(|(m, _)| m.clone()).collect();
+            assert_eq!(asked, [chosen], "another model was asked");
+            assert_eq!(client.take_handover(), None);
+        }
+    }
+
+    /// Rewritten for Parachute: the original expected another model to take the turn here.
+    #[tokio::test]
+    async fn a_gemini_model_at_its_limit_is_not_replaced_on_the_next_turn_either() {
         let (cfg, seen) = gemini_server(|model| {
             Some(match model {
                 "gemini-3.5-flash-lite" => ("429 Too Many Requests", r#"{"error":{"message":"You exceeded your current quota","details":[{"retryDelay":"23.4s"}]}}"#),
@@ -1560,15 +1579,13 @@ mod tests {
         let client = WarmByokClient::new();
         for new_session in [true, false] {
             let turn = gemini_turn("gemini-3.5-flash-lite", new_session);
-            let reply = client.send_turn(&ProviderKind::GeminiByok, &cfg, &turn, None).await.unwrap();
-            assert_eq!(reply.raw_text, "done");
+            let err = client.send_turn(&ProviderKind::GeminiByok, &cfg, &turn, None).await.unwrap_err();
+            assert!(format!("{err:#}").contains("exceeded your current quota"), "{err:#}");
         }
-        let note = client.take_handover().unwrap();
-        assert!(note.ends_with("gemini-3.6-flash took the turn."), "{note}");
+        assert_eq!(client.take_handover(), None);
         let seen = seen.lock().await;
         let models: Vec<&str> = seen.iter().map(|(m, _)| m.as_str()).collect();
-        assert_eq!(models, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.6-flash"]);
-        assert!(seen[3].1.contains(r#""text":"done""#), "the stand-in must know the earlier steps");
+        assert_eq!(models, ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite"], "only the chosen model, both times");
     }
 
     #[tokio::test]
@@ -1580,8 +1597,9 @@ mod tests {
         assert_eq!(seen.lock().await.len(), 1);
     }
 
+    /// Rewritten for Parachute: the original expected two other models to be tried here.
     #[tokio::test]
-    async fn a_silent_or_empty_gemini_model_hands_over() {
+    async fn a_silent_gemini_model_is_an_error_and_no_other_model_is_asked() {
         let (cfg, seen) = gemini_server(|model| match model {
             "gemini-helium" => None,
             "gemini-3.8-flash" => Some(("200 OK", r#"{"candidates":[{"finishReason":"STOP"}]}"#)),
@@ -1591,11 +1609,14 @@ mod tests {
         let mut client = WarmByokClient::new();
         client.gemini_patience = Duration::from_millis(300);
         let turn = gemini_turn("gemini-helium", true);
-        let reply = client.send_turn(&ProviderKind::GeminiByok, &cfg, &turn, None).await.unwrap();
-        assert_eq!(reply.raw_text, "done");
+        // The chosen model gets the wait every AI gets (STREAM_IDLE_TIMEOUT), then its error is shown.
+        let started = std::time::Instant::now();
+        assert!(client.send_turn(&ProviderKind::GeminiByok, &cfg, &turn, None).await.is_err());
         let seen = seen.lock().await;
         let models: Vec<&str> = seen.iter().map(|(m, _)| m.as_str()).collect();
-        assert_eq!(models, ["gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash"]);
+        assert_eq!(models, ["gemini-helium"]);
+        let waited = started.elapsed();
+        assert!(waited < STREAM_IDLE_TIMEOUT + Duration::from_secs(10), "waited {waited:?}");
     }
 
     #[tokio::test]

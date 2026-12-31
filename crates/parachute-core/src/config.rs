@@ -862,13 +862,9 @@ impl AppConfig {
     }
 
     /// The model that takes over single turns of complex or stuck tasks. Empty when there is none.
+    /// Parachute rule AI-5: only a model the person named. The original picked one for free keys.
     pub fn strong_model(&self) -> &str {
-        let chosen = self.stuck_escalation_model.trim();
-        if chosen.is_empty() && self.saves_model_requests() && self.model.contains("flash-lite") {
-            "gemini-helium"
-        } else {
-            chosen
-        }
+        self.stuck_escalation_model.trim()
     }
 
     pub fn is_app_excluded(&self, process_name: &str, window_title: &str) -> bool {
@@ -1262,7 +1258,7 @@ mod tests {
     }
 
     #[test]
-    fn helium_helps_flash_lite_on_a_free_gemini_key() {
+    fn only_a_stronger_model_the_person_named_is_used() {
         let mut cfg = AppConfig {
             provider: ProviderKind::GeminiByok,
             model: "gemini-3.5-flash-lite".into(),
@@ -1271,7 +1267,7 @@ mod tests {
         assert_eq!(cfg.strong_model(), "");
         cfg.api_mut().gemini_free_key = true;
         assert!(cfg.saves_model_requests());
-        assert_eq!(cfg.strong_model(), "gemini-helium");
+        assert_eq!(cfg.strong_model(), "", "no model is picked for the person");
         cfg.model = "gemini-4-carbon".into();
         assert_eq!(cfg.strong_model(), "");
         cfg.provider = ProviderKind::OpenAiByok;

@@ -83,9 +83,28 @@ async fn asked(
     seen.lock().await.iter().map(|(model, _)| model.clone()).collect()
 }
 
+/// Parachute rule AI-5: Parachute never switches to another AI by itself.
 #[tokio::test(flavor = "multi_thread")]
-async fn helium_plans_and_the_selected_model_finishes() {
+async fn a_complex_task_asks_only_the_selected_model() {
+    let (cfg, seen) = gemini(|_| ("200 OK", json!({"done":"Compared."}).to_string())).await;
+    assert_eq!(asked(&cfg, &seen, NO_WINDOW, &[COMPLEX]).await, ["gemini-3.5-flash-lite"]);
+}
+
+/// Rewritten for Parachute: the original expected a third model to take over here.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_nobody_chose_being_over_its_limit_fails_nothing() {
     let (cfg, seen) = gemini(|model| {
+        let status = if model == "gemini-helium" { "429 Too Many Requests" } else { "200 OK" };
+        (status, json!({"done":"Compared."}).to_string())
+    })
+    .await;
+    assert_eq!(asked(&cfg, &seen, NO_WINDOW, &[COMPLEX, COMPLEX]).await, ["gemini-3.5-flash-lite"; 2]);
+}
+
+/// Changed for Parachute: the stronger model is one the person named, not one picked for them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stronger_model_the_person_named_plans_and_the_selected_model_finishes() {
+    let (mut cfg, seen) = gemini(|model| {
         let text = if model == "gemini-helium" {
             json!({"thought":"Next, read the second offer.","steps":[{"tool":"list_apps","args":{"query":"calculator"}}]})
         } else {
@@ -94,6 +113,7 @@ async fn helium_plans_and_the_selected_model_finishes() {
         ("200 OK", text.to_string())
     })
     .await;
+    cfg.stuck_escalation_model = "gemini-helium".into();
     assert_eq!(asked(&cfg, &seen, None, &[COMPLEX]).await, ["gemini-helium", "gemini-3.5-flash-lite"]);
     let seen = seen.lock().await;
     assert!(seen[0].1.contains("[PLAN AHEAD]"), "{}", seen[0].1);
@@ -107,26 +127,4 @@ async fn everyday_tasks_and_paid_keys_use_the_selected_model() {
     assert_eq!(asked(&cfg, &seen, NO_WINDOW, &["What is a keyboard?"]).await, ["gemini-3.5-flash-lite"]);
     cfg.byok.gemini_free_key = false;
     assert_eq!(asked(&cfg, &seen, NO_WINDOW, &[COMPLEX]).await, ["gemini-3.5-flash-lite"; 2]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn another_model_takes_over_when_helium_is_over_its_limit() {
-    let (cfg, seen) = gemini(|model| {
-        let status = if model == "gemini-helium" { "429 Too Many Requests" } else { "200 OK" };
-        (status, json!({"done":"Compared."}).to_string())
-    })
-    .await;
-    // The second task leaves Helium alone for a while.
-    assert_eq!(
-        asked(&cfg, &seen, NO_WINDOW, &[COMPLEX, COMPLEX]).await,
-        ["gemini-helium", "gemini-3.8-flash", "gemini-3.8-flash"]
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn helium_draws() {
-    let (cfg, seen) = gemini(|_| ("200 OK", json!({"done":"Ready."}).to_string())).await;
-    let goals = ["What can you draw?"];
-    let models = asked(&cfg, &seen, NO_WINDOW, &goals).await;
-    assert!(models.iter().all(|m| m == "gemini-helium"), "{models:?}");
 }
