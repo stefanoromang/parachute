@@ -166,6 +166,10 @@ pub struct Seen {
     pub result: Option<(bool, u64)>,
     /// The latest task: a mark that is different for each task, and how it stands.
     pub task: Option<(u64, Ended)>,
+    /// How many times a control has been pressed.
+    pub presses: u32,
+    /// How many requests have been sent. Sending also opens Timeline, and is still one press.
+    pub sent: u32,
 }
 
 /// How the latest task stands.
@@ -200,8 +204,16 @@ pub fn sound_for(before: &Seen, after: &Seen) -> Option<Sound> {
     if after.menu_open != before.menu_open {
         return Some(if after.menu_open { Sound::Open } else { Sound::Close });
     }
+    // Sending a request is a press, though it also opens Timeline.
+    if after.sent != before.sent {
+        return Some(Sound::Press);
+    }
     if after.switches != before.switches || after.tab != before.tab || after.page != before.page {
         return Some(Sound::Toggle);
+    }
+    // A control was pressed and nothing above answered it.
+    if after.presses != before.presses {
+        return Some(Sound::Press);
     }
     None
 }
@@ -260,13 +272,15 @@ impl Manners {
     }
 }
 
-/// The four recorded lines, in the voice Stefano chose. Exact words, never a computer voice.
+/// The recorded lines, in the voice Stefano chose. Exact words, never a computer voice.
+///
+/// His standard has four: these two, and "Downloading Data in PDF" and "Downloading Data File".
+/// This app has no PDF or CSV download, so those two recordings are not bundled; they come with
+/// the action that needs them (Activity export), from `My Standards/voice/clips`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spoken {
     Dark,
     Light,
-    Pdf,
-    Csv,
 }
 
 impl Spoken {
@@ -275,17 +289,6 @@ impl Spoken {
         match self {
             Spoken::Dark => "Dark Mode Activated",
             Spoken::Light => "Light Mode Activated",
-            Spoken::Pdf => "Downloading Data in PDF",
-            Spoken::Csv => "Downloading Data File",
-        }
-    }
-
-    pub const fn file(self) -> &'static str {
-        match self {
-            Spoken::Dark => "dark-mode.wav",
-            Spoken::Light => "light-mode.wav",
-            Spoken::Pdf => "download-pdf.wav",
-            Spoken::Csv => "download-csv.wav",
         }
     }
 
@@ -294,8 +297,6 @@ impl Spoken {
         match self {
             Spoken::Dark => include_bytes!("../../../assets/voice/dark-mode.wav"),
             Spoken::Light => include_bytes!("../../../assets/voice/light-mode.wav"),
-            Spoken::Pdf => include_bytes!("../../../assets/voice/download-pdf.wav"),
-            Spoken::Csv => include_bytes!("../../../assets/voice/download-csv.wav"),
         }
     }
 
@@ -573,11 +574,8 @@ mod tests {
         for (line, words, file, seconds) in [
             (Spoken::Dark, "Dark Mode Activated", "dark-mode.wav", 1.45),
             (Spoken::Light, "Light Mode Activated", "light-mode.wav", 1.43),
-            (Spoken::Pdf, "Downloading Data in PDF", "download-pdf.wav", 1.95),
-            (Spoken::Csv, "Downloading Data File", "download-csv.wav", 1.33),
         ] {
             assert_eq!(line.words(), words);
-            assert_eq!(line.file(), file);
             let (rate, samples) = line.samples().expect("the bundled recording decodes");
             assert_eq!(rate, 24_000, "{file}");
             assert!((samples.len() as f32 / rate as f32 - seconds).abs() < 0.02, "{file} lasts {} s", samples.len() as f32 / rate as f32);
@@ -630,7 +628,25 @@ mod tests {
 
     /// What the app can see of itself between two moments, and the one sound that follows.
     fn seen() -> Seen {
-        Seen { page: 1, tab: 0, switches: 0b0101, menu_open: false, question: false, result: None, task: None }
+        Seen { page: 1, tab: 0, switches: 0b0101, menu_open: false, question: false, result: None, task: None, presses: 0, sent: 0 }
+    }
+
+    /// A press that starts work (sending a request, testing a connection) makes the press sound.
+    /// It is the quietest one, and anything else that changed in the same moment outranks it.
+    #[test]
+    fn a_press_that_starts_work_makes_the_press_sound() {
+        let before = seen();
+        assert_eq!(sound_for(&before, &Seen { presses: 1, ..before }), Some(Sound::Press));
+        assert_eq!(sound_for(&Seen { presses: 1, ..before }, &Seen { presses: 1, ..before }), None);
+        assert_eq!(sound_for(&Seen { presses: 1, ..before }, &Seen { presses: 2, ..before }), Some(Sound::Press));
+        // Sending a request also opens Timeline: one sound, and it is the press.
+        assert_eq!(sound_for(&before, &Seen { sent: 1, page: 0, ..before }), Some(Sound::Press));
+        // A navigation item or a switch is a press on a control too: its own sound, not both.
+        assert_eq!(sound_for(&before, &Seen { presses: 1, page: 0, ..before }), Some(Sound::Toggle));
+        assert_eq!(sound_for(&before, &Seen { presses: 1, switches: 0, ..before }), Some(Sound::Toggle));
+        assert_eq!(sound_for(&before, &Seen { presses: 1, menu_open: true, ..before }), Some(Sound::Open));
+        // A result arriving in the same redraw is what the person is waiting for.
+        assert_eq!(sound_for(&before, &Seen { presses: 1, result: Some((true, 3)), ..before }), Some(Sound::Success));
     }
 
     /// A task finishing is the result a person waits for longest: it worked, or it did not. A task

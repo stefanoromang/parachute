@@ -55,6 +55,10 @@ pub struct ConfirmRequest {
     pub detail: String,
 }
 
+/// The heading of every Allow or Deny question (DESIGN.md, Words: a heading that asks, at most six
+/// words, and never "Confirm").
+pub const QUESTION_TITLE: &str = "Allow this?";
+
 /// Parachute: how many Allow or Deny questions are open right now. The window reads it to make its
 /// one soft question sound; the question itself is a separate window or a system dialog.
 static ASKING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -427,7 +431,7 @@ pub fn render_confirm_card_pixmap(
         draw_text(
             &mut pm,
             fb,
-            "Confirm action",
+            QUESTION_TITLE,
             TEXT_SIZES[0] * scale,
             (38.0 * scale).round() as i32,
             (29.5 * scale).round() as i32,
@@ -796,7 +800,7 @@ fn confirm_script(req: &ConfirmRequest) -> String {
         .replace('"', "\\\"")
         .replace('\n', "\\n");
     format!(
-        "button returned of (display dialog \"{body}\" with title \"Parachute — Confirm\" buttons {{\"Deny\", \"Allow\"}} default button \"Deny\" cancel button \"Deny\")"
+        "button returned of (display dialog \"{body}\" with title \"{QUESTION_TITLE}\" buttons {{\"Deny\", \"Allow\"}} default button \"Deny\" cancel button \"Deny\")"
     )
 }
 
@@ -869,7 +873,7 @@ pub fn request_human_confirmation_live(
         let hwnd = match CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
             class_name,
-            w!("Parachute — Confirm"),
+            w!("Allow this?"),
             WS_POPUP,
             0,
             0,
@@ -997,6 +1001,18 @@ mod tests {
         assert_eq!(answer.update("always allow", at(900)), None);
     }
 
+    /// DESIGN.md, Words: the question is a heading that asks, and "Confirm" is never a title or a
+    /// button. The same heading is used by the card on Windows and by both system dialogs.
+    #[test]
+    fn the_question_asks_in_parachutes_words() {
+        assert_eq!(QUESTION_TITLE, "Allow this?");
+        // The old words, written in two halves so this test does not find itself.
+        let source = include_str!("confirm.rs");
+        for old in [["Confirm", " action"].concat(), ["Parachute — ", "Confirm"].concat()] {
+            assert!(!source.contains(&old), "{old:?} is still shown");
+        }
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn return_denies_in_the_mac_dialog() {
@@ -1057,8 +1073,8 @@ pub fn request_human_confirmation_live(
 import gi, sys
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
-dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.QUESTION, text="Parachute — Confirm")
-dialog.set_title("Parachute — Confirm")
+dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.QUESTION, text="Allow this?")
+dialog.set_title("Parachute")
 dialog.format_secondary_text(sys.stdin.read())
 dialog.add_button("Deny", 10)
 dialog.add_button("Allow", 11)

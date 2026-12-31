@@ -162,7 +162,7 @@ pub(super) fn controls(s: &CompanionState, p: &ProviderStatus, k: &Kit, prefix: 
         }
         actions = actions.child(
             Button::new(if confirm {
-                "Confirm sign out"
+                "Sign out now"
             } else {
                 "Sign out"
             })
@@ -295,7 +295,7 @@ pub(super) fn panel(s: &CompanionState, k: &Kit) -> El {
             }
             header = header.child(
                 Button::new(if s.remove_confirm {
-                    "Confirm removal"
+                    "Remove now"
                 } else {
                     "Remove"
                 })

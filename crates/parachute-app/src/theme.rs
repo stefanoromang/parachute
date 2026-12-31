@@ -47,8 +47,6 @@ pub const ON_ACCENT: Token = Token(0xffffff, 255);
 /// Listening, the field being typed in, keyboard focus. A light pink that reads on dark.
 pub const ICE: Token = Token(0xff8fc4, 255);
 pub const FOCUS: Token = Token(0xffffff, 255);
-/// A switch that is off.
-pub const OFF: Token = Token(0x5b5b66, 255);
 
 // ── Status. Never the only carrier of a meaning ──
 pub const OK: Token = Token(0x4cc38a, 255);
@@ -59,8 +57,6 @@ pub const STOP: Token = Token(0xff7b84, 255);
 pub const BRAND: [u32; 5] = [0xff4fa0, 0xe8398c, 0x8d3fbf, 0x4b55d6, 0x2f7fe0];
 /// Where each of the five sits along the gradient.
 pub const BRAND_STOPS: [f32; 5] = [0.0, 0.25, 0.5, 0.72, 1.0];
-/// Light around the main button and the voice. CollectivIQ pink.
-pub const GLOW: Token = Token(0xff4fa0, 0x80);
 /// The one soft shadow under a surface.
 pub const SHADOW: Token = Token(0x050508, 0xa6);
 
@@ -179,8 +175,6 @@ pub fn current() -> &'static Palette {
 }
 
 // ── Corners: smaller as things nest ──
-pub const RADIUS_WINDOW: f32 = 24.;
-pub const RADIUS_SHEET: f32 = 22.;
 pub const RADIUS_CARD: f32 = 20.;
 pub const RADIUS_TILE: f32 = 14.;
 pub const RADIUS_CONTROL: f32 = 10.;
@@ -193,16 +187,7 @@ pub const SMALLEST_TEXT: f32 = 13.;
 pub const QUICK_MS: u64 = 200;
 /// A switch, a width changing.
 pub const MOVE_MS: u64 = 400;
-/// A setup screen arriving.
-pub const ARRIVE_MS: u64 = 700;
-/// The long climb between setup steps.
-pub const CLIMB_MS: u64 = 1400;
 pub const EASE_OUT: [f32; 4] = [0.2, 0.8, 0.2, 1.0];
-
-/// How long a movement takes. Nothing moves while motion is paused.
-pub const fn duration_ms(ms: u64, paused: bool) -> u64 {
-    if paused { 0 } else { ms }
-}
 
 #[cfg(test)]
 mod tests {
@@ -269,15 +254,11 @@ mod tests {
     }
 
     #[test]
-    fn timing_follows_the_guide_and_stops_when_motion_is_paused() {
-        assert_eq!((QUICK_MS, MOVE_MS, ARRIVE_MS, CLIMB_MS), (200, 400, 700, 1400));
+    fn timing_and_corners_follow_the_guide() {
+        assert_eq!((QUICK_MS, MOVE_MS), (200, 400));
         assert_eq!(EASE_OUT, [0.2, 0.8, 0.2, 1.0]);
-        for ms in [QUICK_MS, MOVE_MS, ARRIVE_MS, CLIMB_MS] {
-            assert_eq!(duration_ms(ms, false), ms);
-            assert_eq!(duration_ms(ms, true), 0, "paused motion still moves");
-        }
         // Corners get smaller as things nest.
-        assert!(RADIUS_WINDOW > RADIUS_SHEET && RADIUS_SHEET > RADIUS_CARD && RADIUS_CARD > RADIUS_TILE && RADIUS_TILE > RADIUS_CONTROL);
+        assert!(RADIUS_CARD > RADIUS_TILE && RADIUS_TILE > RADIUS_CONTROL);
         assert_eq!((RADIUS_CARD, RADIUS_TILE, RADIUS_CONTROL), (20., 14., 10.));
         assert!(SMALLEST_TEXT >= 13., "nothing smaller than 13 px");
     }

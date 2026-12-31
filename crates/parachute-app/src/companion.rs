@@ -111,7 +111,7 @@ static ICON_WIN_CLOSE: Icon = Icon {
 };
 
 const PARACHUTE_HOME_URL: &str = "https://github.com/stefanoromang/parachute";
-const UPDATES_NOTE: &str = "Parachute doesn't update itself. Get new builds from GitHub.";
+const UPDATES_NOTE: &str = "Parachute doesn’t update itself. Get new builds from GitHub.";
 const APP_SHORT_VERSION: &str = concat!(
     "v",
     env!("CARGO_PKG_VERSION_MAJOR"),
@@ -257,8 +257,46 @@ impl CompanionState {
                 };
                 (mark(&run.run_id), how)
             }),
+            presses: self.presses,
+            sent: self.sent,
         }
     }
+}
+
+/// A shortcut written with this system's key names (DESIGN.md, Words), as the released Parachute
+/// writes them: symbols on a Mac ("⌥ ⇧ Space"), words joined by + elsewhere.
+fn key_names(chord: &str, mac: bool) -> String {
+    let name = |key: &str| -> String {
+        let known = match (key.to_ascii_lowercase().as_str(), mac) {
+            ("cmd" | "command" | "meta" | "super" | "win", true) => "⌘",
+            ("ctrl" | "control", true) => "⌃",
+            ("alt" | "option" | "opt", true) => "⌥",
+            ("shift", true) => "⇧",
+            ("enter" | "return", true) => "Return",
+            ("backspace", true) => "Delete",
+            ("ctrl" | "control", false) => "Ctrl",
+            ("alt", false) => "Alt",
+            ("shift", false) => "Shift",
+            ("enter" | "return", false) => "Enter",
+            ("cmd" | "command" | "meta" | "win", false) => if cfg!(target_os = "linux") { "Super" } else { "Win" },
+            ("space", _) => "Space",
+            ("esc" | "escape", _) => "Esc",
+            _ => "",
+        };
+        if !known.is_empty() {
+            return known.to_owned();
+        }
+        // Anything else keeps what the person recorded, with a capital first letter.
+        let mut letters = key.chars();
+        letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+    };
+    chord.split('+').map(str::trim).filter(|key| !key.is_empty()).map(name).collect::<Vec<_>>()
+        .join(if mac { " " } else { " + " })
+}
+
+/// The shortcut that turns the microphone on and off, as this system names its keys.
+fn shortcut_shown(s: &CompanionState) -> String {
+    key_names(&s.cfg_snapshot.hotkeys.toggle_notch, cfg!(target_os = "macos"))
 }
 
 /// The startup switch in this system's own words (DESIGN.md, Words): its name, what it does, and
@@ -281,8 +319,6 @@ fn startup_words() -> (&'static str, &'static str, &'static str, &'static str) {
     }
 }
 
-/// A switch that is on.
-fn switch_on() -> Color { brand_accent() }
 /// Recording or destroying: the close button's hover.
 fn stop_color() -> Color { pal().stop.color() }
 fn success_color() -> Color { pal().ok.color() }
@@ -413,6 +449,10 @@ pub struct CompanionState {
     ultra_fast_error: Option<String>,
     setup_page: Option<usize>,
     intro_seconds: f32,
+    /// Parachute: how many times a control was pressed, and how many requests were sent, for the
+    /// press sound.
+    presses: u32,
+    sent: u32,
     toast: Option<String>,
 
     // Cached snapshots updated from background events / sync tick
@@ -493,6 +533,8 @@ impl CompanionState {
             ultra_fast_error: None,
             setup_page: (!welcome_marker().is_file()).then_some(0),
             intro_seconds: 0.,
+            presses: 0,
+            sent: 0,
             selected_run_id: None,
             toast: None,
             live_status: deps.harness.status(),
@@ -572,7 +614,7 @@ impl CompanionState {
                 2,
                 TraceEventKind::RunCompleted,
                 "Done",
-                "Opened YouTube and navigated to MrBeast's channel videos.",
+                "Opened YouTube and navigated to MrBeast’s channel videos.",
             )
             .with_duration(6420),
         );
@@ -642,6 +684,8 @@ impl CompanionState {
             ultra_fast_error: None,
             setup_page: None,
             intro_seconds: 3.,
+            presses: 0,
+            sent: 0,
             selected_run_id: Some(rid.clone()),
             toast: None,
             live_status: LiveStatus {
@@ -653,7 +697,7 @@ impl CompanionState {
                 thinking_text: "Open MrBeast channel videos directly via fast-path URL.".into(),
                 tool_text: "Opening youtube.com/@MrBeast (485ms)".into(),
                 tool_history: vec!["Opening youtube.com/@MrBeast (485ms)".into()],
-                output_text: "Opened YouTube and navigated to MrBeast's channel videos.".into(),
+                output_text: "Opened YouTube and navigated to MrBeast’s channel videos.".into(),
                 output_updated_at: None,
                 ..LiveStatus::default()
             },
@@ -861,6 +905,7 @@ impl CompanionState {
         self.tab = ActiveTab::Timeline;
         self.text_session = parachute_voice::next_session();
         self.goal_edit = TextEdit::new("");
+        self.sent = self.sent.wrapping_add(1);
     }
 
     fn finish_setup(&mut self, settings: bool) {
@@ -1539,7 +1584,7 @@ fn welcome_marker() -> std::path::PathBuf {
 const SPEECH_DOWNLOAD_NOTE: &str =
     "Downloads from huggingface.co and files.pythonhosted.org. Speech is then recognized on this computer.";
 #[cfg(windows)]
-const SPEECH_DOWNLOAD_NOTE: &str = "Downloads from huggingface.co and files.pythonhosted.org, and installs Microsoft's Visual C++ runtime with winget if it is missing. Speech is then recognized on this computer.";
+const SPEECH_DOWNLOAD_NOTE: &str = "Downloads from huggingface.co and files.pythonhosted.org, and installs Microsoft’s Visual C++ runtime with winget if it is missing. Speech is then recognized on this computer.";
 
 fn speech_label(model: SpeechModel) -> &'static str {
     model.display_name()
@@ -1571,7 +1616,16 @@ fn speech_options(s: &CompanionState, k: &Kit, id: &'static str, compact: bool) 
     choices
 }
 
-fn welcome(s: &CompanionState, page: usize, k: &Kit, window: (f32, f32)) -> El {
+/// When the welcome screen's drawing-in is finished, in seconds.
+const INTRO_DONE: f32 = 1.45;
+
+/// Where the welcome screen's drawing-in stands. With motion paused it is finished from the start
+/// (DESIGN.md, Motion: paused, a screen goes straight to its finished state).
+fn intro_time(seconds: f32, paused: bool) -> f32 {
+    if paused { INTRO_DONE } else { seconds }
+}
+
+fn welcome(s: &CompanionState, page: usize, k: &Kit, window: (f32, f32), still: bool) -> El {
     let content_width = (window.0 - 40.).max(0.);
     let small = window.0 < 620.;
     let wrap = |label: El| if content_width < 810. {
@@ -1586,7 +1640,7 @@ fn welcome(s: &CompanionState, page: usize, k: &Kit, window: (f32, f32)) -> El {
         .on_press(move |s: &mut CompanionState| s.setup_page = Some(page)).build(k).key(id);
     match page {
         0 => {
-            let t = s.intro_seconds;
+            let t = intro_time(s.intro_seconds, still);
             let light = 1. - (1. - (t / 1.25).clamp(0., 1.)).powi(4);
             let write = ((t - 0.16) / 1.18).clamp(0., 1.);
             let fade = ((t - 0.84) / 0.52).clamp(0., 1.);
@@ -1612,8 +1666,8 @@ fn welcome(s: &CompanionState, page: usize, k: &Kit, window: (f32, f32)) -> El {
                 .child(next(if s.voice_ui.ready { "Continue" } else { "Continue with text" }, "voice-next", 2));
         }
         _ => {
-            center = center.child(logo(84.)).child(heading("You’re in control."))
-                .child(note(&format!("{} toggles the microphone. {} ends the task.", s.cfg_snapshot.hotkeys.toggle_notch,
+            center = center.child(logo(84.)).child(heading("You’re in control"))
+                .child(note(&format!("{} toggles the microphone. {} ends the task.", shortcut_shown(s),
                     if s.cfg_snapshot.hide_notch { "Esc" } else { "Stop on the notch" })))
                 .child(note("Try saying “Open YouTube” or type a task."))
                 .child(el().h(12.))
@@ -1838,13 +1892,32 @@ fn startup_notice(provider: &ProviderKind, (width, height): (f32, f32)) -> El {
         .w((width - 2. * inset).clamp(0., if compact { 228. } else { 290. }))
         .items_center().gap(12.).px(14.).py(if compact { 9. } else { 13. })
         .fill(bg_elevated()).border(1., border_strong()).radius(13.)
-        .shadow(5., 18., bg_void().alpha(0.4))
+        .shadow(5., 18., crate::theme::SHADOW.color())
         .children((height >= 270.).then(|| row().size(30., 30.).radius(8.).center().fill(bg_hover())
             .child(icon(&ICON_TERMINAL, 16.).color(accent()))))
         .child(copy)
 }
 
 pub fn view(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
+    // Parachute: the press sound (Signature Kit 10.1). The window has four layouts (setup, narrow,
+    // narrow with its menu open, and the full window); all of them get the one observer. It sees
+    // every button going down and takes nothing; a press counts when what is under the pointer is
+    // something pressable.
+    screens(s, cx).on_any_press(|_: &mut CompanionState, button, at, tx| {
+        if button != rune::PointerButton::Primary {
+            return;
+        }
+        tx.element_at_with(at.window_x, at.window_y, rune::Pick::new().interactive(true),
+            |s: &mut CompanionState, hit, _| {
+                // The composer's own send button is counted when the request is sent.
+                if hit.is_some_and(|hit| hit.key() != Some("btn-run")) {
+                    s.presses = s.presses.wrapping_add(1);
+                }
+            });
+    })
+}
+
+fn screens(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
     // Parachute: Light, Dark or the computer's own, chosen in Settings. Set before anything draws.
     crate::theme::use_palette(crate::theme::palette(s.cfg_snapshot.appearance, cx.system_dark()));
     let k = companion_kit();
@@ -1862,7 +1935,7 @@ pub fn view(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
     if let Some(page) = s.setup_page {
         return root.fill(bg_void())
             .child(build_custom_titlebar(s))
-            .child(welcome(s, page, &k, cx.window_size()).grow(1.).shrink().min_h(0.));
+            .child(welcome(s, page, &k, cx.window_size(), cx.is_reduced_motion()).grow(1.).shrink().min_h(0.));
     }
 
     let mut content = col().key("workspace").grow(1.).shrink().min_w(0.).h_full()
@@ -2027,7 +2100,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
     let shortcut = if s.recording_hotkey {
         "Press keys…".to_string()
     } else {
-        s.cfg_snapshot.hotkeys.toggle_notch.replace('+', " + ")
+        shortcut_shown(s)
     };
     let shortcut_button = row().key("footer-hotkey-recorder").w_full()
         .h(40.).px(10.).gap(10.).radius(9.).items_center().hover(bg_hover())
@@ -2615,7 +2688,7 @@ fn build_models_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
                     .on_press(|s: &mut CompanionState| {
                         if s.deps.is_some() {
                             if let Err(err) = parachute_cursor::AppCatalog::open_url(PARACHUTE_HOME_URL) {
-                                s.toast = Some(format!("Couldn't open GitHub: {err}"));
+                                s.toast = Some(format!("Couldn’t open GitHub: {err}"));
                             }
                         }
                     })
@@ -3729,10 +3802,10 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                             .flex_wrap()
                             .child(pill_badge(
                                 if s.recording_hotkey {
-                                    "Listening for keys…"
+                                    "Listening for keys…".to_owned()
                                 } else {
-                                    &s.cfg_snapshot.hotkeys.toggle_notch
-                                },
+                                    shortcut_shown(s)
+                                }.as_str(),
                                 text_primary(),
                             ))
                             .child(
@@ -3877,7 +3950,7 @@ fn build_tests_pane(s: &CompanionState, k: &Kit) -> El {
                 .on_press(|s: &mut CompanionState| {
                     s.run_single_test(
                         "Live YouTube MrBeast",
-                        "Open YouTube and go directly to MrBeast's channel videos.".into(),
+                        "Open YouTube and go directly to MrBeast’s channel videos.".into(),
                         TestMode::Live,
                     );
                 })
@@ -4441,7 +4514,7 @@ pub fn run_rune_companion(deps: Arc<AppDeps>) {
                     loop {
                         let seconds = start.elapsed().as_secs_f32();
                         intro.update(move |s, _| s.intro_seconds = seconds);
-                        if seconds >= 1.45 { break; }
+                        if seconds >= INTRO_DONE { break; }
                         tokio::time::sleep(Duration::from_millis(16)).await;
                     }
                 });
@@ -5009,7 +5082,7 @@ mod tests {
         // Both switch builders light up in indigo, and the selected tab is underlined in it.
         assert_eq!(screens.matches(".track_on_color(brand_accent())").count(), 2);
         assert!(screens.contains("if active { brand_accent() } else { Color::TRANSPARENT }"));
-        assert_eq!(switch_on(), crate::theme::ACCENT.color());
+        assert_eq!(brand_accent(), crate::theme::ACCENT.color());
     }
 
     /// DESIGN.md, Type: Zen Dots for setup headings, Inter for what is read or pressed, IBM Plex
@@ -5199,6 +5272,99 @@ mod tests {
             for word in ["OVERSHOOT", "motion::POP", "BOUNCY"] {
                 assert!(!source.contains(word), "{file} uses {word}");
             }
+        }
+    }
+
+    /// DESIGN.md, Words: curly quotes, no "Confirm" on a button, and the quiet choice says what
+    /// will happen. Checked over every string the screens show.
+    #[test]
+    fn the_screens_use_parachutes_words() {
+        for (file, source) in [("companion.rs", screens_source()),
+            ("companion/accounts.rs", include_str!("companion/accounts.rs").replace("\r\n", "\n")),
+            ("companion/jev.rs", include_str!("companion/jev.rs").replace("\r\n", "\n")),
+            ("companion/local.rs", include_str!("companion/local.rs").replace("\r\n", "\n")),
+            ("companion/layout.rs", include_str!("companion/layout.rs").replace("\r\n", "\n")),
+            ("companion/help.rs", include_str!("companion/help.rs").replace("\r\n", "\n"))] {
+            let shown = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+            for (number, line) in shown.lines().enumerate() {
+                if line.trim_start().starts_with("//") { continue; }
+                // Every "…" on the line that reads as a sentence or a label (it has a space or a capital).
+                for text in line.split('"').skip(1).step_by(2) {
+                    let words = text.contains(' ') && text.chars().any(char::is_alphabetic) && !text.starts_with('<');
+                    if !words { continue; }
+                    let straight = text.as_bytes().windows(3).any(|w| w[0].is_ascii_alphabetic() && w[1] == b'\'' && w[2].is_ascii_lowercase());
+                    assert!(!straight, "{file}:{} a straight apostrophe in {text:?}", number + 1);
+                    assert!(!text.starts_with("Confirm "), "{file}:{} a button says {text:?}", number + 1);
+                    assert!(!text.contains('!'), "{file}:{} an exclamation mark in {text:?}", number + 1);
+                }
+            }
+        }
+    }
+
+    /// DESIGN.md, Motion: with motion paused, a screen goes straight to its finished state. The
+    /// welcome screen draws itself in over 1.4 seconds from a timer; paused, it is complete at once.
+    #[test]
+    fn the_welcome_screen_is_complete_at_once_when_motion_is_paused() {
+        // Half a second in: the drawing is under way.
+        assert!(intro_time(0.5, false) < 1.);
+        // Paused, by Parachute's switch or by the computer's own setting: finished from the start.
+        assert!(intro_time(0., true) >= INTRO_DONE && intro_time(0.5, true) >= INTRO_DONE);
+        // Not paused, the clock is left alone.
+        assert_eq!(intro_time(0.5, false), 0.5);
+        // On the screen: at second 0 with Pause motion on, the button and the name are fully shown.
+        let mut state = CompanionState::preview_demo();
+        state.setup_page = Some(0);
+        state.intro_seconds = 0.;
+        state.cfg_snapshot.pause_motion = true;
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        let name = rt.find_by_role("text", "Parachute").expect("the name is on the welcome screen");
+        assert!(name.opacity > 0.99, "the name is at opacity {} with motion paused", name.opacity);
+    }
+
+    /// DESIGN.md, Words: a heading has at most six words and no full stop. A question keeps its
+    /// question mark. Checked over every heading the screens set.
+    #[test]
+    fn headings_have_at_most_six_words_and_no_full_stop() {
+        let mut headings = Vec::new();
+        for source in [screens_source(), include_str!("companion/help.rs").replace("\r\n", "\n"),
+            include_str!("companion/local.rs").replace("\r\n", "\n"), include_str!("companion/accounts.rs").replace("\r\n", "\n")] {
+            let shown = source.split("#[cfg(test)]\nmod tests").next().unwrap().to_owned();
+            for call in ["heading(\"", "section_card(\"", "heading: \""] {
+                for (at, _) in shown.match_indices(call) {
+                    let rest = &shown[at + call.len()..];
+                    headings.push(rest[..rest.find('"').unwrap()].to_owned());
+                }
+            }
+        }
+        assert!(headings.len() >= 20, "only {} headings were found", headings.len());
+        for heading in &headings {
+            assert!(heading.split_whitespace().count() <= 6, "{heading:?} has more than six words");
+            assert!(!heading.ends_with('.') && !heading.ends_with('!'), "{heading:?} ends with a stop");
+        }
+    }
+
+    /// DESIGN.md, Words: "Use the names people see." A shortcut is written with this system's key
+    /// names, as the released Parachute writes them: symbols on a Mac, words joined by + elsewhere.
+    #[test]
+    fn a_shortcut_is_written_with_this_systems_key_names() {
+        assert_eq!(key_names("Alt+Shift+Space", true), "⌥ ⇧ Space");
+        assert_eq!(key_names("Ctrl+Cmd+K", true), "⌃ ⌘ K");
+        assert_eq!(key_names("Alt+Shift+Space", false), "Alt + Shift + Space");
+        assert_eq!(key_names("ctrl+enter", false), "Ctrl + Enter");
+        // Whatever the person recorded is kept, never dropped.
+        assert_eq!(key_names("F13", true), "F13");
+        assert_eq!(key_names("", true), "");
+        // On the screens: the footer, the welcome line and Settings all show this system's names.
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Timeline;
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        let shown = key_names("Alt+Shift+Space", cfg!(target_os = "macos"));
+        assert!(rt.find_by_role_in("footer-hotkey-recorder", "text", &shown).is_ok(), "the footer does not show {shown:?}");
+        if cfg!(target_os = "macos") {
+            let source = screens_source();
+            assert!(!source.contains("hotkeys.toggle_notch.replace('+', \" + \")"), "a raw shortcut is still shown");
         }
     }
 
@@ -5409,6 +5575,51 @@ mod tests {
         // The handler counts every question, also one whose dialog fails to open or panics.
         let asked = crate::confirm::counted(|| { assert!(crate::confirm::is_asking()); true });
         assert!(asked && !crate::confirm::is_asking());
+    }
+
+    /// Signature Kit 10.1: a button that is pressed makes the press sound. One action makes one
+    /// sound, so a switch or a tab makes only its own; a press on empty space makes none.
+    #[test]
+    fn a_pressed_button_makes_the_press_sound_and_empty_space_does_not() {
+        use crate::sound::Sound;
+        let speaker = std::sync::Arc::new(Heard::default());
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Timeline;
+        state.sounds = Some(Sounds::new(crate::sound::Manners::new(speaker.clone())));
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        let heard = || speaker.0.lock().unwrap().clone();
+        macro_rules! frame {
+            ($rt:expr, $seconds:expr) => {{
+                let ms = ($seconds * 1000.0) as u64;
+                $rt.state.sounds.as_ref().unwrap().test_ms.store(ms, std::sync::atomic::Ordering::Relaxed);
+                $rt.frame($seconds);
+            }};
+        }
+        frame!(rt, 0.0);
+        // A button whose press changes nothing a sound is already made for.
+        rt.click("copy-md");
+        frame!(rt, 1.0);
+        assert_eq!(heard(), [length_of(Sound::Press)], "pressing Copy run");
+        // Empty space in the page: a press, but not on a control.
+        let (w, h) = (1140., 720.);
+        rt.pointer_down(w - 30., h * 0.55);
+        rt.pointer_up(w - 30., h * 0.55);
+        frame!(rt, 2.0);
+        assert_eq!(heard().len(), 1, "a press on empty space made a sound");
+        // A navigation item changes the page: its one sound is the toggle, not press and toggle.
+        rt.click("nav-models");
+        frame!(rt, 3.0);
+        assert_eq!(heard()[1..], [length_of(Sound::Toggle)], "opening Settings");
+        // Sending a request is a press. An empty one starts nothing and is silent.
+        rt.update(|s, _| { s.tab = ActiveTab::Timeline; });
+        frame!(rt, 4.0);
+        let before = heard().len();
+        rt.update(|s, _| { s.goal_edit = TextEdit::new("   "); s.submit_goal(); });
+        frame!(rt, 5.0);
+        assert_eq!(heard().len(), before, "an empty request made a sound");
+        rt.update(|s, _| { s.goal_edit = TextEdit::new("open the budget"); s.submit_goal(); });
+        frame!(rt, 6.0);
+        assert_eq!(heard()[before..], [length_of(Sound::Press)], "sending a request");
     }
 
     /// Stands in for the speaker in screen tests: remembers how many samples each sound had.
@@ -5864,7 +6075,7 @@ mod tests {
         for gone in ["check-updates", "show-updates"] {
             assert!(!keys.iter().any(|k| k == gone), "{gone} is still on the page");
         }
-        assert_eq!(UPDATES_NOTE, "Parachute doesn't update itself. Get new builds from GitHub.");
+        assert_eq!(UPDATES_NOTE, "Parachute doesn’t update itself. Get new builds from GitHub.");
         assert_eq!(PARACHUTE_HOME_URL, "https://github.com/stefanoromang/parachute");
     }
 

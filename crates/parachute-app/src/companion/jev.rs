@@ -108,7 +108,7 @@ pub(super) fn panel(s: &CompanionState, k: &Kit, stack: bool) -> El {
     if saved {
         buttons = buttons.child(
             Button::new(if form.confirming {
-                "Confirm removal"
+                "Remove now"
             } else {
                 "Remove key"
             })

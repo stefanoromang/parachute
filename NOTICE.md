@@ -36,7 +36,7 @@ Zen Dots, Bruno Ace and IBM Plex Mono are the Latin subsets from the CollectivIQ
 
 ## Voice recordings
 
-The four spoken lines in `assets/voice/` ("Dark Mode Activated", "Light Mode Activated", "Downloading Data in PDF", "Downloading Data File") were generated for this project with the Kokoro-82M model (voice `af_heart`), which is under the Apache License 2.0. They belong with the CollectivIQ brand and are not covered by the MIT license.
+The two spoken lines in `assets/voice/` ("Dark Mode Activated" and "Light Mode Activated") were generated for this project with the Kokoro-82M model (voice `af_heart`), which is under the Apache License 2.0. They belong with the CollectivIQ brand and are not covered by the MIT license.
 
 ## Libraries
 
