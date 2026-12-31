@@ -168,6 +168,14 @@ pub fn navigation(s: &CompanionState) -> El {
             item("mobile-recent", "Recent", s.menu_open)
                 .on_press(|s: &mut CompanionState| s.menu_open = !s.menu_open),
         )
+        // Parachute: How to use is the last destination here too.
+        .child(
+            item("mobile-help", "How to use", !s.menu_open && s.tab == ActiveTab::Help)
+                .on_press(|s: &mut CompanionState| {
+                    s.menu_open = false;
+                    s.tab = ActiveTab::Help;
+                }),
+        )
         .child(
             text(s.cfg_snapshot.model_effort_label())
                 .pl(6.)

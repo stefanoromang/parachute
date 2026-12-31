@@ -55,6 +55,37 @@ pub struct ConfirmRequest {
     pub detail: String,
 }
 
+/// Parachute: how many Allow or Deny questions are open right now. The window reads it to make its
+/// one soft question sound; the question itself is a separate window or a system dialog.
+static ASKING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether a question is waiting for its answer.
+pub fn is_asking() -> bool {
+    ASKING.load(std::sync::atomic::Ordering::Relaxed) > 0
+}
+
+/// Marks a question as open until it is dropped, also when the asking code fails or panics.
+pub struct Asking(());
+
+impl Asking {
+    pub fn begin() -> Self {
+        ASKING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self(())
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        ASKING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Runs one question, counted as open for as long as it takes.
+pub fn counted<T>(ask: impl FnOnce() -> T) -> T {
+    let _open = Asking::begin();
+    ask()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfirmOutcome {
     Approved,

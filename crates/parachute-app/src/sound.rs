@@ -164,6 +164,18 @@ pub struct Seen {
     pub question: bool,
     /// The result on screen: whether it worked, and a mark that changes with each new result.
     pub result: Option<(bool, u64)>,
+    /// The latest task: a mark that is different for each task, and how it stands.
+    pub task: Option<(u64, Ended)>,
+}
+
+/// How the latest task stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    Running,
+    Worked,
+    Failed,
+    /// The person pressed Stop. Their own action, so it makes no result sound.
+    Stopped,
 }
 
 /// The one sound for the change from `before` to `after`, or none. One action makes one sound.
@@ -172,6 +184,14 @@ pub fn sound_for(before: &Seen, after: &Seen) -> Option<Sound> {
     if after.result != before.result {
         if let Some((worked, _)) = after.result {
             return Some(if worked { Sound::Success } else { Sound::Error });
+        }
+    }
+    // A task that ended by itself. One that is running, or that the person stopped, is quiet.
+    if after.task != before.task {
+        match after.task {
+            Some((_, Ended::Worked)) => return Some(Sound::Success),
+            Some((_, Ended::Failed)) => return Some(Sound::Error),
+            _ => {}
         }
     }
     if after.question && !before.question {
@@ -610,7 +630,28 @@ mod tests {
 
     /// What the app can see of itself between two moments, and the one sound that follows.
     fn seen() -> Seen {
-        Seen { page: 1, tab: 0, switches: 0b0101, menu_open: false, question: false, result: None }
+        Seen { page: 1, tab: 0, switches: 0b0101, menu_open: false, question: false, result: None, task: None }
+    }
+
+    /// A task finishing is the result a person waits for longest: it worked, or it did not. A task
+    /// the person stopped is their own doing and stays quiet, and so does a task that is listed
+    /// already when the app opens or that is still running.
+    #[test]
+    fn a_task_that_ends_sounds_once_and_a_stopped_one_does_not() {
+        let before = seen();
+        let ended = |mark, how| Seen { task: Some((mark, how)), ..before };
+        assert_eq!(sound_for(&before, &ended(1, Ended::Worked)), Some(Sound::Success));
+        assert_eq!(sound_for(&before, &ended(1, Ended::Failed)), Some(Sound::Error));
+        assert_eq!(sound_for(&before, &ended(1, Ended::Stopped)), None);
+        assert_eq!(sound_for(&before, &ended(1, Ended::Running)), None);
+        // Running, then finished: one sound, at the finish.
+        assert_eq!(sound_for(&ended(1, Ended::Running), &ended(1, Ended::Worked)), Some(Sound::Success));
+        // The same finished task on the next redraw: nothing more.
+        assert_eq!(sound_for(&ended(1, Ended::Worked), &ended(1, Ended::Worked)), None);
+        // A second task that also worked is a new result.
+        assert_eq!(sound_for(&ended(1, Ended::Worked), &ended(2, Ended::Worked)), Some(Sound::Success));
+        // Finishing while the person turns a page: the result wins, one sound.
+        assert_eq!(sound_for(&before, &Seen { page: 2, ..ended(1, Ended::Failed) }), Some(Sound::Error));
     }
 
     #[test]

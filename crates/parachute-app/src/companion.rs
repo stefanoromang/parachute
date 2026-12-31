@@ -14,6 +14,7 @@ use parachute_providers::{
 use parachute_voice::{
     list_input_devices, IncrementalWordSteerer, SteerDecision, VoiceEngine, VoiceUiState,
 };
+mod help;
 #[cfg(target_os = "linux")]
 mod jev;
 mod local;
@@ -40,6 +41,12 @@ static ICON_TIMELINE: Icon = Icon {
     name: "dive-history",
     view: 16.,
     body: r#"<path d="M2 6a6 6 0 1 1 .55 5M2 2.5V6h3.5M8 4.8V8l2.25 1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
+};
+/// A question mark in a circle, in the same 1.3 px rounded line as the other icons.
+static ICON_HELP: Icon = Icon {
+    name: "parachute-help",
+    view: 16.,
+    body: r#"<circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6.2 6.3a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/><circle cx="8" cy="11.4" r=".75" fill="currentColor"/>"#,
 };
 static ICON_MODELS: Icon = Icon {
     name: "dive-settings",
@@ -230,12 +237,26 @@ impl CompanionState {
                 (None, ActiveTab::Timeline) => 0,
                 (None, ActiveTab::Models) => 1,
                 (None, ActiveTab::Tests) => 2,
+                (None, ActiveTab::Help) => 3,
             },
             tab: self.settings_page as u8,
             switches,
             menu_open: self.menu_open,
-            question: self.remove_confirm || self.signout_confirm.is_some(),
+            question: self.remove_confirm || self.signout_confirm.is_some() || crate::confirm::is_asking(),
             result,
+            task: self.runs.last().map(|run| {
+                use crate::sound::Ended;
+                let stopped = run.summary.as_deref().is_some_and(|words| {
+                    words.starts_with("Cancelled by user") || words.starts_with("Stopped")
+                });
+                let how = match run.success {
+                    None => Ended::Running,
+                    Some(_) if stopped => Ended::Stopped,
+                    Some(true) => Ended::Worked,
+                    Some(false) => Ended::Failed,
+                };
+                (mark(&run.run_id), how)
+            }),
         }
     }
 }
@@ -287,6 +308,8 @@ pub enum ActiveTab {
     Timeline,
     Models,
     Tests,
+    /// Parachute: How to use, with the story and the notice. Last in the navigation.
+    Help,
 }
 
 pub struct AppDeps {
@@ -1462,7 +1485,24 @@ fn companion_kit() -> Kit {
     for style in [&mut ty.ui, &mut ty.ui_medium, &mut ty.ui_compact, &mut ty.small,
         &mut ty.small_medium, &mut ty.body, &mut ty.body_medium, &mut ty.text_small,
         &mut ty.text_small_medium, &mut ty.text_xsmall, &mut ty.text_xsmall_medium, &mut ty.mono] {
-        *style = inter_style(style.size, style.weight).lh(style.line_height);
+        // DESIGN.md rule 11: the kit's small styles (11 and 12 px) are raised to the 13 px floor,
+        // on a line tall enough for them.
+        let size = style.size.max(crate::theme::SMALLEST_TEXT);
+        *style = inter_style(size, style.weight).lh(style.line_height.max((size * 1.3).round()));
+    }
+    // Parachute's motion (DESIGN.md): hover and press take `quick`, a switch takes `move`, all on
+    // one ease-out curve, and nothing bounces. Pause motion stills these through the toolkit.
+    {
+        use crate::theme::{EASE_OUT, MOVE_MS, QUICK_MS, RADIUS_CONTROL, RADIUS_TILE};
+        let ease = rune::Easing::cubic(EASE_OUT[0], EASE_OUT[1], EASE_OUT[2], EASE_OUT[3]);
+        let quick = rune::Curve::tween(QUICK_MS as f32 / 1000., ease);
+        k.motion = k.motion.hover_motion(quick, quick).press_motion(quick, quick);
+        k.motion.control = rune::Spring::new(MOVE_MS as f32 / 1000., 0.);
+        k.motion.overlay = rune::Spring::new(QUICK_MS as f32 / 1000., 0.);
+        k.motion.disclosure = rune::Spring::new(MOVE_MS as f32 / 1000., 0.);
+        // Corners get smaller as things nest: a control is 10, a tile 14.
+        k.radius.lg = RADIUS_CONTROL;
+        k.radius.xl = RADIUS_TILE;
     }
     k.c.page = bg_void();
     k.c.bg_base = bg_surface();
@@ -1851,6 +1891,7 @@ pub fn view(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
         }
         ActiveTab::Models => build_models_pane(s, &k, layout.stack),
         ActiveTab::Tests => build_tests_pane(s, &k),
+        ActiveTab::Help => help::pane(s, &k, layout.stack),
     }).children(notice);
     if layout.compact {
         root.child(content)
@@ -1946,7 +1987,9 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
         .gap(3.)
         .child(new_session.mb(6.))
         .child(nav_item("Timeline", &ICON_TIMELINE, ActiveTab::Timeline, "nav-timeline"))
-        .child(nav_item("Settings", &ICON_MODELS, ActiveTab::Models, "nav-models"));
+        .child(nav_item("Settings", &ICON_MODELS, ActiveTab::Models, "nav-models"))
+        // Parachute: How to use is always last.
+        .child(nav_item("How to use", &ICON_HELP, ActiveTab::Help, "nav-help"));
 
     let mut runs_list = col().w_full().gap(4.);
     if s.runs.is_empty() {
@@ -3957,6 +4000,18 @@ fn section_card(title: &str, content: El) -> El {
         .child(content)
 }
 
+/// A card without its own title line, for pages that set their headings themselves.
+fn section_card_plain(key: &'static str, content: El) -> El {
+    col().key(key).w_full().px(22.).py(20.).radius(crate::theme::RADIUS_CARD)
+        .fill(bg_surface()).border(1., border_subtle())
+        .child(content)
+}
+
+/// A brand colour that words can be read in, on this appearance's surface.
+fn brand_text() -> Color {
+    if pal().dark { crate::theme::ICE.color() } else { crate::theme::ACCENT.color() }
+}
+
 fn field_label(label: &str) -> El {
     text(label.to_owned()).font(inter_style(13., 460.).lh(18.)).color(text_muted()).wrap()
 }
@@ -4617,6 +4672,7 @@ pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> any
             state.microphone_picker.open();
         }
         "providers" => { state.tab = ActiveTab::Models; state.settings_page = 3; }
+        "help" => { state.tab = ActiveTab::Help; }
         // Parachute: the Model page with two sample local models, for visual checks.
         "local" => {
             state.tab = ActiveTab::Models;
@@ -5086,6 +5142,66 @@ mod tests {
         assert!(small.is_empty(), "{} places under 13 px: {small:#?}", small.len());
     }
 
+    /// The toolkit's own controls (buttons, menus, tabs) take their sizes from the kit, not from
+    /// inter_style: the 13 px floor has to hold there as well.
+    #[test]
+    fn no_control_in_the_kit_writes_smaller_than_13_px() {
+        crate::theme::use_palette(&crate::theme::DARK);
+        let k = companion_kit();
+        let ty = &k.ty;
+        let mut small = Vec::new();
+        for (name, style) in [("ui", &ty.ui), ("ui_medium", &ty.ui_medium), ("ui_compact", &ty.ui_compact),
+            ("small", &ty.small), ("small_medium", &ty.small_medium), ("body", &ty.body), ("body_medium", &ty.body_medium),
+            ("text_small", &ty.text_small), ("text_small_medium", &ty.text_small_medium),
+            ("text_xsmall", &ty.text_xsmall), ("text_xsmall_medium", &ty.text_xsmall_medium), ("mono", &ty.mono)] {
+            small.push(format!("{name} {} px", style.size));
+        }
+        small.retain(|line| line.split(' ').nth(1).and_then(|n| n.parse::<f32>().ok()).is_some_and(|n| n < crate::theme::SMALLEST_TEXT));
+        assert!(small.is_empty(), "kit styles under 13 px: {small:?}");
+    }
+
+    /// DESIGN.md, Motion: hover and press take `quick` (200 ms), a switch takes `move` (400 ms),
+    /// everything eases out on Parachute's own curve, and nothing bounces.
+    #[test]
+    fn controls_move_on_parachutes_timings_and_never_bounce() {
+        use crate::theme::{EASE_OUT, MOVE_MS, QUICK_MS};
+        crate::theme::use_palette(&crate::theme::DARK);
+        let k = companion_kit();
+        let ease = rune::Easing::cubic(EASE_OUT[0], EASE_OUT[1], EASE_OUT[2], EASE_OUT[3]);
+        let quick = rune::Curve::tween(QUICK_MS as f32 / 1000., ease);
+        for (name, pair) in [("hover", k.motion.hover), ("press", k.motion.press)] {
+            let (enter, exit) = pair.unwrap_or_else(|| panic!("{name} still uses the toolkit's own motion"));
+            assert_eq!(enter.curve, quick, "{name}, on the way in");
+            assert_eq!(exit.curve, quick, "{name}, on the way out");
+        }
+        for (name, spring, ms) in [("a switch", k.motion.control, MOVE_MS), ("a menu", k.motion.overlay, QUICK_MS),
+            ("a section", k.motion.disclosure, MOVE_MS)] {
+            assert_eq!(spring.bounce, 0., "{name} bounces");
+            assert!((spring.duration - ms as f32 / 1000.).abs() < 0.001, "{name} takes {} s", spring.duration);
+        }
+        // Corners get smaller as things nest (DESIGN.md): a control is 10, a tile 14.
+        assert_eq!((k.radius.lg, k.radius.xl), (crate::theme::RADIUS_CONTROL, crate::theme::RADIUS_TILE));
+        assert!(k.radius.xs < k.radius.sm && k.radius.sm < k.radius.md && k.radius.md < k.radius.lg);
+    }
+
+    /// The screens' own hover and press effects do not bounce either: no spring with a bounce and
+    /// no overshoot curve is written anywhere in them.
+    #[test]
+    fn no_screen_writes_a_bounce() {
+        for (file, source) in [("companion.rs", screens_source()), ("companion/layout.rs", include_str!("companion/layout.rs").replace("\r\n", "\n")),
+            ("companion/local.rs", include_str!("companion/local.rs").replace("\r\n", "\n")),
+            ("companion/help.rs", include_str!("companion/help.rs").replace("\r\n", "\n"))] {
+            for (at, _) in source.match_indices("Spring::new(") {
+                let args: String = source[at + 12..].chars().take_while(|c| *c != ')').collect();
+                let bounce = args.split(',').nth(1).map(str::trim).unwrap_or("");
+                assert!(matches!(bounce, "0." | "0.0" | "0"), "{file}: a spring with bounce {bounce:?}");
+            }
+            for word in ["OVERSHOOT", "motion::POP", "BOUNCY"] {
+                assert!(!source.contains(word), "{file} uses {word}");
+            }
+        }
+    }
+
     /// DESIGN.md, Words: "Use the names people see." A Mac is never told about Windows, and a
     /// switch that can do nothing on this system is not offered (rule 2: never a dead end).
     #[test]
@@ -5105,6 +5221,194 @@ mod tests {
         // The words for this system, wherever the switch is offered.
         assert_eq!(startup_words().0, if cfg!(windows) { "Start with Windows" } else { "Start at login" });
         assert!(!startup_words().1.contains("Windows") || cfg!(windows));
+    }
+
+    fn help_page() -> rune::Runtime<CompanionState> {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Help;
+        let mut rt = preview_runtime(state, (1140., 6000.), 1.);
+        rt.frame(0.);
+        rt
+    }
+
+    /// How to use is the last item in the navigation and opens its page (app-rules, section 6).
+    #[test]
+    fn how_to_use_is_last_in_the_navigation_and_opens() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Timeline;
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        let y = |key: &str| rt.find(key).unwrap_or_else(|| panic!("{key} is not in the sidebar")).1;
+        assert!(y("nav-timeline") < y("nav-models") && y("nav-models") < y("nav-help"), "How to use is not last");
+        rt.click("nav-help");
+        rt.frame(0.1);
+        assert_eq!(rt.state.tab, ActiveTab::Help);
+        // The words are in the sidebar and on the page: ask for the page's own title.
+        assert!(rt.find_by_role_in("help-scroll", "text", "How to use").is_ok(), "the page has no title");
+        assert!(rt.find("help-first").is_some(), "the page did not open");
+    }
+
+    /// The page holds what a first-time person needs, the story after the last step, and the
+    /// notice, with the AI Solution logo beside the story heading and above the notice.
+    #[test]
+    fn how_to_use_holds_the_steps_the_story_and_the_notice() {
+        let rt = help_page();
+        for heading in ["Your first request", "When Parachute asks first", "Appearance, motion and sound", "Your AI and your key",
+            "What this build can’t do yet", "The story behind it", "License and trademarks"] {
+            assert!(rt.find_by_role("text", heading).is_ok(), "no section called {heading:?}");
+        }
+        // The story's own parts, in the template's order.
+        for line in ["Why we built Parachute, in 3 steps", "😩 Step 1: The Problem", "💡 Step 2: The Idea", "🚀 Step 3: The Solution Delivered"] {
+            assert!(rt.find_by_role("text", line).is_ok(), "the story has no {line:?}");
+        }
+        // Order on the page: steps, then the story, then the notice.
+        let elements = rt.elements();
+        let rect = |key: &str| elements.iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key}")).rect;
+        assert!(rect("help-first")[1] < rect("help-story")[1] && rect("help-story")[1] < rect("help-notice")[1]);
+        // The logo: beside the story heading and at the top of the notice, 96 px tall.
+        for key in ["help-story-logo", "help-notice-logo"] {
+            let [_, _, w, h] = rect(key);
+            assert!((h - 96.).abs() < 0.5, "{key} is {h} px tall");
+            assert!((w / h - 822. / 288.).abs() < 0.02, "{key} is stretched: {w} by {h}");
+        }
+        // The story logo sits inside the story card, the notice logo above the notice's heading.
+        assert!(rect("help-story-logo")[1] >= rect("help-story")[1]);
+        assert!(rect("help-notice-logo")[1] >= rect("help-notice")[1]);
+        // A jump link at the top leads to the story.
+        assert!(rt.find("help-jump-story").is_some() && rt.find("help-jump-notice").is_some());
+    }
+
+    /// The page never promises what this build does not do, and says plainly that it is not ready.
+    #[test]
+    fn how_to_use_says_only_what_this_build_does() {
+        let text = help::everything_said();
+        for missing in ["Guide", "Dry run", "Activity", "Remember", "Spoken answers", "Settings → Your AI", "Settings → More", "24 seconds"] {
+            assert!(!text.contains(missing), "How to use mentions {missing:?}, which this build does not have");
+        }
+        assert!(text.contains("isn’t ready for real work"), "the page does not say the build is unfinished");
+        // What it does say is true of this build.
+        for said in ["Settings → Model", "Settings → Controls", "Settings → Voice", "Stop", "CollectivIQ", "Allow", "Deny", "Track network health"] {
+            assert!(text.contains(said), "How to use does not mention {said:?}");
+        }
+        // The key: where it is kept on this system, in this system's words.
+        assert_eq!(text.contains("Keychain"), cfg!(target_os = "macos"));
+        assert_eq!(text.contains("isn’t saved on this computer yet"), !cfg!(target_os = "macos"));
+        assert!(!text.contains("contacts no one"), "a promise wider than what was checked");
+        // No placeholder ships, and the license names its copyright holders.
+        assert!(!text.contains('[') && !text.contains("TODO"), "a placeholder is in the page");
+        assert!(text.contains("Copyright (c) 2026 Ali Sharjeel") && text.contains("Copyright (c) 2026 Stefano Roman and Parachute contributors"));
+        // The four projects, in the approved order.
+        let at = |name: &str| text.find(name).unwrap_or_else(|| panic!("{name} is not credited"));
+        assert!(at("Skydive") < at("Opensky") && at("Opensky") < at("Freefall") && at("Freefall") < at("BUADive"));
+    }
+
+    /// What the page says about questions, keys and Stop is true on this system, and the notice
+    /// keeps the released wording.
+    #[test]
+    fn how_to_use_is_exact_about_questions_keys_and_stop() {
+        let text = help::everything_said();
+        // The app asks before a control that sends, posts, pays or deletes. Sharing is not on its list.
+        // (The notice's "use, change and share the code" is the released wording and stays.)
+        let asks = text.lines().find(|l| l.starts_with("Before a ")).expect("the page says what Parachute asks before");
+        assert!(!asks.contains("share"), "the page says Parachute asks before sharing: {asks}");
+        for word in ["sends", "posts", "pays", "deletes"] {
+            assert!(asks.contains(word), "{asks:?} leaves out {word}");
+        }
+        if cfg!(windows) {
+            assert!(text.contains("Y means Allow") && !text.contains("Return and Esc both mean Deny"));
+        } else {
+            assert!(text.contains("Return and Esc both mean Deny"));
+        }
+        // On a Mac, text being typed finishes after Stop: the page must not promise an instant stop.
+        assert!(!text.contains("the moment you press Stop") && !text.contains("stops immediately"));
+        assert!(text.contains("The MIT license does not cover the AI Solution logo or the CollectivIQ name. They belong to their owner."));
+        assert!(!text.contains("endorsed"), "a legal claim that is not in the released notice");
+    }
+
+    /// A narrow window has its own navigation bar: How to use is reachable from it too.
+    #[test]
+    fn how_to_use_is_reachable_in_a_narrow_window() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Timeline;
+        let mut rt = preview_runtime(state, (520., 720.), 1.);
+        rt.frame(0.);
+        assert!(rt.find("mobile-timeline").is_some(), "520 px is not the narrow layout");
+        rt.click("mobile-help");
+        rt.frame(0.1);
+        assert_eq!(rt.state.tab, ActiveTab::Help);
+        assert!(rt.find("help-first").is_some(), "the page did not open");
+    }
+
+    /// The story is within the template's limits (build-templates.md), counted.
+    #[test]
+    fn the_story_is_within_its_limits() {
+        let story = help::story();
+        let words = |text: &str| text.split_whitespace().count();
+        assert!(words(story.spoiler) <= 12 && story.spoiler.ends_with("😅"), "spoiler: {} words", words(story.spoiler));
+        assert_eq!(story.steps.len(), 3);
+        for step in &story.steps {
+            assert!(step.headline.starts_with('“') && step.headline.ends_with('”'), "{}", step.headline);
+            assert!(words(step.headline) <= 8, "headline {} words: {}", words(step.headline), step.headline);
+            assert!((40..=75).contains(&words(step.paragraph)), "{}: paragraph is {} words", step.label, words(step.paragraph));
+            assert!(words(step.tag) <= 8 && step.tag.matches('.').count() == 2, "tag line: {}", step.tag);
+        }
+        assert!(story.steps[1].headline.starts_with("“What if"));
+        assert!(words(story.closing) <= 22, "closing is {} words", words(story.closing));
+        let total: usize = words(story.spoiler) + words(story.closing)
+            + story.steps.iter().map(|s| words(s.headline) + words(s.paragraph) + words(s.tag)).sum::<usize>();
+        assert!((200..=250).contains(&total), "the story is {total} words");
+        // One voice: "we", the AI Solutions team.
+        let all: String = story.steps.iter().map(|s| format!("{} {} ", s.headline, s.paragraph)).collect();
+        assert!(all.contains("we ") || all.contains("We "));
+        assert!(!all.contains(" I ") && !all.contains("Stefano"));
+    }
+
+    /// The Timeline's last task decides the result sound: quiet while it runs and when the person
+    /// stopped it, and one sound when it ends by itself.
+    #[test]
+    fn a_finished_task_is_seen_as_a_result_and_a_stopped_one_is_not() {
+        use crate::sound::Ended;
+        let mut state = CompanionState::preview_demo();
+        let how = |s: &CompanionState| s.seen().task.map(|(_, how)| how);
+        assert_eq!(how(&state), Some(Ended::Worked), "the demo task is finished and worked");
+        let run = state.runs.last_mut().unwrap();
+        run.success = Some(false);
+        run.summary = Some("The button was not on the screen.".into());
+        assert_eq!(how(&state), Some(Ended::Failed));
+        for words in ["Cancelled by user.", "Stopped by user.", "Stopped"] {
+            state.runs.last_mut().unwrap().summary = Some(words.into());
+            assert_eq!(how(&state), Some(Ended::Stopped), "{words:?} is the person's own Stop");
+        }
+        let run = state.runs.last_mut().unwrap();
+        run.success = None;
+        run.finished_at = None;
+        assert_eq!(how(&state), Some(Ended::Running));
+        // Two tasks are two different results.
+        let first = state.seen().task.unwrap().0;
+        let mut second = state.runs[0].clone();
+        second.run_id = "another-run".into();
+        state.runs.push(second);
+        assert_ne!(state.seen().task.unwrap().0, first);
+        state.runs.clear();
+        assert_eq!(state.seen().task, None);
+    }
+
+    /// An Allow or Deny question is asked by the task, outside this window. While one is open the
+    /// window sees a question, so it sounds once when it appears and not again while it waits.
+    #[test]
+    fn an_allow_or_deny_question_is_seen_while_it_is_open() {
+        let state = CompanionState::preview_demo();
+        let before = state.seen();
+        assert!(!before.question);
+        {
+            let _open = crate::confirm::Asking::begin();
+            assert!(state.seen().question, "an open question is not seen");
+            assert_eq!(crate::sound::sound_for(&before, &state.seen()), Some(crate::sound::Sound::Dialog));
+        }
+        assert!(!state.seen().question, "the question is still seen after its answer");
+        // The handler counts every question, also one whose dialog fails to open or panics.
+        let asked = crate::confirm::counted(|| { assert!(crate::confirm::is_asking()); true });
+        assert!(asked && !crate::confirm::is_asking());
     }
 
     /// Stands in for the speaker in screen tests: remembers how many samples each sound had.

@@ -12,3 +12,5 @@ README.md	Each BUADive release
 NOTICE.md	AliSharjeell/BUADive
 NOTICE.md	BUADive's logo
 README.md	different from BUADive
+crates/parachute-app/src/companion/help.rs	const PROJECTS: [&str; 4]
+crates/parachute-app/src/companion.rs	at("Freefall") < at("BUADive")

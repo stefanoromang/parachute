@@ -398,7 +398,8 @@ fn run_gui(rt: tokio::runtime::Runtime, start_in_background: bool) -> Result<()>
     let confirm_hub = hub.clone();
     let mut harness = AgentHarness::new(providers.clone(), executor, traces, hub.clone())
         .with_confirm_handler(move |action, target, detail| {
-            match confirm::request_human_confirmation_live(
+            // Parachute: the window hears that a question is open, for its one soft sound.
+            match confirm::counted(|| confirm::request_human_confirmation_live(
                 &confirm::ConfirmRequest {
                     action: action.to_string(),
                     target: target.to_string(),
@@ -406,7 +407,7 @@ fn run_gui(rt: tokio::runtime::Runtime, start_in_background: bool) -> Result<()>
                 },
                 Some(confirm_voice.clone()),
                 Some(confirm_hub.clone()),
-            ) {
+            )) {
                 confirm::ConfirmOutcome::Approved => true,
                 confirm::ConfirmOutcome::Denied => false,
             }

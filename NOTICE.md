@@ -47,4 +47,4 @@ This list was read from the packages' own manifests on December 30, 2026. Their 
 
 ## Names and artwork
 
-BUADive's logo, pointer and notch artwork, demo recording and documents are not in this repository. The app icon is Parachute's own. The AI Solution logo and the CollectivIQ name belong to their owner and are not covered by the MIT license.
+BUADive's logo, pointer and notch artwork, demo recording and documents are not in this repository. The app icon is Parachute's own. The AI Solution logo and the CollectivIQ name belong to their owner and are not covered by the MIT license. The two logo files in `assets/brand/` are shown on the How to use page only.
