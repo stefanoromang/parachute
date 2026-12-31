@@ -445,6 +445,43 @@ const MAX_ERROR_SNIPPET_CHARS: usize = 320;
 
 /// Checks an HTTP response status without discarding the provider's error body,
 /// and redacts the request secret if a gateway ever echoes it back.
+/// Red on the left, blue on the right (64 by 32). Only a model that sees can say so. The same
+/// picture the released Parachute uses; it is never the person's screen.
+const SAMPLE_PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAO0lEQVR42u3PMQ0AAAgDMKRMCv5VIAUNHHxNaqA1yav0vCoBAQEBAQEBAQEBAQEBAQEBAQEBAQEBgasFzfqAiJsnL68AAAAASUVORK5CYII=";
+
+/// Asks `model` on an OpenAI-compatible server what the sample picture shows. True when it names
+/// red and then blue. One small request; it carries no voice, screen or request of the person.
+pub async fn sees_sample_picture(byok: &ByokConfig, model: &str) -> Result<bool> {
+    let model = model.trim();
+    anyhow::ensure!(!model.is_empty(), "Choose a model first.");
+    let (base, key) = openai_endpoint(byok)?;
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(60))
+        .build()?;
+    let body = json!({
+        "model": model,
+        "messages": [{ "role": "user", "content": [
+            { "type": "text", "text": "This picture has two colors side by side. Name the color on the left, then the color on the right. Answer with two words." },
+            { "type": "image_url", "image_url": { "url": format!("data:image/png;base64,{SAMPLE_PICTURE}") } },
+        ]}],
+    });
+    let resp = with_key(http.post(format!("{base}/chat/completions")), key).json(&body).send().await?;
+    let reply: Value = ensure_success(resp, key).await?.json().await.map_err(|_| anyhow!("The server's answer could not be read."))?;
+    let text = reply.pointer("/choices/0/message/content").and_then(|c| c.as_str()).unwrap_or("").trim().to_ascii_lowercase();
+    anyhow::ensure!(!text.is_empty(), "The model gave no answer to the sample picture.");
+    // "red", then later "blue", each as a whole word.
+    let word_at = |from: usize, word: &str| {
+        text[from..].match_indices(word).map(|(i, _)| from + i).find(|&i| {
+            let before = text[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric());
+            let after = text[i + word.len()..].chars().next().is_some_and(|c| c.is_alphanumeric());
+            !before && !after
+        })
+    };
+    Ok(word_at(0, "red").is_some_and(|red| word_at(red + 3, "blue").is_some()))
+}
+
 /// A custom server address, or the company's own when none is set, checked against Parachute's
 /// address rules (AI-8). Every key-based client asks here before it sends anything.
 pub(crate) fn checked_base<'a>(custom: &'a str, company: &'static str) -> Result<&'a str> {
@@ -1219,6 +1256,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The picture test sends the sample picture and nothing of the person's, and passes only when
+    /// the model names red and then blue.
+    #[tokio::test]
+    async fn the_picture_test_passes_only_for_a_model_that_names_red_then_blue() {
+        let reply = |text: &str| serde_json::json!({"choices":[{"message":{"content":text},"finish_reason":"stop"}]}).to_string();
+        for (said, passes) in [
+            ("Red, blue", true),
+            ("The left is RED and the right is Blue.", true),
+            ("blue red", false),
+            ("I cannot see images.", false),
+            ("reddish bluebird", false),
+        ] {
+            let (base, srv) = spawn_mock_http(vec![("application/json", reply(said))]).await;
+            let cfg = ByokConfig { openai_base_url: base, ..Default::default() };
+            assert_eq!(sees_sample_picture(&cfg, "local-model").await.unwrap(), passes, "{said}");
+            let sent = srv.await.unwrap().remove(0);
+            assert!(sent.contains(SAMPLE_PICTURE), "the sample picture was not sent");
+            assert!(sent.contains(r#""model":"local-model""#), "{sent}");
+            assert!(!sent.to_ascii_lowercase().contains("authorization:"), "a key header with no key");
+            assert!(!sent.contains("desktop automation agent"), "the agent's own instructions were sent with a test");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_picture_test_follows_the_address_rules_and_reports_a_refusal() {
+        let bad = ByokConfig { openai_api_key: "sk-test".into(), openai_base_url: "http://api.example.com/v1".into(), ..Default::default() };
+        let err = sees_sample_picture(&bad, "m").await.unwrap_err();
+        assert!(format!("{err:#}").contains("https://"), "{err:#}");
+        // An empty or unreadable answer is an error, not a quiet "cannot see".
+        for body in [r#"{"choices":[{"message":{"content":"   "}}]}"#, r#"{"choices":[]}"#, "not json"] {
+            let (base, _srv) = spawn_mock_http(vec![("application/json", body.to_string())]).await;
+            let cfg = ByokConfig { openai_base_url: base, ..Default::default() };
+            assert!(sees_sample_picture(&cfg, "m").await.is_err(), "{body}");
+        }
+        assert!(sees_sample_picture(&ByokConfig { openai_base_url: "http://127.0.0.1:1/v1".into(), ..Default::default() }, " ").await.is_err(), "no model named");
     }
 
     /// Everywhere else, no key is still an error, and nothing is sent.

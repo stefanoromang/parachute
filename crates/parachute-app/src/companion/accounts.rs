@@ -16,7 +16,7 @@ impl CompanionState {
         }
     }
 
-    fn reload_account(&mut self) {
+    pub(super) fn reload_account(&mut self) {
         let cfg = &self.cfg_snapshot;
         self.model_edit = TextEdit::new(&cfg.model);
         let api = cfg.api();

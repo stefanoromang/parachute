@@ -16,6 +16,7 @@ use parachute_voice::{
 };
 #[cfg(target_os = "linux")]
 mod jev;
+mod local;
 use parking_lot::RwLock;
 use rune::{
     col, el, icon, row, text, App, AppHandle, AppSpec, CloseResponse, Color, ColorScheme, Cx, El, Icon, Key,
@@ -204,6 +205,10 @@ pub struct CompanionState {
     hotkey_error: Option<String>,
     byok_testing: bool,
     byok_test_status: Option<(bool, String)>,
+    /// Parachute: models OpenCode's settings list on this computer (see companion/local.rs).
+    local_models: Vec<parachute_core::local_models::LocalModel>,
+    local_testing: Option<usize>,
+    local_note: Option<String>,
     network_checking: bool,
     network_summary: Option<String>,
     preview_startup: Option<ProviderKind>,
@@ -280,6 +285,9 @@ impl CompanionState {
             hotkey_error: None,
             byok_testing: false,
             byok_test_status: None,
+            local_models: local::discover(),
+            local_testing: None,
+            local_note: None,
             network_checking: false,
             network_summary: None,
             preview_startup: None,
@@ -423,6 +431,9 @@ impl CompanionState {
             hotkey_error: None,
             byok_testing: false,
             byok_test_status: None,
+            local_models: Vec::new(),
+            local_testing: None,
+            local_note: None,
             network_checking: false,
             network_summary: Some("Online · 24 ms".into()),
             preview_startup: None,
@@ -2863,6 +2874,8 @@ fn model_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
     col().gap(16.)
         .child(speed)
         .child(active_card)
+        // Parachute: models OpenCode's settings list on this computer. Drawn only when there are any.
+        .child(if s.local_models.is_empty() { el() } else { local::panel(s, k) })
         .child(section_card("Execution", execution))
         .child(section_card("Local models", local_models))
 }
@@ -4357,6 +4370,16 @@ pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> any
             state.microphone_picker.open();
         }
         "providers" => { state.tab = ActiveTab::Models; state.settings_page = 3; }
+        // Parachute: the Model page with two sample local models, for visual checks.
+        "local" => {
+            state.tab = ActiveTab::Models;
+            state.settings_page = 0;
+            let model = |id: &str, name: &str, sees| parachute_core::local_models::LocalModel {
+                id: id.into(), name: name.into(), service: "LM Studio".into(),
+                address: "http://127.0.0.1:1234/v1".into(), sees,
+            };
+            state.local_models = vec![model("vision-8b", "Vision 8B", true), model("text-3b", "Text 3B", false)];
+        }
         #[cfg(target_os = "linux")]
         "jev" => {
             state.tab = ActiveTab::Models;
@@ -4541,6 +4564,89 @@ mod tests {
         rt.click("byok-preset-CollectivIQ");
         rt.frame(0.2);
         assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, parachute_core::COLLECTIVIQ_GATEWAY);
+    }
+
+    fn two_local_models() -> Vec<parachute_core::local_models::LocalModel> {
+        let model = |id: &str, name: &str, sees| parachute_core::local_models::LocalModel {
+            id: id.into(),
+            name: name.into(),
+            service: "My server".into(),
+            address: "http://127.0.0.1:8081/v1".into(),
+            sees,
+        };
+        vec![model("qwen:q4", "Qwen (local)", true), model("tiny", "Tiny text model", false)]
+    }
+
+    /// "Keep it on this computer": the models from OpenCode settings are listed with their server
+    /// and whether the settings say they take pictures.
+    #[test]
+    fn local_models_from_opencode_are_listed_with_their_server() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 0;
+        state.local_models = two_local_models();
+        let mut rt = preview_runtime(state, (1140., 900.), 1.);
+        rt.frame(0.);
+        assert!(rt.find_by_role("text", "On this computer").is_ok());
+        assert!(rt.find_by_role("text", "Qwen (local)").is_ok());
+        assert!(rt.find_by_role("text", "My server · http://127.0.0.1:8081/v1 · takes pictures").is_ok());
+        assert!(rt.find_by_role("text", "My server · http://127.0.0.1:8081/v1 · pictures not listed").is_ok());
+        assert!(rt.find("use-local-0").is_some() && rt.find("use-local-1").is_some());
+
+        // With none found, the section is not drawn at all.
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 0;
+        let mut rt = preview_runtime(state, (1140., 900.), 1.);
+        rt.frame(0.);
+        assert!(rt.find_by_role("text", "On this computer").is_err());
+    }
+
+    /// Only a model that passed the sample-picture test replaces the connection (rule AI-1).
+    #[test]
+    fn a_local_model_replaces_the_connection_only_after_it_passes_the_picture_test() {
+        let mut state = CompanionState::preview_demo();
+        state.local_models = two_local_models();
+        state.cfg_snapshot.byok.openai_api_key = "ciq-key".into();
+        state.openai_key_edit = TextEdit::new("ciq-key");
+        let before = (state.cfg_snapshot.byok.openai_base_url.clone(), state.cfg_snapshot.model.clone());
+        assert_eq!(before.0, parachute_core::COLLECTIVIQ_GATEWAY);
+
+        for (outcome, note) in [
+            (Ok(false), "Qwen (local) answered, but didn’t describe the sample picture. Your connection is unchanged."),
+            (Err("connection refused".to_string()), "Qwen (local) couldn’t be tested: connection refused. Your connection is unchanged."),
+        ] {
+            state.finish_local_test(0, outcome);
+            assert_eq!((state.cfg_snapshot.byok.openai_base_url.clone(), state.cfg_snapshot.model.clone()), before);
+            assert_eq!(state.cfg_snapshot.byok.openai_api_key, "ciq-key");
+            assert_eq!(state.local_note.as_deref(), Some(note));
+        }
+
+        state.finish_local_test(0, Ok(true));
+        let cfg = &state.cfg_snapshot;
+        assert_eq!(cfg.provider, ProviderKind::OpenAiByok);
+        assert_eq!(cfg.api().openai_base_url, "http://127.0.0.1:8081/v1");
+        assert_eq!(cfg.model, "qwen:q4");
+        // AI-3: the CollectivIQ key belongs to CollectivIQ. The local server gets none of it.
+        assert_eq!(cfg.api().openai_api_key, "", "the CollectivIQ key would be sent to the local server");
+        assert_eq!(state.openai_key_edit.text, "");
+        assert_eq!(state.local_note.as_deref(), Some("Now using Qwen (local) on this computer."));
+        // The CollectivIQ connection is kept as it was, key included, to return to without pasting.
+        assert_eq!(cfg.byok.openai_base_url, parachute_core::COLLECTIVIQ_GATEWAY);
+        assert_eq!(cfg.byok.openai_api_key, "ciq-key", "the CollectivIQ key was thrown away");
+        let local = cfg.account(&ProviderKind::OpenAiByok).expect("the local model has its own connection");
+        assert_eq!(local.name, "On this computer");
+
+        // Choosing another local model reuses that one connection instead of adding a second.
+        state.finish_local_test(1, Ok(true));
+        let cfg = &state.cfg_snapshot;
+        assert_eq!(cfg.accounts.iter().filter(|a| a.name == "On this computer").count(), 1);
+        assert_eq!(cfg.model, "tiny");
+        assert_eq!(cfg.byok.openai_api_key, "ciq-key");
+        // A result for a model that is no longer in the list changes nothing.
+        let after = state.cfg_snapshot.model.clone();
+        state.finish_local_test(7, Ok(true));
+        assert_eq!(state.cfg_snapshot.model, after);
     }
 
     /// Before a download starts, the screen says where the files come from. One press sends a

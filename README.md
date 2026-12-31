@@ -12,6 +12,7 @@ Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Op
 - **No other program can drive it.** The MCP server and the `connect` command are removed.
 - **Asking cannot be switched off.** "Bypass all" is gone from the confirmation, from speech and from Settings. A step that needs a yes does not run when nobody can be asked.
 - **CollectivIQ is the default AI**, at `https://api.prod.collectiviq.ai/v1`. A redirect from an AI server is refused.
+- **A model on your own computer.** It lists the local models from your OpenCode settings and tests one with a sample picture before using it.
 - **It contacts no one in the background.** The connection check is off unless you turn it on.
 
 ## What is not safe yet
