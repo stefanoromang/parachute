@@ -1,3 +1,4 @@
+pub mod secrets;
 pub mod app_command;
 pub mod app_notes;
 pub mod config;

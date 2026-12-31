@@ -1866,6 +1866,8 @@ version = "5.0.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "objc2-core-foundation",
+ "objc2-security",
  "parking_lot",
  "serde",
  "serde_json",

@@ -23,7 +23,7 @@ These Parachute rules are **not** in this build. [REPORT.md](REPORT.md) lists ea
 - Apps, sites and scrolling can start before you finish a sentence.
 - A spoken "yes" can approve paying, sending or deleting on Windows and Linux.
 - A confirmation waits forever. It does not time out to "no".
-- Your API key is saved in a plain settings file.
+- On Windows and Linux your API key is not saved at all yet, so you paste it each time you start. On a Mac it is kept in the Keychain.
 - Guide, Dry run, Activity and Remember do not exist here.
 
 ## Build and test

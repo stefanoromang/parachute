@@ -14,3 +14,8 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The Keychain, for rule AI-4. Both are already in the lock file through the interface toolkit.
+objc2-core-foundation.workspace = true
+objc2-security = { version = "0.3", default-features = false, features = ["std", "SecBase", "SecItem"] }

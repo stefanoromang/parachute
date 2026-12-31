@@ -665,6 +665,9 @@ pub struct Dive4ExperimentsConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
+    /// Parachute: the key store could not be read at start, so the keys here are not the saved ones.
+    #[serde(skip)]
+    pub keys_unread: bool,
     #[serde(default)]
     pub accounts: Vec<ProviderAccount>,
     #[serde(default)]
@@ -767,6 +770,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            keys_unread: false,
             accounts: Vec::new(),
             default_models: Default::default(),
             // CollectivIQ is the recommended AI. Its address is fixed; the person adds a key and
@@ -929,8 +933,12 @@ impl AppConfig {
     }
 
     pub fn load() -> Self {
-        let path = Self::config_path();
-        if let Ok(raw) = std::fs::read_to_string(&path) {
+        Self::load_from(&Self::config_path(), crate::secrets::system())
+    }
+
+    /// Reads the settings file. Keys come from the key store (see `secrets.rs`).
+    pub(crate) fn read_file(path: &std::path::Path) -> Self {
+        if let Ok(raw) = std::fs::read_to_string(path) {
             if let Ok(mut cfg) = serde_json::from_str::<Self>(&raw) {
                 cfg.normalize_model_variant();
                 // Retire the original 24-round default for existing installations.
@@ -1041,12 +1049,14 @@ impl AppConfig {
     }
 
     pub fn save(&self) -> Result<()> {
-        let path = Self::config_path();
+        self.save_to(&Self::config_path(), crate::secrets::system())
+    }
+
+    pub(crate) fn write_file(path: &std::path::Path, body: &str) -> Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("failed to create config dir {}", parent.display()))?;
         }
-        let body = serde_json::to_string_pretty(self)?;
         #[cfg(target_os = "linux")]
         {
             use std::{io::Write, os::unix::fs::OpenOptionsExt};
@@ -1055,11 +1065,11 @@ impl AppConfig {
                 .write(true)
                 .truncate(true)
                 .mode(0o600)
-                .open(&path)?;
+                .open(path)?;
             file.write_all(body.as_bytes())?;
         }
         #[cfg(not(target_os = "linux"))]
-        std::fs::write(&path, body)
+        std::fs::write(path, body)
             .with_context(|| format!("failed to write config {}", path.display()))?;
         Ok(())
     }

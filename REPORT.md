@@ -25,6 +25,7 @@ The 11 skipped tests need a desktop session, a paid subscription or a large down
 - **CollectivIQ first.** A new install starts on CollectivIQ at its fixed address, with no key and no assumed model.
 - **No redirects.** A redirect from an AI server is an error. The original followed it and sent the request on.
 - **CollectivIQ's replies are read correctly.** No temperature is sent to it, and a refusal inside its reply is shown with its reason.
+- **Keys leave the settings file.** The settings file never holds a key. On a Mac the keys go to the Keychain, read once per run. If the key store fails, the key is saved nowhere and the person is told. A key store that could not be read is never overwritten with nothing.
 - **Quiet by default.** The connection check that contacts Cloudflare, Google and GitHub every 30 seconds is off unless switched on.
 
 ## Not safe yet
@@ -40,7 +41,7 @@ Each row is a Parachute rule this build does not keep. Do not use the build for 
 | ASK-2 | Waits forever for an answer. It does not time out to "no". |
 | ASK-4, ASK-9 | Uses a system dialog on Mac and Linux, which cannot show the exact text or ignore an early click. |
 | STOP-1 | On a Mac, text already being typed finishes after Stop, its Enter included. |
-| AI-4 | Saves the API key in a plain settings file. |
+| AI-4 | On Windows and Linux the API key is not saved yet: it works until you quit. (On a Mac it is in the Keychain, and the settings file never holds a key on any system.) |
 | MODE-1 | Has no Guide or Dry run. |
 | Activity | Keeps requests, typed text and control names in its timeline. |
 | Other providers | Still offers sign-in tools (Codex, Claude Code, Antigravity and others) whose code has not been reviewed. |
