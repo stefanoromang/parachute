@@ -1313,6 +1313,13 @@ fn welcome_marker() -> std::path::PathBuf {
     AppConfig::config_path().with_file_name("welcome-v1")
 }
 
+/// What one press of the speech download does, said before it starts.
+#[cfg(not(windows))]
+const SPEECH_DOWNLOAD_NOTE: &str =
+    "Downloads from huggingface.co and files.pythonhosted.org. Speech is then recognized on this computer.";
+#[cfg(windows)]
+const SPEECH_DOWNLOAD_NOTE: &str = "Downloads from huggingface.co and files.pythonhosted.org, and installs Microsoft's Visual C++ runtime with winget if it is missing. Speech is then recognized on this computer.";
+
 fn speech_label(model: SpeechModel) -> &'static str {
     model.display_name()
 }
@@ -2319,6 +2326,7 @@ fn voice_setup(s: &CompanionState, k: &Kit) -> El {
             "{model} ({}) with voice detection and speech libraries",
             s.speech_model.quant_label()
         )))
+        .child(field_label(SPEECH_DOWNLOAD_NOTE))
 }
 
 fn build_models_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
@@ -4533,6 +4541,24 @@ mod tests {
         rt.click("byok-preset-CollectivIQ");
         rt.frame(0.2);
         assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, parachute_core::COLLECTIVIQ_GATEWAY);
+    }
+
+    /// Before a download starts, the screen says where the files come from. One press sends a
+    /// request to those two companies, so the person is told first.
+    #[test]
+    fn the_voice_download_says_where_the_files_come_from() {
+        let mut state = CompanionState::preview_demo();
+        state.setup_page = Some(1);
+        state.voice_ui.ready = false;
+        state.voice_ui.listening = false;
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        assert!(rt.find("install-voice").is_some(), "the download button is on this screen");
+        assert!(SPEECH_DOWNLOAD_NOTE.contains("huggingface.co") && SPEECH_DOWNLOAD_NOTE.contains("files.pythonhosted.org"));
+        assert!(
+            rt.find_by_role("text", SPEECH_DOWNLOAD_NOTE).is_ok(),
+            "the screen names the two download sites"
+        );
     }
 
     /// The last setup screen points to CollectivIQ and offers no one-click install of a sign-in
