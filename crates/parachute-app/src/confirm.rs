@@ -360,7 +360,7 @@ const TEXT_SIZES: [f32; 4] = [15.0, 14.0, 14.0, 13.0];
 
 /// A palette colour laid over the card's own surface, for the hand-drawn card.
 fn ink(token: t::Token, alpha: u8) -> Color {
-    let (base, a) = (t::SURFACE_SOLID.0, token.1 as u32);
+    let (base, a) = (t::shared().surface_solid.0, token.1 as u32);
     let mix = |shift: u32| ((((token.0 >> shift) & 0xff) * a + ((base >> shift) & 0xff) * (255 - a) + 127) / 255) as u8;
     Color::from_rgba8(mix(16), mix(8), mix(0), alpha)
 }
@@ -371,7 +371,24 @@ fn rgb(token: t::Token) -> (u8, u8, u8) {
     (c.red(), c.green(), c.blue())
 }
 
-/// Renders the dark monotone confirmation card into a premultiplied RGBA `Pixmap`
+/// Tests that draw the card read one shared appearance: they take this lock so each sees its own.
+#[cfg(test)]
+static CARD_LOOK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The hint beside the question (DESIGN.md, Words: curly quotes, a sentence, the names on the
+/// buttons). What was heard, then how to answer by voice, then how to answer by key.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn hint_words(heard: &str, voice_listening: bool) -> String {
+    if !heard.trim().is_empty() {
+        format!("Heard: “{}”", heard.trim())
+    } else if voice_listening {
+        "Say “Allow” or “Deny”".to_string()
+    } else {
+        "Y allows. Esc denies.".to_string()
+    }
+}
+
+/// Renders the confirmation card into a premultiplied RGBA `Pixmap`, in the appearance in use
 /// (shared by both the live layered Win32 popup and headless UI preview tests).
 #[allow(dead_code)]
 pub fn render_confirm_card_pixmap(
@@ -381,6 +398,9 @@ pub fn render_confirm_card_pixmap(
     voice_listening: bool,
     heard: &str,
 ) -> Option<Pixmap> {
+    // Parachute: the appearance the main window is in (DESIGN.md: Light and Dark cover the consent
+    // sheet too).
+    let look = t::shared();
     let lw = CARD_W as f32;
     let lh = CARD_H as f32;
     let w = (lw * scale).round().max(1.0) as u32;
@@ -393,10 +413,10 @@ pub fn render_confirm_card_pixmap(
 
     // Obsidian monotone card body + crisp hairline border (no glow, no harsh warning colors)
     if let Some(body) = rounded_rect(1.0, 1.0, lw - 2.0, lh - 2.0, 16.0) {
-        paint.set_color(ink(t::SURFACE_SOLID, 250));
+        paint.set_color(ink(look.surface_solid, 250));
         pm.fill_path(&body, &paint, FillRule::Winding, tr, None);
 
-        paint.set_color(ink(t::LINE, 255));
+        paint.set_color(ink(look.line, 255));
         let stroke = Stroke {
             width: 1.0,
             line_cap: LineCap::Round,
@@ -421,7 +441,7 @@ pub fn render_confirm_card_pixmap(
     shield.line_to(sx - 5.5, sy - 4.2);
     shield.close();
     if let Some(p) = shield.finish() {
-        paint.set_color(ink(t::ICE, 255));
+        paint.set_color(ink(look.ice, 255));
         let st = Stroke { width: 1.35, line_join: LineJoin::Round, ..Stroke::default() };
         pm.stroke_path(&p, &paint, &st, tr, None);
     }
@@ -435,24 +455,18 @@ pub fn render_confirm_card_pixmap(
             TEXT_SIZES[0] * scale,
             (38.0 * scale).round() as i32,
             (29.5 * scale).round() as i32,
-            rgb(t::TEXT),
+            rgb(look.text),
         );
     }
 
     // Right-side monochrome voice hint pill
-    let hint_text = if !heard.trim().is_empty() {
-        truncate_to_width(&format!("Heard: \"{}\"", heard.trim()), 180.0 * scale, TEXT_SIZES[3] * scale, font_reg)
-    } else if voice_listening {
-        "Say \"Yes\" or \"No\"".to_string()
-    } else {
-        "Y = Allow · Esc = Deny".to_string()
-    };
+    let hint_text = truncate_to_width(&hint_words(heard, voice_listening), 180.0 * scale, TEXT_SIZES[3] * scale, font_reg);
     let hint_w = (measure_text(&hint_text, TEXT_SIZES[3] * scale, font_reg) / scale + 16.0).min(196.0);
     let hint_x = lw - 16.0 - hint_w;
     if let Some(pill) = rounded_rect(hint_x, 14.0, hint_w, 21.0, 10.5) {
-        paint.set_color(ink(t::WELL, 255));
+        paint.set_color(ink(look.well, 255));
         pm.fill_path(&pill, &paint, FillRule::Winding, tr, None);
-        paint.set_color(ink(t::LINE, 255));
+        paint.set_color(ink(look.line, 255));
         pm.stroke_path(&pill, &paint, &Stroke { width: 0.9, ..Stroke::default() }, tr, None);
     }
     if let Some(fr) = font_reg {
@@ -463,12 +477,12 @@ pub fn render_confirm_card_pixmap(
             TEXT_SIZES[3] * scale,
             ((hint_x + 8.0) * scale).round() as i32,
             (28.0 * scale).round() as i32,
-            if voice_listening { rgb(t::ICE) } else { rgb(t::TEXT_2) },
+            if voice_listening { rgb(look.ice) } else { rgb(look.text_2) },
         );
     }
 
     // Subtle divider line
-    paint.set_color(ink(t::LINE, 255));
+    paint.set_color(ink(look.line, 255));
     if let Some(div) = rounded_rect(16.0, 44.0, lw - 32.0, 1.0, 0.5) {
         pm.fill_path(&div, &paint, FillRule::Winding, tr, None);
     }
@@ -497,7 +511,7 @@ pub fn render_confirm_card_pixmap(
             TEXT_SIZES[1] * scale,
             (18.0 * scale).round() as i32,
             (69.0 * scale).round() as i32,
-            rgb(t::TEXT),
+            rgb(look.text),
         );
         if !action_more.is_empty() {
             draw_text(
@@ -507,7 +521,7 @@ pub fn render_confirm_card_pixmap(
                 TEXT_SIZES[1] * scale,
                 (18.0 * scale).round() as i32,
                 (88.0 * scale).round() as i32,
-                rgb(t::TEXT),
+                rgb(look.text),
             );
         }
     }
@@ -519,7 +533,7 @@ pub fn render_confirm_card_pixmap(
             TEXT_SIZES[3] * scale,
             (18.0 * scale).round() as i32,
             (target_y * scale).round() as i32,
-            rgb(t::TEXT_2),
+            rgb(look.text_2),
         );
     }
 
@@ -529,13 +543,13 @@ pub fn render_confirm_card_pixmap(
     // Deny (monochrome secondary dark pill)
     if let Some(p) = rounded_rect(deny_r.0, deny_r.1, deny_r.2, deny_r.3, 9.0) {
         let bg = if hover == HitBtn::Deny {
-            ink(t::FILL_HOVER, 255)
+            ink(look.fill_hover, 255)
         } else {
-            ink(t::FILL, 255)
+            ink(look.fill, 255)
         };
         paint.set_color(bg);
         pm.fill_path(&p, &paint, FillRule::Winding, tr, None);
-        paint.set_color(ink(t::LINE, 255));
+        paint.set_color(ink(look.line, 255));
         pm.stroke_path(&p, &paint, &Stroke { width: 1.0, ..Stroke::default() }, tr, None);
     }
     if let Some(fb) = font_bold {
@@ -548,16 +562,17 @@ pub fn render_confirm_card_pixmap(
             TEXT_SIZES[2] * scale,
             ((deny_r.0 + (deny_r.2 - tw) * 0.5) * scale).round() as i32,
             ((deny_r.1 + 19.5) * scale).round() as i32,
-            rgb(t::TEXT),
+            rgb(look.text),
         );
     }
 
     // Allow (high-contrast monochrome white pill with obsidian text)
     if let Some(p) = rounded_rect(allow_r.0, allow_r.1, allow_r.2, allow_r.3, 9.0) {
+        // `action` at rest and `action-hover` under the pointer, as the tokens name them.
         let bg = if hover == HitBtn::Allow {
-            ink(t::ACTION, 255)
+            ink(look.action_hover, 255)
         } else {
-            ink(t::ACTION_HOVER, 255)
+            ink(look.action, 255)
         };
         paint.set_color(bg);
         pm.fill_path(&p, &paint, FillRule::Winding, tr, None);
@@ -572,7 +587,7 @@ pub fn render_confirm_card_pixmap(
             TEXT_SIZES[2] * scale,
             ((allow_r.0 + (allow_r.2 - tw) * 0.5) * scale).round() as i32,
             ((allow_r.1 + 19.5) * scale).round() as i32,
-            rgb(t::ON_ACTION),
+            rgb(look.on_action),
         );
     }
 
@@ -1013,6 +1028,65 @@ mod tests {
         }
     }
 
+    /// DESIGN.md, Color: "Light and Dark override only Parachute's own pages, including the consent
+    /// sheet". The card is drawn in the appearance the window was last drawn in: a near-white
+    /// surface with ink words and the indigo main button in Light, and every pair still readable.
+    #[test]
+    fn the_confirmation_card_follows_light() {
+        use crate::theme as t;
+        let _one_at_a_time = super::CARD_LOOK.lock().unwrap_or_else(|e| e.into_inner());
+        let req = ConfirmRequest { action: "Send the message".into(), target: "Mail".into(), detail: "".into() };
+        let at = |card: &Pixmap, x: f32, y: f32| {
+            let c = card.pixel((x * 2.0) as u32, (y * 2.0) as u32).unwrap().demultiply();
+            ((c.red() as u32) << 16) | ((c.green() as u32) << 8) | c.blue() as u32
+        };
+        let close = |got: u32, want: u32| (0..3).all(|i| (((got >> (8 * i)) & 0xff) as i32 - ((want >> (8 * i)) & 0xff) as i32).abs() <= 6);
+        let allow = btn_rects().1;
+        for palette in [&t::DARK, &t::LIGHT] {
+            t::share_palette(palette);
+            let card = render_confirm_card_pixmap(&req, 2.0, HitBtn::None, false, "").unwrap();
+            let name = if palette.dark { "Dark" } else { "Light" };
+            let surface = at(&card, CARD_W as f32 / 2.0, 50.0);
+            assert!(close(surface, palette.surface_solid.0), "{name}: the surface is {surface:06x}");
+            let (deny, _) = btn_rects();
+            let button = at(&card, allow.0 + 6.0, allow.1 + allow.3 / 2.0);
+            assert!(close(button, palette.action.0), "{name}: Allow at rest is {button:06x}");
+            let over_allow = render_confirm_card_pixmap(&req, 2.0, HitBtn::Allow, false, "").unwrap();
+            let button = at(&over_allow, allow.0 + 6.0, allow.1 + allow.3 / 2.0);
+            assert!(close(button, palette.action_hover.0), "{name}: Allow under the pointer is {button:06x}");
+            // The quiet button: `fill` at rest, `fill-hover` under the pointer, laid over the surface.
+            let laid = |token: t::Token| ink(token, 255).to_color_u8();
+            let as_number = |c: tiny_skia::ColorU8| ((c.red() as u32) << 16) | ((c.green() as u32) << 8) | c.blue() as u32;
+            let quiet = at(&card, deny.0 + 6.0, deny.1 + deny.3 / 2.0);
+            assert!(close(quiet, as_number(laid(palette.fill))), "{name}: Deny at rest is {quiet:06x}");
+            let over_deny = render_confirm_card_pixmap(&req, 2.0, HitBtn::Deny, false, "").unwrap();
+            let quiet = at(&over_deny, deny.0 + 6.0, deny.1 + deny.3 / 2.0);
+            assert!(close(quiet, as_number(laid(palette.fill_hover))), "{name}: Deny under the pointer is {quiet:06x}");
+            // The words can be read on what they sit on (4.5:1), in both appearances.
+            for (words, on) in [(palette.text, palette.surface_solid), (palette.text_2, palette.surface_solid),
+                (palette.on_action, palette.action), (palette.on_action, palette.action_hover)] {
+                let ratio = t::contrast(words, on, palette.surface_solid);
+                assert!(ratio >= 4.5, "{name}: {:06x} on {:06x} is {ratio:.2}:1", words.0, on.0);
+            }
+        }
+        t::share_palette(&t::DARK);
+    }
+
+    /// DESIGN.md, Words: curly quotes, and a hint that reads as a sentence. The released Parachute
+    /// writes "{keys} allows. Esc cancels." and "Say “Allow” or “{no}”".
+    #[test]
+    fn the_cards_hints_are_sentences_in_curly_quotes() {
+        assert_eq!(hint_words("", false), "Y allows. Esc denies.");
+        assert_eq!(hint_words("", true), "Say “Allow” or “Deny”");
+        assert_eq!(hint_words(" yes go ahead ", true), "Heard: “yes go ahead”");
+        for hint in [hint_words("", false), hint_words("", true), hint_words("yes", false)] {
+            assert!(!hint.contains('"') && !hint.contains('='), "{hint}");
+        }
+        // The words it offers are words it accepts.
+        assert_eq!(classify_voice_approval("Allow"), Some(ConfirmOutcome::Approved));
+        assert_eq!(classify_voice_approval("Deny"), Some(ConfirmOutcome::Denied));
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn return_denies_in_the_mac_dialog() {
@@ -1133,6 +1207,8 @@ mod parachute_rules {
     #[test]
     fn the_confirmation_card_is_in_parachutes_palette_and_its_words_are_13_px_or_larger() {
         use crate::theme as t;
+        let _one_at_a_time = super::CARD_LOOK.lock().unwrap_or_else(|e| e.into_inner());
+        t::share_palette(&t::DARK);
         let req = ConfirmRequest { action: "Send the message".into(), target: "Mail".into(), detail: "".into() };
         let card = render_confirm_card_pixmap(&req, 2.0, HitBtn::None, false, "").unwrap();
         let rgb = |x: f32, y: f32| {
@@ -1144,8 +1220,8 @@ mod parachute_rules {
         assert!(close(rgb(CARD_W as f32 / 2.0, 50.0), t::SURFACE_SOLID.0), "surface is {:06x}", rgb(CARD_W as f32 / 2.0, 50.0));
         // Allow is the one main button: white, and Deny is the quiet one.
         let (deny, allow) = btn_rects();
-        assert!(close(rgb(allow.0 + 6.0, allow.1 + allow.3 / 2.0), t::ACTION_HOVER.0), "Allow is {:06x}", rgb(allow.0 + 6.0, allow.1 + allow.3 / 2.0));
-        assert!(!close(rgb(deny.0 + 6.0, deny.1 + deny.3 / 2.0), t::ACTION_HOVER.0), "Deny looks like the main button");
+        assert!(close(rgb(allow.0 + 6.0, allow.1 + allow.3 / 2.0), t::ACTION.0), "Allow is {:06x}", rgb(allow.0 + 6.0, allow.1 + allow.3 / 2.0));
+        assert!(!close(rgb(deny.0 + 6.0, deny.1 + deny.3 / 2.0), t::ACTION.0), "Deny looks like the main button");
         // Buttons are tall enough to press: at least 30 px.
         assert!(allow.3 >= 30.0 && deny.3 >= 30.0);
         // No text size under 13 px is written in the painter.
@@ -1194,14 +1270,20 @@ mod parachute_rules {
             detail: "".into(),
         };
         let short = ConfirmRequest { action: "Delete 3 files".into(), target: "Finder".into(), detail: "".into() };
-        for (name, req, hover, listening, heard) in [
-            ("confirm-long", &long, HitBtn::None, false, ""),
-            ("confirm-hover-allow", &short, HitBtn::Allow, false, ""),
-            ("confirm-listening", &short, HitBtn::Deny, true, ""),
-            ("confirm-heard", &short, HitBtn::None, true, "yes go ahead and send it now please"),
-        ] {
-            render_confirm_card_pixmap(req, 2.0, hover, listening, heard).unwrap().save_png(dir.join(format!("{name}.png"))).unwrap();
+        let _one_at_a_time = CARD_LOOK.lock().unwrap_or_else(|e| e.into_inner());
+        for (look, palette) in [("", &crate::theme::DARK), ("light-", &crate::theme::LIGHT)] {
+            crate::theme::share_palette(palette);
+            for (name, req, hover, listening, heard) in [
+                ("confirm-long", &long, HitBtn::None, false, ""),
+                ("confirm-hover-allow", &short, HitBtn::Allow, false, ""),
+                ("confirm-listening", &short, HitBtn::Deny, true, ""),
+                ("confirm-heard", &short, HitBtn::None, true, "yes go ahead and send it now please"),
+            ] {
+                render_confirm_card_pixmap(req, 2.0, hover, listening, heard).unwrap()
+                    .save_png(dir.join(format!("{look}{name}.png"))).unwrap();
+            }
         }
+        crate::theme::share_palette(&crate::theme::DARK);
     }
 
     #[test]

@@ -1919,7 +1919,13 @@ pub fn view(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
 
 fn screens(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
     // Parachute: Light, Dark or the computer's own, chosen in Settings. Set before anything draws.
-    crate::theme::use_palette(crate::theme::palette(s.cfg_snapshot.appearance, cx.system_dark()));
+    let look = crate::theme::palette(s.cfg_snapshot.appearance, cx.system_dark());
+    crate::theme::use_palette(look);
+    // The question card is another window, painted on another thread: tell it which appearance.
+    // Previews and tests have no such window, and must not change what a running test reads.
+    if s.deps.is_some() {
+        crate::theme::share_palette(look);
+    }
     let k = companion_kit();
     // Parachute: Pause motion holds everything still. Off leaves the computer's own setting alone.
     if s.cfg_snapshot.pause_motion {

@@ -169,6 +169,22 @@ pub fn use_palette(palette: &Palette) {
     IN_USE.with(|dark| dark.set(palette.dark));
 }
 
+// The appearance the main window was last drawn in, for Parachute's windows that are painted on
+// other threads (the question card). Dark until the window has drawn once.
+static SHARED_DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Tell Parachute's other windows which appearance is in use.
+pub fn share_palette(palette: &Palette) {
+    SHARED_DARK.store(palette.dark, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The appearance Parachute's other windows draw in. (Only Windows draws the question card
+/// itself; a Mac and Linux show the system's dialog.)
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn shared() -> &'static Palette {
+    if SHARED_DARK.load(std::sync::atomic::Ordering::Relaxed) { &DARK } else { &LIGHT }
+}
+
 /// The palette the screens are drawn with.
 pub fn current() -> &'static Palette {
     if IN_USE.with(std::cell::Cell::get) { &DARK } else { &LIGHT }
@@ -189,12 +205,9 @@ pub const QUICK_MS: u64 = 200;
 pub const MOVE_MS: u64 = 400;
 pub const EASE_OUT: [f32; 4] = [0.2, 0.8, 0.2, 1.0];
 
+/// WCAG 2 contrast of `text` on `surface`. A see-through colour is first laid over `under`.
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// WCAG 2 contrast of `text` on `surface`. A see-through colour is first laid over `under`.
-    fn contrast(text: Token, surface: Token, under: Token) -> f64 {
+pub fn contrast(text: Token, surface: Token, under: Token) -> f64 {
         fn over(top: Token, bottom: [f64; 3]) -> [f64; 3] {
             let a = top.1 as f64 / 255.;
             let c = [(top.0 >> 16) & 0xff, (top.0 >> 8) & 0xff, top.0 & 0xff].map(|v| v as f64);
@@ -211,7 +224,11 @@ mod tests {
         let back = over(surface, base);
         let (a, b) = (luminance(over(text, back)), luminance(back));
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     #[test]
     fn the_palette_is_the_released_parachutes_dark_one() {
