@@ -1,0 +1,46 @@
+# Parachute, in Rust (work in progress)
+
+> **Do not use this build yet.** It can click and type on your computer, and most of Parachute's safety rules are not in it. The released Parachute is on the [`main` branch](https://github.com/stefanoromang/parachute).
+
+This branch rebuilds Parachute as a Rust desktop agent for Windows, Linux and Apple silicon Macs. You say or type what you want, and it reads the screen, points, clicks and types, using CollectivIQ or a model on your own computer.
+
+Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky), [Freefall](https://github.com/walidboulanouar/freefall) and [BUADive](https://github.com/AliSharjeell/BUADive). The code on this branch began from BUADive v5.0.0 by Ali Sharjeel, under the MIT license.
+
+## What is different from BUADive, the code it began from
+
+- **It does not update itself.** There is no update check, download or install. Settings → Updates shows the version and a link.
+- **No other program can drive it.** The MCP server and the `connect` command are removed.
+- **Asking cannot be switched off.** "Bypass all" is gone from the confirmation, from speech and from Settings. A step that needs a yes does not run when nobody can be asked.
+- **CollectivIQ is the default AI**, at `https://api.prod.collectiviq.ai/v1`. A redirect from an AI server is refused.
+- **It contacts no one in the background.** The connection check is off unless you turn it on.
+
+## What is not safe yet
+
+These Parachute rules are **not** in this build. [REPORT.md](REPORT.md) lists each one.
+
+- The AI's steps run as they arrive. They are not checked as a group first.
+- The AI can open almost any program and read files in your home folder.
+- Apps, sites and scrolling can start before you finish a sentence.
+- A spoken "yes" can approve paying, sending or deleting on Windows and Linux.
+- A confirmation waits forever. It does not time out to "no".
+- Your API key is saved in a plain settings file.
+- Guide, Dry run, Activity and Remember do not exist here.
+
+## Build and test
+
+You need Rust 1.99.1 (read from `rust-toolchain.toml`) and, on a Mac, the Xcode command line tools.
+
+```sh
+cargo test --locked --workspace
+cargo build --locked --release -p parachute-app --bin parachute
+```
+
+On Linux, install the packages in [docs/linux.md](docs/linux.md) first. The tests use stand-in servers on your own computer and send no input to your desktop.
+
+`scripts/rename-parachute.py` turns a copy of BUADive into this tree's names. Each BUADive release is renamed with it on the `vendor-buadive` branch and merged here.
+
+## License
+
+MIT. See [LICENSE](LICENSE) for Ali Sharjeel's notice and [NOTICE.md](NOTICE.md) for the other copyright holders, the font and the libraries.
+
+The AI Solution logo and the CollectivIQ name are not covered by the MIT license. Parachute is an independent project. It is not made or endorsed by OpenAI or by the projects named above.

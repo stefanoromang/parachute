@@ -2753,7 +2753,7 @@ impl AgentHarness {
                                                 let mut all_ok = true;
                                                 let mut last_out = String::new();
                                                 for sa in reflex_steps {
-                                                    if sa.is_consequential && cfg.confirm_dialog_enabled {
+                                                    if sa.is_consequential {
                                                         let approved = self.confirm_handler.as_ref().is_some_and(|h| {
                                                             h(&sa.step.tool, &sa.step.args.to_string(), &input.text)
                                                         });
@@ -2827,8 +2827,7 @@ impl AgentHarness {
                                                 }
                                             }
                                             parachute_providers::ReflexDecision::Confirm(sa) => {
-                                                let approved = !cfg.confirm_dialog_enabled
-                                                    || self.confirm_handler.as_ref().is_some_and(|h| {
+                                                let approved = self.confirm_handler.as_ref().is_some_and(|h| {
                                                         h(&sa.step.tool, &sa.step.args.to_string(), &input.text)
                                                     });
                                                 if approved {
@@ -5012,11 +5011,9 @@ impl AgentHarness {
                                     && crate::linux_gameplay::cookie_origin(s, cookie_opened)
                                     && crate::executor::repeat_game_target(&planned.args, s)
                             });
-                        let approval = if cfg.confirm_dialog_enabled && pinned_hwnd.is_none() {
-                            self.executor.approval_label(&planned.tool, &planned.args, last_snap.as_ref())
-                        } else {
-                            None
-                        };
+                        // Parachute rule ASK-1: a step that needs a yes always asks, also when the task is
+                        // tied to one window.
+                        let approval = self.executor.approval_label(&planned.tool, &planned.args, last_snap.as_ref());
                         #[cfg(target_os = "linux")]
                         let approval = if repeat_game && approval.is_some() {
                             if self.confirm_handler.is_none() {
@@ -5026,7 +5023,22 @@ impl AgentHarness {
                             Some("Repeat taps on the big cookie while the game responds, until Stop".to_owned())
                         } else { approval };
                         if let Some(label) = approval {
-                            if let Some(ref handler) = self.confirm_handler {
+                            let Some(ref handler) = self.confirm_handler else {
+                                // ASK-1: only a person can approve. This run has no way to ask one.
+                                verification_state = VerificationState::Blocked;
+                                final_success = false;
+                                final_summary = format!(
+                                    "Blocked '{}' ({}): it needs a yes, and nobody could be asked in this run.",
+                                    planned.tool, label
+                                );
+                                self.traces.push_event(
+                                    &run_id,
+                                    TraceEvent::new(step, TraceEventKind::LocalDecision, "Nobody to ask", &final_summary),
+                                );
+                                aborted = true;
+                                break;
+                            };
+                            {
                                 let h = Arc::clone(handler);
                                 let mut shown = planned.args.clone();
                                 shown["name"] = label.into();
@@ -8055,7 +8067,7 @@ fn strips_premature_inline_done_after_navigation_or_observation() {
 #[test]
 fn rejects_zero_action_hallucinated_done_for_action_goals() {
     assert!(should_reject_unexecuted_done(
-        "Open https://github.com/AliSharjeell/Parachute, scroll down 600px, click the Issues tab, then click Code",
+        "Open https://github.com/AliSharjeell/BUADive, scroll down 600px, click the Issues tab, then click Code",
         "Scrolled down and back up, opened Issues, then returned to Code."
     ));
     assert!(should_reject_unexecuted_done(
@@ -8063,7 +8075,7 @@ fn rejects_zero_action_hallucinated_done_for_action_goals() {
         "The result is 56."
     ));
     assert!(should_reject_unexecuted_done(
-        "Open https://github.com/AliSharjeell/Parachute and highlight its star count on screen without clicking the Star button.",
+        "Open https://github.com/AliSharjeell/BUADive and highlight its star count on screen without clicking the Star button.",
         "annotated"
     ));
     assert!(!should_reject_unexecuted_done(

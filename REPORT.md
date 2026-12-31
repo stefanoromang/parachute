@@ -1,0 +1,57 @@
+# Parachute in Rust: what was checked
+
+This branch is not a release. It records what was verified on which commit, and what is still unsafe.
+
+## Checked on December 30, 2026
+
+| What | Result |
+| --- | --- |
+| The original code (v5.0.0, unmodified) | Its own tests passed on GitHub's Windows and Linux machines. |
+| The rename to Parachute | A script, with 15 tests. A fresh rename of the original reproduces this tree, and a second run changes nothing. No old name is left outside the license and credits. |
+| Tests on an Apple silicon Mac | 432 passed, 0 failed, 11 skipped. Run with the internet blocked. |
+| Tests on GitHub | Windows and Linux passed through the removal of the updater, the outside connection and "Bypass all". Later commits are tested by the workflow on this branch. |
+| macOS on GitHub | **Never ran.** GitHub had no Apple silicon machine free. The Mac result above is from one local Mac. |
+| The app starts | Built and opened once on a Mac with the internet blocked and an empty profile. The window, the notch and the pointer overlay appeared. No task was run. |
+| CollectivIQ | One live check: Claude Haiku 5.5, Gemini 4 Neon and GPT-6 Luna each answered in the app's plan format, read a sample picture and proposed the correct click. The screen was never sent. |
+
+The 11 skipped tests need a desktop session, a paid subscription or a large download.
+
+## Changed from the original, each with a test that failed first
+
+- **No self-updating.** No check at launch or on a timer, no download, no install on quit, no release signing commands.
+- **No outside control.** The MCP server and the `connect` command are gone.
+- **Asking cannot be ended.** "Bypass all" is removed from the confirmation, from speech and from Settings. A settings file cannot turn asking off.
+- **Nobody to ask means no.** A task started from a terminal used to run steps that need a yes without asking anyone. It now asks, and a run with no way to ask refuses the step. The question is also asked when a task is tied to one window.
+- **CollectivIQ first.** A new install starts on CollectivIQ at its fixed address, with no key and no assumed model.
+- **No redirects.** A redirect from an AI server is an error. The original followed it and sent the request on.
+- **CollectivIQ's replies are read correctly.** No temperature is sent to it, and a refusal inside its reply is shown with its reason.
+- **Quiet by default.** The connection check that contacts Cloudflare, Google and GitHub every 30 seconds is off unless switched on.
+
+## Not safe yet
+
+Each row is a Parachute rule this build does not keep. Do not use the build for real work until they are closed.
+
+| Rule | What the build still does |
+| --- | --- |
+| RUN-2 | Runs the AI's steps as they arrive, not as one checked group. |
+| CMD-6 | Lets the AI open almost any program and read files in the home folder. |
+| RUN-1, ASK-1 | Starts apps, sites and scrolling from an unfinished sentence. |
+| ASK-6 | Accepts a spoken "yes" for paying, sending or deleting on Windows and Linux. |
+| ASK-2 | Waits forever for an answer. It does not time out to "no". |
+| ASK-4, ASK-9 | Uses a system dialog on Mac and Linux, which cannot show the exact text or ignore an early click. |
+| STOP-1 | On a Mac, text already being typed finishes after Stop, its Enter included. |
+| AI-4 | Saves the API key in a plain settings file. |
+| MODE-1 | Has no Guide or Dry run. |
+| Activity | Keeps requests, typed text and control names in its timeline. |
+| Other providers | Still offers sign-in tools (Codex, Claude Code, Antigravity and others) whose code has not been reviewed. |
+| Voice setup | Downloads speech programs from the internet at one click. |
+
+## Not checked
+
+- The app has not run a task on any system.
+- Windows and Linux were tested on GitHub's machines only.
+- Intel Macs and Windows on ARM are not built.
+- Whether a Windows file named `Parachute-Setup.exe` should still install itself when opened.
+- It has the same app identity and Windows install folder as the released Parachute. Installing both on one computer has not been tried.
+- The Rust formatter is not installed for this toolchain here, so formatting is unchecked.
+- The full license texts of the 370 libraries are not collected yet.

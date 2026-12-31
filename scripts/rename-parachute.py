@@ -144,7 +144,8 @@ def main(argv):
         data = path.read_bytes()
         if not is_text(data):
             continue
-        kept = keep.get(name, [])
+        # The allow list names a file as it is called after the rename.
+        kept = keep.get(rename(name.encode()).decode(), [])
         lines = data.split(b"\n")
         new = b"\n".join(line if any(text in line for text in kept) else rename(line) for line in lines)
         if path.name == "Cargo.lock":

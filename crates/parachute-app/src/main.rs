@@ -584,7 +584,7 @@ fn run_gui(rt: tokio::runtime::Runtime, start_in_background: bool) -> Result<()>
     });
 
     companion::run_rune_companion(deps);
-    tracing::info!("Companion exited cleanly; running shutdown and pending update finish");
+    tracing::info!("Companion exited cleanly; running shutdown");
 
     notch::release_shortcut();
     instance.release();
@@ -744,7 +744,20 @@ async fn run_cli_task(
         executor = executor.with_uia_signal(w.change_signal());
         w.set_task_active(true);
     }
-    let harness = AgentHarness::new(providers.clone(), executor, traces.clone(), hub.clone());
+    let confirm_hub = hub.clone();
+    let harness = AgentHarness::new(providers.clone(), executor, traces.clone(), hub.clone())
+        // ASK-1: a task started from a terminal asks a person too, in the same window as the app.
+        .with_confirm_handler(move |action, target, detail| {
+            confirm::request_human_confirmation_live(
+                &confirm::ConfirmRequest {
+                    action: action.to_string(),
+                    target: target.to_string(),
+                    detail: detail.to_string(),
+                },
+                None,
+                Some(confirm_hub.clone()),
+            ) == confirm::ConfirmOutcome::Approved
+        });
 
     let mut events = hub.subscribe();
     let initial_event = if let Some(extra_steer) = steer_after {

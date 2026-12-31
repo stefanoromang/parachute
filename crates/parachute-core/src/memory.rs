@@ -404,7 +404,7 @@ impl MemoryStore {
     }
 
     /// Looks up recently observed tab titles matching a site name, domain, or keyword
-    /// (e.g. `"youtube"` -> `["(39) lofi music"]`, `"github"` -> `["AliSharjeell/Parachute..."]`),
+    /// (e.g. `"youtube"` -> `["(39) lofi music"]`, `"github"` -> `["AliSharjeell/BUADive..."]`),
     /// newest first, so `switch_tab` finds existing tabs even when the tab title omits the brand name!
     pub fn lookup_recent_tab_titles(&self, query: &str) -> Vec<String> {
         let q = query.trim().to_lowercase();

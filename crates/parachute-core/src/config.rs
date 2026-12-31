@@ -713,8 +713,9 @@ pub struct AppConfig {
     /// Short TTL for scoped provider readiness cache (seconds)
     #[serde(default = "default_readiness_ttl_secs")]
     pub readiness_ttl_secs: u64,
-    /// Monitor network reachability & latency to distinguish weak internet from slow providers
-    #[serde(default = "default_true")]
+    /// Monitor network reachability & latency to distinguish weak internet from slow providers.
+    /// Off unless the person turns it on: it contacts Cloudflare, Google and GitHub every 30 seconds.
+    #[serde(default)]
     pub network_health_monitoring: bool,
     /// Dynamic Notch presentation style (`compact` animated pill or `detailed` 4-row HUD)
     #[serde(default)]
@@ -790,7 +791,7 @@ impl Default for AppConfig {
             pointer_independent_mode: false,
             controller_observation_mode: false,
             readiness_ttl_secs: default_readiness_ttl_secs(),
-            network_health_monitoring: true,
+            network_health_monitoring: false,
             notch_mode: NotchMode::Compact,
             floating_notch: false,
             hide_notch: false,
@@ -1239,7 +1240,7 @@ mod tests {
         assert_eq!(cfg.voice.feedback_mode, VoiceFeedbackMode::Silent);
         assert!(cfg.streaming_execution);
         assert!(!cfg.pointer_independent_mode);
-        assert!(cfg.network_health_monitoring);
+        assert!(!cfg.network_health_monitoring);
         assert_eq!(cfg.notch_mode, NotchMode::Compact);
         assert_eq!(cfg.notch_mode.toggled(), NotchMode::Detailed);
         assert_eq!(cfg.readiness_ttl_secs, 120);
@@ -1415,6 +1416,21 @@ mod parachute_rules {
 #[cfg(test)]
 mod collectiviq_rules {
     use super::*;
+
+    /// Parachute rule (data): nothing leaves the computer unless the person asked for it. The
+    /// connection check reaches Cloudflare, Google and GitHub every 30 seconds, so it starts off.
+    #[test]
+    fn a_new_install_contacts_no_one_in_the_background() {
+        assert!(!AppConfig::default().network_health_monitoring);
+        // A settings file written before this field existed means "not chosen": also off.
+        let mut old = serde_json::to_value(AppConfig::default()).unwrap();
+        old.as_object_mut().unwrap().remove("network_health_monitoring");
+        assert!(!serde_json::from_value::<AppConfig>(old).unwrap().network_health_monitoring);
+        // Someone who switched it on keeps it.
+        let mut on = serde_json::to_value(AppConfig::default()).unwrap();
+        on["network_health_monitoring"] = serde_json::Value::Bool(true);
+        assert!(serde_json::from_value::<AppConfig>(on).unwrap().network_health_monitoring);
+    }
 
     /// AI choices: a new install starts on CollectivIQ, with nothing to type but the key.
     #[test]

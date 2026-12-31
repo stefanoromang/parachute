@@ -3370,7 +3370,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
     let safety = section_card("Permissions and network", col().w_full().gap(10.)
             .child(toggle_row(
                 "Track network health",
-                "Detect weak or offline internet and distinguish it from slow AI providers.",
+                "Tell a weak connection from a slow AI. Contacts Cloudflare, Google and GitHub every 30 seconds.",
                 s.cfg_snapshot.network_health_monitoring,
                 "sw-net-health",
                 |s: &mut CompanionState| {

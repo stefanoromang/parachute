@@ -142,6 +142,21 @@ class Rename(unittest.TestCase):
         self.assertEqual(self.text("other.md"), "See https://github.com/AliSharjeell/Parachute\n")
         self.assertEqual(self.text("packaging/name-allow.txt"), "# path<TAB>text\nNOTICE.md\tAliSharjeell/BUADive\n")
 
+    def test_allow_list_names_the_path_after_the_rename(self):
+        # The allow list names files as they are called in Parachute. On a fresh copy of the
+        # original the file is still under its old folder, and its kept line must survive.
+        self.put("packaging/name-allow.txt", "crates/parachute-agent/src/consent.rs\tAliSharjeell/BUADive\n")
+        self.put(
+            "crates/buadive-agent/src/consent.rs",
+            'open("https://github.com/AliSharjeell/BUADive");\nlet name = "BUA Dive";\n',
+        )
+        self.assertEqual(run(self.dir).returncode, 0)
+        self.assertEqual(
+            self.text("crates/parachute-agent/src/consent.rs"),
+            'open("https://github.com/AliSharjeell/BUADive");\nlet name = "Parachute";\n',
+        )
+        self.assertEqual((run(self.dir, "--check").returncode, run(self.dir, "--check").stdout), (0, ""))
+
     def test_binary_files_are_skipped(self):
         png = b"\x89PNG\r\n\x1a\n\x00\x00buadive BUA Dive\x00"
         self.put("assets/logo.png", png)

@@ -4,5 +4,11 @@
 crates/parachute-agent/src/consent.rs	AliSharjeell/BUADive
 crates/parachute-agent/src/harness.rs	AliSharjeell/BUADive
 crates/parachute-agent/src/plan_guard.rs	AliSharjeell/BUADive
-crates/parachute-app/src/updates.rs	AliSharjeell/BUADive
 crates/parachute-core/src/memory.rs	AliSharjeell/BUADive
+README.md	AliSharjeell/BUADive
+README.md	from BUADive
+README.md	copy of BUADive
+README.md	Each BUADive release
+NOTICE.md	AliSharjeell/BUADive
+NOTICE.md	BUADive's logo
+README.md	different from BUADive

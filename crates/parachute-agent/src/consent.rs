@@ -425,7 +425,7 @@ mod tests {
             ("inspect", json!({})),
             ("wait", json!({"ms": 500})),
             ("list_windows", json!({})),
-            ("open_url", json!({"url": "https://github.com/AliSharjeell/Parachute"})),
+            ("open_url", json!({"url": "https://github.com/AliSharjeell/BUADive"})),
             ("open_app", json!({"app": "calc"})),
             ("open_path", json!({"path": "Downloads"})),
             ("read_file", json!({"path": "Documents/notes.txt"})),

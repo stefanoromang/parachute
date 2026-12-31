@@ -861,16 +861,16 @@ mod tests {
     fn blocks_accidental_click_on_highlight_only_and_social_toggle_goals() {
         let mut snap = mk_snap(
             vec![
-                btn("e63", "Unstar AliSharjeell/Parachute", None),
+                btn("e63", "Unstar AliSharjeell/BUADive", None),
                 btn("e72", "Parachute", None),
             ],
-            "AliSharjeell/Parachute - Dia",
+            "AliSharjeell/BUADive - Dia",
         );
         snap.nodes[1].role = "link".into();
 
         let click_unstar = PlannedStep {
             tool: "click".into(),
-            args: json!({"name": "Unstar AliSharjeell/Parachute"}),
+            args: json!({"name": "Unstar AliSharjeell/BUADive"}),
         };
         let click_unstar_id = PlannedStep {
             tool: "click".into(),
