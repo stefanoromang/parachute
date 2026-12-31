@@ -236,22 +236,11 @@ impl WarmByokClient {
         history: &[(String, String)],
         delta_tx: Option<&mpsc::UnboundedSender<TurnDelta>>,
     ) -> Result<(String, String)> {
-        let key = byok.openai_api_key.trim();
-        if key.is_empty() {
-            return Err(anyhow!("OpenAI API key is empty — set it in Settings"));
-        }
-        let base = if byok.openai_base_url.trim().is_empty() {
-            "https://api.openai.com/v1"
-        } else {
-            byok.openai_base_url.trim_end_matches('/')
-        };
+        let (base, key) = openai_endpoint(byok)?;
 
         let body = openai_request_body(base, req, history);
 
-        let resp = self
-            .http
-            .post(format!("{}/chat/completions", base))
-            .bearer_auth(key)
+        let resp = with_key(self.http.post(format!("{}/chat/completions", base)), key)
             .json(&body)
             .send()
             .await?;
@@ -466,6 +455,29 @@ const MAX_ERROR_SNIPPET_CHARS: usize = 320;
 
 /// Checks an HTTP response status without discarding the provider's error body,
 /// and redacts the request secret if a gateway ever echoes it back.
+/// The address and key of an OpenAI-compatible server, checked against Parachute's address rules.
+/// Every path that sends to such a server starts here.
+pub(crate) fn openai_endpoint(byok: &ByokConfig) -> Result<(&str, &str)> {
+    let key = byok.openai_api_key.trim();
+    let base = if byok.openai_base_url.trim().is_empty() {
+        "https://api.openai.com/v1"
+    } else {
+        byok.openai_base_url.trim().trim_end_matches('/')
+    };
+    // AI-8: an address Parachute won't use gets no request, so no key and no picture reach it.
+    let place = parachute_core::address::place(base).map_err(|why| anyhow!(why))?;
+    // A model on this computer has no key. Everywhere else one is required.
+    if key.is_empty() && place != parachute_core::address::Place::ThisComputer {
+        return Err(anyhow!("OpenAI API key is empty — set it in Settings"));
+    }
+    Ok((base, key))
+}
+
+/// Sends the key when there is one. A server on this computer gets no made-up key.
+pub(crate) fn with_key(request: reqwest::RequestBuilder, key: &str) -> reqwest::RequestBuilder {
+    if key.is_empty() { request } else { request.bearer_auth(key) }
+}
+
 pub(crate) async fn ensure_success(
     mut resp: reqwest::Response,
     secret: &str,
@@ -1144,6 +1156,97 @@ mod tests {
         assert!(said.contains("The upstream model provider rejected this request."), "{said}");
         assert!(said.contains("400"), "{said}");
         assert!(!said.contains("sk-test"), "{said}");
+    }
+
+    fn one_turn() -> TurnRequest {
+        TurnRequest {
+            system_prompt: String::new(),
+            prompt: "hi".into(),
+            images: vec![],
+            model: "any-model".into(),
+            effort: ReasoningEffort::Low,
+            codex_fast: false,
+            new_session: true,
+        }
+    }
+    const SAYS_DONE: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"done\\\":\\\"ok\\\"}\"}}]}\n\ndata: [DONE]\n\n";
+
+    /// A model on this computer has no key. It must work, and no made-up key may be sent.
+    #[tokio::test]
+    async fn a_server_on_this_computer_works_without_a_key() {
+        let (base, srv) = spawn_mock_http(vec![("text/event-stream", SAYS_DONE.to_string())]).await;
+        let cfg = ByokConfig { openai_base_url: base, ..Default::default() };
+        let reply = WarmByokClient::new()
+            .send_turn(&ProviderKind::OpenAiByok, &cfg, &one_turn(), None)
+            .await
+            .expect("no key is needed on this computer");
+        assert!(reply.raw_text.contains("ok"), "{}", reply.raw_text);
+        let sent = srv.await.unwrap().remove(0).to_ascii_lowercase();
+        assert!(!sent.contains("authorization:"), "a key header was sent with no key: {sent}");
+    }
+
+    /// Everywhere else, no key is still an error, and nothing is sent.
+    #[tokio::test]
+    async fn a_server_elsewhere_still_needs_a_key() {
+        for base in ["https://api.prod.collectiviq.ai/v1", "http://192.168.1.20:11434/v1", ""] {
+            let cfg = ByokConfig { openai_base_url: base.into(), ..Default::default() };
+            let err = WarmByokClient::new()
+                .send_turn(&ProviderKind::OpenAiByok, &cfg, &one_turn(), None)
+                .await
+                .expect_err("no key, not this computer");
+            assert!(format!("{err:#}").contains("key"), "{base}: {err:#}");
+        }
+    }
+
+    /// AI-8: an address Parachute won't use is refused before anything is sent, key included.
+    #[tokio::test]
+    async fn an_address_that_breaks_the_rules_gets_no_request_and_no_key() {
+        for base in ["http://api.example.com/v1", "http://user:hunter2@127.0.0.1:9/v1", "ftp://127.0.0.1/v1"] {
+            let cfg = ByokConfig { openai_api_key: "sk-test".into(), openai_base_url: base.into(), ..Default::default() };
+            let err = WarmByokClient::new()
+                .send_turn(&ProviderKind::OpenAiByok, &cfg, &one_turn(), None)
+                .await
+                .expect_err("refused");
+            let said = format!("{err:#}");
+            assert!(said.contains("https://"), "{base}: {said}");
+            assert!(!said.contains("sk-test") && !said.contains("hunter2"), "{said}");
+        }
+    }
+
+    /// The connection test and the one-shot turn send to the same address, under the same rules.
+    #[tokio::test]
+    async fn the_connection_test_and_the_one_shot_turn_follow_the_same_address_rules() {
+        // This computer, no key: both work, and neither sends a key header.
+        let models = r#"{"data":[{"id":"local-model"}]}"#.to_string();
+        let (base, srv) = spawn_mock_http(vec![("application/json", models)]).await;
+        let cfg = ByokConfig { openai_base_url: base, ..Default::default() };
+        let said = crate::test_byok_connection(&ProviderKind::OpenAiByok, &cfg, "").await.expect("no key needed");
+        assert!(said.contains("1 models visible"), "{said}");
+        assert!(!srv.await.unwrap().remove(0).to_ascii_lowercase().contains("authorization:"));
+
+        let answer = r#"{"choices":[{"message":{"content":"{\"done\":\"ok\"}"}}]}"#.to_string();
+        let (base, srv) = spawn_mock_http(vec![("application/json", answer)]).await;
+        let cfg = ByokConfig { openai_base_url: base, ..Default::default() };
+        let reply = crate::cli_runners::run_byok_turn(&ProviderKind::OpenAiByok, &cfg, &one_turn()).await.expect("no key needed");
+        assert!(reply.raw_text.contains("ok"), "{}", reply.raw_text);
+        assert!(!srv.await.unwrap().remove(0).to_ascii_lowercase().contains("authorization:"));
+
+        // An address that breaks the rules: neither sends anything, with or without a key.
+        let bad = ByokConfig {
+            openai_api_key: "sk-test".into(),
+            openai_base_url: "http://api.example.com/v1".into(),
+            ..Default::default()
+        };
+        for err in [
+            crate::test_byok_connection(&ProviderKind::OpenAiByok, &bad, "").await.map(|_| ()).unwrap_err(),
+            crate::cli_runners::run_byok_turn(&ProviderKind::OpenAiByok, &bad, &one_turn()).await.map(|_| ()).unwrap_err(),
+        ] {
+            assert!(format!("{err:#}").contains("https://"), "{err:#}");
+        }
+        // Elsewhere with no key: still an error.
+        let keyless = ByokConfig { openai_base_url: "https://api.prod.collectiviq.ai/v1".into(), ..Default::default() };
+        assert!(crate::test_byok_connection(&ProviderKind::OpenAiByok, &keyless, "").await.is_err());
+        assert!(crate::cli_runners::run_byok_turn(&ProviderKind::OpenAiByok, &keyless, &one_turn()).await.is_err());
     }
 
     #[tokio::test]

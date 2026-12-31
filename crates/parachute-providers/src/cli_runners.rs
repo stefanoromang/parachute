@@ -349,14 +349,7 @@ pub async fn run_byok_turn(
     let raw_text = match kind {
         ProviderKind::FreebuffByok => crate::freebuff::send(byok, req, &[]).await?.0,
         ProviderKind::OpenAiByok => {
-            if byok.openai_api_key.trim().is_empty() {
-                return Err(anyhow!("OpenAI API key is empty — set it in Settings"));
-            }
-            let base = if byok.openai_base_url.trim().is_empty() {
-                "https://api.openai.com/v1"
-            } else {
-                byok.openai_base_url.trim_end_matches('/')
-            };
+            let (base, key) = crate::byok::openai_endpoint(byok)?;
             let mut user_parts = vec![json!({ "type": "text", "text": req.prompt })];
             for img in &req.images {
                 user_parts.push(json!({
@@ -372,10 +365,7 @@ pub async fn run_byok_turn(
                 ],
                 "temperature": 0.1
             });
-            let key = byok.openai_api_key.trim();
-            let resp = http
-                .post(format!("{}/chat/completions", base))
-                .bearer_auth(key)
+            let resp = crate::byok::with_key(http.post(format!("{}/chat/completions", base)), key)
                 .json(&body)
                 .send()
                 .await?;
@@ -505,18 +495,8 @@ pub async fn test_byok_connection(
 
     match kind {
         ProviderKind::OpenAiByok => {
-            let key = byok.openai_api_key.trim();
-            if key.is_empty() {
-                return Err(anyhow!("Enter an OpenAI API key first"));
-            }
-            let base = if byok.openai_base_url.trim().is_empty() {
-                "https://api.openai.com/v1"
-            } else {
-                byok.openai_base_url.trim_end_matches('/')
-            };
-            let resp = http
-                .get(format!("{}/models", base))
-                .bearer_auth(key)
+            let (base, key) = crate::byok::openai_endpoint(byok)?;
+            let resp = crate::byok::with_key(http.get(format!("{}/models", base)), key)
                 .send()
                 .await
                 .with_context(|| format!("Failed to reach {}/models", base))?;
@@ -533,9 +513,7 @@ pub async fn test_byok_connection(
             // Some OpenAI-compatible gateways disable GET /models; fallback to a 1-token ping
             if status.as_u16() == 404 || status.as_u16() == 405 {
                 let ping_model = if model.trim().is_empty() { "gpt-4.1-mini" } else { model.trim() };
-                let r2 = http
-                    .post(format!("{}/chat/completions", base))
-                    .bearer_auth(key)
+                let r2 = crate::byok::with_key(http.post(format!("{}/chat/completions", base)), key)
                     .json(&json!({
                         "model": ping_model,
                         "max_tokens": 1,

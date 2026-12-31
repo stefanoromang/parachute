@@ -26,6 +26,7 @@ The 11 skipped tests need a desktop session, a paid subscription or a large down
 - **No redirects.** A redirect from an AI server is an error. The original followed it and sent the request on.
 - **CollectivIQ's replies are read correctly.** No temperature is sent to it, and a refusal inside its reply is shown with its reason.
 - **Keys leave the settings file.** The settings file never holds a key. On a Mac the keys go to the Keychain, read once per run. If the key store fails, the key is saved nowhere and the person is told. A key store that could not be read is never overwritten with nothing.
+- **Address rules.** An AI server over plain HTTP is accepted only on this computer, on a private network address or under a `.local` device name. Every other name needs HTTPS, and an address with a password in it is refused. A refused address gets no request, so no key and no picture reach it. A model on this computer works without a key, and no made-up key is sent to it.
 - **Quiet by default.** The connection check that contacts Cloudflare, Google and GitHub every 30 seconds is off unless switched on.
 
 ## Not safe yet
