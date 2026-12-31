@@ -16,6 +16,38 @@ This branch is not a release. It records what was verified on which commit, and 
 
 The 13 skipped tests need a desktop session, a paid subscription, a large download, a real keychain or a real settings folder. One Windows timing test (Stop acknowledged within 50 ms) failed once at 53 ms on GitHub and passed when run again.
 
+## Checked on December 31, 2026: the look, the effects and the words
+
+Parachute's approved design (`DESIGN.md` and `design/tokens.json` on `main`) was ported to this app. Each line below has a test that was seen failing first.
+
+| What | Result |
+| --- | --- |
+| Tests on an Apple silicon Mac | 532 passed, 0 failed, 14 skipped. Run with the internet blocked, and again on a copy of the tree with Windows line endings: the same. |
+| Tests on GitHub | Names, Windows and Linux passed on `e260e90`. macOS was still waiting for a machine. One Windows timing test failed once (636 ms against a 250 ms limit) and passed on the same commit when run again; the limit was not loosened. |
+| The release program | Built here (60 MB, Apple silicon). Its replay gates all passed. A scan of the program found no update address, no "Bypass all", no old question title and no key. |
+| The real app | Opened twice in a sandbox with no internet and an empty profile. Left alone for 80 seconds it saved no settings, finished no setup and started no download. |
+| Every screen | 54 pictures drawn by the release program, in Dark and in Light, at the normal size, a tall size and a 430 px wide window. Each was looked at. |
+
+**Colours.** Dark, Light and System, from the released palette. Indigo marks what is on or selected. The main button is white in Dark and indigo in Light. Every pair of words and surface is checked for contrast, in both appearances. The question card on Windows follows the appearance. Two things that were drawn for a dark page only, the setup picture and "Welcome to", are drawn for the page they sit on.
+
+**Type.** Inter for reading and pressing, Zen Dots for setup headings, IBM Plex Mono for addresses. Nothing is smaller than 13 px, the toolkit's own buttons and menus included.
+
+**Motion.** Hover and press take 200 ms and a switch 400 ms, on one ease-out curve with no bounce. Pause motion holds the main window and the bar still, completes the welcome screen at once, and sends the pointer straight to each control.
+
+**Sound.** Seven soft sounds, generated in code from the Signature Kit's recipes, the loudest at −18.9 dBFS. A pressed control, a switch, a menu, a question, a result. A task that ends by itself sounds; one the person stopped or denied does not. Nothing plays before the first action, with Sound off, or while the microphone is on. Choosing Light or Dark speaks its recorded line and shows the same words.
+
+**Words.** The question is "Allow this?" on all three systems. A denial reads "Not done. You chose Deny for …". A shortcut is written with the keys this system names (⌥ ⇧ Space on a Mac). A Mac is not told about Windows, and is not offered the startup switch, which does nothing there. Headings have at most six words. Quotes are curly.
+
+**How to use.** A page that is last in the navigation: the steps, when Parachute asks first, what the build cannot do yet, the story, and the license and trademark notice with the AI Solution logo. A test reads the page and fails if it names a feature the build lacks.
+
+### Not done in this pass
+
+- **The bar is drawn dark in both appearances.** Its 60 colours are written by hand in its painter and are not tokens yet. `DESIGN.md` says the bar follows the appearance.
+- **A Mac and Linux show the system's own dialog for a question**, so it keeps the system's look.
+- **Nobody has listened to the sounds.** Their length and level are measured; their character is for a person to judge.
+- **The two download lines** ("Downloading Data in PDF", "Downloading Data File") are not bundled: this app has no PDF or CSV download yet.
+- **No pointer-follow light, 3D or charts.** `DESIGN.md` forbids motion that explains nothing, and it wins over the general build standard inside this project.
+
 ## Changed from the original, each with a test that failed first
 
 - **No self-updating.** No check at launch or on a timer, no download, no install on quit, no release signing commands.
@@ -55,6 +87,8 @@ Each row is a Parachute rule this build does not keep. Do not use the build for 
 ## Not checked
 
 - The app has not run a task on any system.
+- Light was checked in pictures and tests only. Nobody has used the app in Light.
+- When the real app was opened on December 31 its window appeared over other work and was pressed by a person. The picture of that window is therefore not evidence of how a fresh install looks; the 54 pictures drawn off screen are.
 - Windows and Linux were tested on GitHub's machines only.
 - Intel Macs and Windows on ARM are not built.
 - Whether a Windows file named `Parachute-Setup.exe` should still install itself when opened.

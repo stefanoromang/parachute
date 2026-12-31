@@ -116,7 +116,7 @@ const SECTIONS: [Section; 5] = [
             KEY_HOME,
             "“Use this model” tests a local model first, with a sample picture. Your screen isn’t sent for that test.",
             "Parachute never switches to another AI by itself.",
-            "“Track network health” in Settings → Controls is off. Turned on, it contacts Cloudflare, Google and GitHub every 30 seconds.",
+            "“Track network health” in Settings → Controls starts off. Turned on, it contacts Cloudflare, Google and GitHub every 30 seconds.",
         ],
     },
     Section {
@@ -198,7 +198,9 @@ fn jump(label: &'static str, key: &'static str, to: &'static str, k: &Kit) -> El
     Button::new(label)
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
-        .on_press(move |_: &mut CompanionState, tx: &mut Tx| tx.scroll_into_view(to))
+        // The section's top lands 16 px below the top of the page (the released Parachute's
+        // scroll margin), so its heading and its logo are in view, not cut off above.
+        .on_press(move |_: &mut CompanionState, tx: &mut Tx| tx.scroll_key_to(to, 16.))
         .build(k)
         .key(key)
 }
@@ -207,7 +209,7 @@ pub(super) fn pane(_s: &CompanionState, k: &Kit, stack: bool) -> El {
     let story = story();
     let mut page = col().w_full().max_w(760.).gap(22.);
     page = page
-        .child(text("How to use").font(inter_style(25., 590.).lh(32.)).color(text_primary()))
+        .child(text("How to use").key("help-top").font(inter_style(25., 590.).lh(32.)).color(text_primary()))
         .child(row().gap(8.).flex_wrap()
             .child(jump("The story behind it", "help-jump-story", "help-story", k))
             .child(jump("License and trademarks", "help-jump-notice", "help-notice", k)));
@@ -234,7 +236,8 @@ pub(super) fn pane(_s: &CompanionState, k: &Kit, stack: bool) -> El {
             .child(body(step.paragraph))
             .child(text(step.tag).w_full().wrap().font(inter_style(15., 560.).lh(22.)).color(brand_text()));
     }
-    tale = tale.child(body(story.closing));
+    tale = tale.child(body(story.closing))
+        .child(row().child(jump("Back to top", "help-top-from-story", "help-top", k)));
     page = page.child(section_card_plain("help-story", tale));
 
     // The notice, with the logo above it.
@@ -244,7 +247,8 @@ pub(super) fn pane(_s: &CompanionState, k: &Kit, stack: bool) -> El {
     for line in NOTICE.iter().copied().map(str::to_owned).chain(credit()) {
         notice = notice.child(body(&line));
     }
-    notice = notice.child(text(LICENSE).w_full().wrap().font(inter_style(13., 400.).lh(20.)).color(text_dim()));
+    notice = notice.child(text(LICENSE).w_full().wrap().font(inter_style(13., 400.).lh(20.)).color(text_dim()))
+        .child(row().child(jump("Back to top", "help-top-from-notice", "help-top", k)));
     page = page.child(section_card_plain("help-notice", notice));
 
     col().key("help-scroll").w_full().grow(1.).shrink().min_h(0.)

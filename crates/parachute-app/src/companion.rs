@@ -5561,6 +5561,9 @@ mod tests {
         assert_eq!(text.contains("Keychain"), cfg!(target_os = "macos"));
         assert_eq!(text.contains("isn’t saved on this computer yet"), !cfg!(target_os = "macos"));
         assert!(!text.contains("contacts no one"), "a promise wider than what was checked");
+        // A switch can be either way: the page says what it does and how it starts, not where it is.
+        assert!(!text.contains("Controls is off"), "the page asserts where a switch stands");
+        assert!(text.contains("starts off"));
         // No placeholder ships, and the license names its copyright holders.
         assert!(!text.contains('[') && !text.contains("TODO"), "a placeholder is in the page");
         assert!(text.contains("Copyright (c) 2026 Ali Sharjeel") && text.contains("Copyright (c) 2026 Stefano Roman and Parachute contributors"));
@@ -5760,6 +5763,43 @@ mod tests {
         rt.update(|s, _| { s.goal_edit = TextEdit::new("open the budget"); s.submit_goal(); });
         frame!(rt, 6.0);
         assert_eq!(heard()[before..], [length_of(Sound::Press)], "sending a request");
+    }
+
+    /// The two jump links work: pressing one brings its section into view, so the story and the
+    /// notice can be reached in an ordinary window without hunting for them.
+    #[test]
+    fn the_jump_links_bring_the_story_and_the_notice_into_view() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Help;
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        let top_of = |rt: &rune::Runtime<CompanionState>, key: &str| {
+            rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key}")).rect[1]
+        };
+        assert!(top_of(&rt, "help-story") > 720., "the story is already in view at the top of the page");
+        rt.click("help-jump-story");
+        for step in 1..=40 { rt.frame(step as f64 * 0.05); }
+        // The page's scroll area starts under the title bar; the section's top lands just below it.
+        let page = top_of(&rt, "help-scroll");
+        let story = top_of(&rt, "help-story");
+        assert!((story - page - 16.).abs() <= 1., "after the jump the story starts {} px below the page top", story - page);
+        let logo = rt.elements().iter().find(|e| e.key.as_deref() == Some("help-story-logo")).unwrap().rect;
+        assert!(logo[1] >= page && logo[1] + logo[3] <= 720., "the story's logo is cut off: {} to {}", logo[1], logo[1] + logo[3]);
+        // The story is longer than the window: "Back to top" sits at its end, as on the released
+        // page. Scroll to it the way a person would, then press it.
+        rt.update(|_, tx| tx.scroll_into_view("help-top-from-story"));
+        for step in 41..=80 { rt.frame(step as f64 * 0.05); }
+        rt.click("help-top-from-story");
+        for step in 81..=120 { rt.frame(step as f64 * 0.05); }
+        assert!(top_of(&rt, "help-first") > page, "Back to top did not return to the start");
+        rt.click("help-jump-notice");
+        for step in 121..=160 { rt.frame(step as f64 * 0.05); }
+        let notice = top_of(&rt, "help-notice");
+        assert!(notice >= page && notice < 400., "after the jump the notice starts at {notice}");
+        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("help-top-from-notice")), "the notice has no way back to the top");
+        // The notice's own logo and the license text are then on screen.
+        let logo = rt.elements().iter().find(|e| e.key.as_deref() == Some("help-notice-logo")).unwrap().rect;
+        assert!(logo[1] + logo[3] > 0. && logo[1] < 720., "the notice logo is at {}", logo[1]);
     }
 
     /// Stands in for the speaker in screen tests: remembers how many samples each sound had.
