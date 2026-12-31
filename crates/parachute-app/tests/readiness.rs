@@ -10,8 +10,14 @@ fn unavailable_model_blocks_local_launch_before_tool_dispatch() {
     let mut config = AppConfig::default();
     config.provider = ProviderKind::OpenAiByok;
     config.model = "offline-test".into();
-    config.byok.openai_base_url = "http://127.0.0.1:1/v1".into();
-    for (key, expected) in [("", "Settings"), ("fixture", "Network")] {
+    // A missing key is refused with a pointer to Settings, except for a server on this computer,
+    // which needs none (Parachute rule): there the request is sent and fails as a network error.
+    for (address, key, expected) in [
+        ("https://127.0.0.1.invalid/v1", "", "Settings"),
+        ("http://127.0.0.1:1/v1", "", "Network"),
+        ("http://127.0.0.1:1/v1", "fixture", "Network"),
+    ] {
+        config.byok.openai_base_url = address.into();
         config.byok.openai_api_key = key.into();
         fs::write(
             dir.join("config.json"),

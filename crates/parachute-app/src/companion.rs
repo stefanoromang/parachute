@@ -1160,7 +1160,7 @@ impl CompanionState {
         if save_to_disk && self.deps.is_some() {
             match self.cfg_snapshot.save() {
                 Ok(_) => self.toast = None,
-                Err(e) => self.toast = Some(format!("Save error: {}", e)),
+                Err(e) => self.toast = Some(format!("Save error: {e:#}")),
             }
         }
     }

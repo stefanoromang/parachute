@@ -186,10 +186,8 @@ fn slots(cfg: &mut AppConfig) -> Vec<(String, &mut String)> {
 }
 
 fn read_kept(store: &dyn KeyStore) -> Result<Kept> {
-    Ok(match store.read()? {
-        Some(text) => serde_json::from_str(&text)?,
-        None => Kept::new(),
-    })
+    // Text that isn't Parachute's counts as no keys: there is nothing in it to keep.
+    Ok(store.read()?.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
 }
 
 impl AppConfig {
@@ -197,27 +195,20 @@ impl AppConfig {
     /// key store. A failed key store leaves the keys saved nowhere (AI-4).
     pub fn to_disk(&self, store: &dyn KeyStore) -> Result<(String, Result<()>)> {
         let mut file = self.clone();
-        let mut kept: Kept = slots(&mut file)
+        let kept: Kept = slots(&mut file)
             .into_iter()
             .filter(|(_, key)| !key.is_empty())
             .map(|(slot, key)| (slot, std::mem::take(key)))
             .collect();
         let stored = (|| {
             if self.keys_unread {
-                // The saved keys never reached memory, so writing nothing would destroy them.
+                // The saved keys never reached memory, so anything written now would replace keys
+                // Parachute could not see. Nothing is written, and a new key is refused aloud.
                 anyhow::ensure!(
-                    !kept.is_empty(),
-                    "Your saved keys couldn't be read when Parachute started, so they were left as they are. Restart Parachute to load them."
+                    kept.is_empty(),
+                    "Your key wasn't saved, so it works only until you quit Parachute. The keys already saved on this computer couldn't be read when Parachute started. Restart Parachute and allow it to read them."
                 );
-                // A new key was entered. Keys the store still has stay, for accounts that still exist.
-                if let Ok(saved) = read_kept(store) {
-                    let live: Vec<String> = slots(&mut file).into_iter().map(|(slot, _)| slot).collect();
-                    for (slot, key) in saved {
-                        if live.contains(&slot) {
-                            kept.entry(slot).or_insert(key);
-                        }
-                    }
-                }
+                return Ok(());
             }
             if kept.is_empty() {
                 return store.clear();
@@ -357,17 +348,34 @@ mod tests {
         // The store unlocks, and the person changes an unrelated setting.
         store.unreadable.store(false, std::sync::atomic::Ordering::SeqCst);
         let (_, stored) = started.to_disk(&store).unwrap();
-        assert!(stored.is_err(), "the person must be told the keys were not loaded");
+        stored.expect("saving a setting that is not a key is not an error");
         assert!(store.read().unwrap().unwrap().contains("ciq-secret-one"), "the saved keys were destroyed");
     }
 
     #[test]
-    fn a_key_entered_after_an_unreadable_start_is_saved() {
+    fn after_a_refused_read_a_new_key_is_not_written_over_the_saved_ones() {
+        let store = Mem::default();
+        let (file, _) = with_two_keys().to_disk(&store).unwrap();
+        let before = store.read().unwrap();
+        store.unreadable.store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut started: AppConfig = serde_json::from_str(&file).unwrap();
+        assert!(started.take_keys_from(&store).is_err());
+        // The system allows access again, and the person pastes a key for one account.
+        store.unreadable.store(false, std::sync::atomic::Ordering::SeqCst);
+        started.byok.openai_api_key = "ciq-new-key".into();
+        let (file, stored) = started.to_disk(&store).unwrap();
+        let said = format!("{:#}", stored.unwrap_err());
+        assert!(said.contains("key wasn't saved") && said.contains("Restart"), "{said}");
+        assert!(!file.contains("ciq-new-key"));
+        assert_eq!(store.read().unwrap(), before, "the other account's key was written over");
+    }
+
+    #[test]
+    fn text_in_the_key_store_that_parachute_cannot_read_counts_as_no_keys() {
         let store = Mem::default();
         store.write("not what Parachute wrote").unwrap();
         let mut started = AppConfig::default();
-        assert!(started.take_keys_from(&store).is_err());
-        // The person pastes a key. It must not be refused for ever.
+        started.take_keys_from(&store).unwrap();
         started.byok.openai_api_key = "ciq-new-key".into();
         let (file, stored) = started.to_disk(&store).unwrap();
         stored.unwrap();
