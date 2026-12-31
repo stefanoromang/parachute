@@ -118,32 +118,154 @@ const APP_SHORT_VERSION: &str = concat!(
 // released Parachute's colour for the same job, so his screens keep compiling unchanged.
 fn flat(over: crate::theme::Token) -> Color {
     // The toolkit takes one flat colour per surface, so a see-through token is laid over the page.
-    let (t, page) = (over, crate::theme::PAGE.0);
+    let (t, page) = (over, pal().page.0);
     let a = t.1 as u32;
     let mix = |shift: u32| (((t.0 >> shift) & 0xff) * a + ((page >> shift) & 0xff) * (255 - a) + 127) / 255;
     Color::srgb((mix(16) << 16) | (mix(8) << 8) | mix(0))
 }
-fn bg_void() -> Color { crate::theme::PAGE.color() }
-fn bg_sidebar() -> Color { flat(crate::theme::SURFACE_BOTTOM) }
-fn bg_surface() -> Color { crate::theme::SURFACE_SOLID.color() }
-fn bg_elevated() -> Color { flat(crate::theme::SURFACE_TOP) }
-fn bg_hover() -> Color { flat(crate::theme::Token(0x2a2a33, 255)) }
-fn bg_code() -> Color { flat(crate::theme::WELL) }
-fn border_subtle() -> Color { flat(crate::theme::LINE) }
-fn border_strong() -> Color { flat(crate::theme::FILL_HOVER) }
-fn text_primary() -> Color { crate::theme::TEXT.color() }
-fn text_muted() -> Color { crate::theme::TEXT_2.color() }
-fn text_dim() -> Color { crate::theme::TEXT_3.color() }
-/// The main button's white, and what the original app called its accent.
-fn accent() -> Color { crate::theme::ACTION.color() }
+/// The palette in use: Light or Dark, as the person chose.
+fn pal() -> &'static crate::theme::Palette { crate::theme::current() }
+fn bg_void() -> Color { pal().page.color() }
+fn bg_sidebar() -> Color { flat(pal().surface_bottom) }
+fn bg_surface() -> Color { pal().surface_solid.color() }
+fn bg_elevated() -> Color { flat(pal().surface_top) }
+fn bg_hover() -> Color { flat(pal().fill_hover) }
+fn bg_code() -> Color { flat(pal().well) }
+fn border_subtle() -> Color { flat(pal().line) }
+fn border_strong() -> Color { if pal().dark { flat(pal().fill_hover) } else { flat(crate::theme::Token(0xc9cad6, 255)) } }
+fn text_primary() -> Color { pal().text.color() }
+fn text_muted() -> Color { pal().text_2.color() }
+fn text_dim() -> Color { pal().text_3.color() }
+/// The main button's colour, and what the original app called its accent.
+fn accent() -> Color { pal().action.color() }
 /// What is switched on or selected. CollectivIQ indigo.
-fn brand_accent() -> Color { crate::theme::ACCENT.color() }
+fn brand_accent() -> Color { pal().accent.color() }
+/// Parachute's interface sounds, with what the app looked like when it last drew itself. The view
+/// only reads the state, so the memory sits behind a lock.
+struct Sounds {
+    inner: parking_lot::Mutex<(crate::sound::Manners, Option<crate::sound::Seen>)>,
+    started: std::time::Instant,
+    /// A test's own time in milliseconds. `u64::MAX` means the real clock.
+    test_ms: std::sync::atomic::AtomicU64,
+}
+
+impl Sounds {
+    fn new(manners: crate::sound::Manners) -> Self {
+        Self {
+            inner: parking_lot::Mutex::new((manners, None)),
+            started: std::time::Instant::now(),
+            test_ms: std::sync::atomic::AtomicU64::new(u64::MAX),
+        }
+    }
+
+    /// Called each time the app draws itself. The first look makes no sound: it is the app opening.
+    fn look(&self, now: crate::sound::Seen, sound_on: bool) {
+        let at_ms = match self.test_ms.load(std::sync::atomic::Ordering::Relaxed) {
+            u64::MAX => self.started.elapsed().as_millis() as u64,
+            set => set,
+        };
+        let (manners, last) = &mut *self.inner.lock();
+        if let Some(before) = last.replace(now) {
+            if before != now {
+                // Something changed because the person did something: sound is unlocked from here.
+                manners.first_action();
+                if let Some(sound) = crate::sound::sound_for(&before, &now) {
+                    manners.play(sound, at_ms, sound_on);
+                }
+            }
+        }
+    }
+}
+
+impl CompanionState {
+    /// The person picked Light, Dark or System. Only a change to Light or Dark has a spoken line,
+    /// and its words are always shown as well (Signature Kit, 10.4).
+    fn choose_appearance(&mut self, choice: crate::theme::Appearance) {
+        use crate::theme::Appearance;
+        if self.cfg_snapshot.appearance == choice {
+            return;
+        }
+        self.cfg_snapshot.appearance = choice;
+        self.commit_config(true);
+        let line = match choice {
+            Appearance::Light => crate::sound::Spoken::Light,
+            Appearance::Dark => crate::sound::Spoken::Dark,
+            Appearance::System => return,
+        };
+        self.toast = Some(line.words().to_string());
+        if self.cfg_snapshot.sound {
+            match &self.speaker {
+                Some(speaker) => speaker.say(line),
+                // A preview or a test: remember it, so a test can see what would have been said.
+                None => self.spoken = Some(line),
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn spoken_for_test(&mut self) -> Option<crate::sound::Spoken> {
+        self.spoken.take()
+    }
+
+    /// What the app can see of itself right now, for the sound decision.
+    fn seen(&self) -> crate::sound::Seen {
+        let c = &self.cfg_snapshot;
+        // Every on/off setting a switch can change, one bit each.
+        let switches = [
+            c.pause_motion, c.sound, c.ultra_fast_mode, c.realtime_mode, c.animate_cursor, c.hide_notch,
+            c.network_health_monitoring, c.local_reflex_enabled, c.onejev_enabled, c.cli_isolation,
+            c.speculative_thought_nav, c.floating_notch, self.live_word_steer, self.voice_ui.listening,
+        ]
+        .iter()
+        .enumerate()
+        .fold(0u64, |bits, (i, on)| bits | ((*on as u64) << i));
+        // A result on screen, and a mark that changes when its words do.
+        let mark = |text: &str| parachute_core::fnv1a_64(text.as_bytes());
+        let result = self.byok_test_status.as_ref().map(|(ok, text)| (*ok, mark(text)))
+            .or_else(|| self.setup_error.as_ref().map(|text| (false, mark(text))))
+            .or_else(|| self.local_note.as_ref().map(|text| (text.starts_with("Now using"), mark(text))));
+        crate::sound::Seen {
+            page: match (self.setup_page, self.tab) {
+                (Some(page), _) => 10 + page as u8,
+                (None, ActiveTab::Timeline) => 0,
+                (None, ActiveTab::Models) => 1,
+                (None, ActiveTab::Tests) => 2,
+            },
+            tab: self.settings_page as u8,
+            switches,
+            menu_open: self.menu_open,
+            question: self.remove_confirm || self.signout_confirm.is_some(),
+            result,
+        }
+    }
+}
+
+/// The startup switch in this system's own words (DESIGN.md, Words): its name, what it does, and
+/// what is said when it is turned on and off.
+fn startup_words() -> (&'static str, &'static str, &'static str, &'static str) {
+    if cfg!(windows) {
+        (
+            "Start with Windows",
+            "Open quietly in the background when you sign in to Windows.",
+            "Parachute will open quietly when Windows starts.",
+            "Parachute won’t open when Windows starts.",
+        )
+    } else {
+        (
+            "Start at login",
+            "Open quietly in the background when you sign in.",
+            "Parachute will open quietly when you sign in.",
+            "Parachute won’t open when you sign in.",
+        )
+    }
+}
+
 /// A switch that is on.
 fn switch_on() -> Color { brand_accent() }
 /// Recording or destroying: the close button's hover.
-fn stop_color() -> Color { crate::theme::STOP.color() }
-fn success_color() -> Color { crate::theme::OK.color() }
-fn warning_color() -> Color { crate::theme::WARN.color() }
+fn stop_color() -> Color { pal().stop.color() }
+fn success_color() -> Color { pal().ok.color() }
+fn warning_color() -> Color { pal().warn.color() }
 
 fn run_color(success: Option<bool>) -> Color {
     match success {
@@ -225,6 +347,12 @@ pub struct CompanionState {
     local_models: Vec<parachute_core::local_models::LocalModel>,
     local_testing: Option<usize>,
     local_note: Option<String>,
+    /// Parachute: interface sounds. None in previews and tests that don't ask for them.
+    sounds: Option<Sounds>,
+    /// Parachute: the recorded line the last choice asked for, until it is spoken.
+    spoken: Option<crate::sound::Spoken>,
+    /// Parachute: the real speaker, for the recorded lines. None in previews and tests.
+    speaker: Option<std::sync::Arc<crate::sound::Speaker>>,
     network_checking: bool,
     network_summary: Option<String>,
     preview_startup: Option<ProviderKind>,
@@ -278,6 +406,8 @@ pub struct CompanionState {
 
 impl CompanionState {
     fn from_deps(deps: Arc<AppDeps>, handle: Option<AppHandle<CompanionState>>) -> Self {
+        // Parachute: one speaker for the interface sounds and the recorded lines.
+        let speaker = std::sync::Arc::new(crate::sound::Speaker::start());
         let cfg = deps.config.read().clone();
         let stride = cfg.voice.steer_word_stride;
         Self {
@@ -304,6 +434,9 @@ impl CompanionState {
             local_models: local::discover(),
             local_testing: None,
             local_note: None,
+            sounds: Some(Sounds::new(crate::sound::Manners::new(speaker.clone()))),
+            spoken: None,
+            speaker: Some(speaker),
             network_checking: false,
             network_summary: None,
             preview_startup: None,
@@ -450,6 +583,9 @@ impl CompanionState {
             local_models: Vec::new(),
             local_testing: None,
             local_note: None,
+            sounds: None,
+            spoken: None,
+            speaker: None,
             network_checking: false,
             network_summary: Some("Online · 24 ms".into()),
             preview_startup: None,
@@ -1321,7 +1457,7 @@ fn mono_style(size: f32) -> TextStyle {
 }
 
 fn companion_kit() -> Kit {
-    let mut k = rune_theme_opencode::kit(true).clone();
+    let mut k = rune_theme_opencode::kit(pal().dark).clone();
     let ty = &mut k.ty;
     for style in [&mut ty.ui, &mut ty.ui_medium, &mut ty.ui_compact, &mut ty.small,
         &mut ty.small_medium, &mut ty.body, &mut ty.body_medium, &mut ty.text_small,
@@ -1334,15 +1470,15 @@ fn companion_kit() -> Kit {
     k.c.layer_01 = bg_surface();
     k.c.layer_02 = bg_elevated();
     k.c.layer_03 = bg_hover();
-    k.c.layer_04 = flat(crate::theme::Token(0x32323c, 255));
+    k.c.layer_04 = if pal().dark { flat(crate::theme::Token(0x32323c, 255)) } else { flat(crate::theme::Token(0xd5d6e2, 255)) };
     k.c.bg_button_neutral = bg_elevated();
     k.c.bg_contrast = accent();
-    k.c.text_contrast = crate::theme::ON_ACTION.color();
-    k.c.icon_contrast = crate::theme::ON_ACTION.color();
+    k.c.text_contrast = pal().on_action.color();
+    k.c.icon_contrast = pal().on_action.color();
     k.c.border_muted = border_subtle();
     k.c.border_base = border_subtle();
     k.c.border_strong = border_strong();
-    k.c.border_focus = crate::theme::FOCUS.color();
+    k.c.border_focus = pal().focus.color();
     k.c.text_base = text_primary();
     k.c.text_muted = text_muted();
     k.c.text_faint = text_dim();
@@ -1498,7 +1634,7 @@ fn build_custom_titlebar(s: &CompanionState) -> El {
             .border(1.0, text_primary().alpha(0.55))
             .child(
                 text("Recording shortcut · Press keys (Esc to cancel)")
-                    .font(inter_style(10.5, 500.0).lh(13.0))
+                    .font(inter_style(13., 500.0).lh(18.))
                     .color(text_primary()),
             )
     } else {
@@ -1522,7 +1658,7 @@ fn build_custom_titlebar(s: &CompanionState) -> El {
             .child(icon(&ICON_STOP, 11.).color(warning_color()))
             .child(
                 text("Stop")
-                    .font(inter_style(12., 560.).lh(15.))
+                    .font(inter_style(13., 560.).lh(18.))
                     .color(warning_color()),
             )
     } else {
@@ -1579,7 +1715,7 @@ fn speech_model_banner(s: &CompanionState, k: &Kit) -> Option<El> {
             .gap(12.0)
             .child(
                 text(format!("Installing {model} · {p}%"))
-                    .font(inter_style(12.0, 500.0).lh(15.0))
+                    .font(inter_style(13., 500.0).lh(18.))
                     .color(text_primary()),
             )
             .child(
@@ -1604,7 +1740,7 @@ fn speech_model_banner(s: &CompanionState, k: &Kit) -> Option<El> {
                     .gap(2.0)
                     .child(
                         text(format!("{model} voice model not installed"))
-                            .font(inter_style(12.5, 600.0).lh(16.0))
+                            .font(inter_style(13., 600.0).lh(18.))
                             .color(text_primary()),
                     )
                     .child(
@@ -1614,7 +1750,7 @@ fn speech_model_banner(s: &CompanionState, k: &Kit) -> Option<El> {
                                 .unwrap_or_else(|| format!("{} speech recognition on this computer ({} MB).",
                                     s.speech_model.language_summary(), crate::install::download_mb(s.speech_model, true))),
                         )
-                        .font(inter_style(11.5, 400.0).lh(15.0))
+                        .font(inter_style(13., 400.0).lh(18.))
                         .color(text_muted())
                         .truncate(),
                     ),
@@ -1655,7 +1791,7 @@ fn startup_notice(provider: &ProviderKind, (width, height): (f32, f32)) -> El {
         .child(text(title.clone()).truncate().font(inter_style(13.5, 560.).lh(18.)).color(text_primary()));
     if !compact {
         copy = copy.child(text("The first launch can take a few seconds.")
-            .truncate().font(inter_style(12.5, 430.).lh(17.)).color(text_muted()));
+            .truncate().font(inter_style(13., 430.).lh(17.)).color(text_muted()));
     }
     row().key("cli-startup").role("status").label(title)
         .pin(None, None, Some(inset), Some(inset))
@@ -1669,7 +1805,17 @@ fn startup_notice(provider: &ProviderKind, (width, height): (f32, f32)) -> El {
 }
 
 pub fn view(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
+    // Parachute: Light, Dark or the computer's own, chosen in Settings. Set before anything draws.
+    crate::theme::use_palette(crate::theme::palette(s.cfg_snapshot.appearance, cx.system_dark()));
     let k = companion_kit();
+    // Parachute: Pause motion holds everything still. Off leaves the computer's own setting alone.
+    if s.cfg_snapshot.pause_motion {
+        cx.reduced_motion(true);
+    }
+    // Parachute: one soft sound for what just changed.
+    if let Some(sounds) = &s.sounds {
+        sounds.look(s.seen(), s.cfg_snapshot.sound);
+    }
 
     let layout = layout::Layout::new(cx.window_size());
     let root = col().w_full().h_full();
@@ -1755,7 +1901,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
             .child(text(s.cfg_snapshot.model_effort_label()).truncate()
                 .font(inter_style(13.5, 550.).lh(17.)).color(text_primary()))
             .child(text(s.cfg_snapshot.provider.short_name()).truncate()
-                .font(inter_style(12., 450.).lh(16.)).color(text_dim())))
+                .font(inter_style(13., 450.).lh(18.)).color(text_dim())))
         .child(icon(&ICON_NEXT, 14.).color(text_dim()));
 
     let nav_item = |label: &'static str, ic: &'static Icon, tab: ActiveTab, key: &'static str| {
@@ -1831,7 +1977,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
                     .child(text(run.goal.clone()).truncate().font(inter_style(13.5, 500.).lh(18.))
                         .color(if selected { text_primary() } else { text_muted() }))
                     .child(text(format!("{label}  ·  {duration}")).truncate()
-                        .font(inter_style(12., 420.).lh(16.)).color(text_dim()))),
+                        .font(inter_style(13., 420.).lh(18.)).color(text_dim()))),
         );
     }
 
@@ -1850,7 +1996,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
         .child(el().grow(1.))
         .child(row().px(7.).py(4.).radius(6.).shrink().min_w(0.)
             .fill(text_primary().alpha(0.055)).border(1., text_primary().alpha(0.08))
-            .child(text(shortcut).font(inter_style(11.5, 500.).lh(14.)).truncate()
+            .child(text(shortcut).font(inter_style(13., 500.).lh(18.)).truncate()
                 .color(if s.recording_hotkey { accent() } else { text_muted() })));
 
     let ultra_button = ultra_shortcut(s, k, "sidebar-ultra-fast").w_full();
@@ -1874,7 +2020,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
         .child(brand)
         .child(nav)
         .child(text("Recent activity").px(23.).pt(24.).pb(9.)
-            .font(inter_style(12.5, 520.).lh(17.)).color(text_dim()))
+            .font(inter_style(13., 520.).lh(17.)).color(text_dim()))
         .child(
             runs_list
                 .px(12.)
@@ -1993,7 +2139,7 @@ fn composer(s: &CompanionState, k: &Kit, stack: bool) -> El {
                 .border(1., border_strong())
                 .child(
                     text(badge.to_string())
-                        .font(inter_style(11.5, 650.))
+                        .font(inter_style(13., 650.))
                         .color(warning_color()),
                 )
                 .child(
@@ -2001,7 +2147,7 @@ fn composer(s: &CompanionState, k: &Kit, stack: bool) -> El {
                         .grow(1.)
                         .shrink()
                         .min_w(0.)
-                        .font(inter_style(12., 450.))
+                        .font(inter_style(13., 450.))
                         .color(text_muted())
                         .truncate(),
                 ),
@@ -2024,7 +2170,7 @@ fn composer(s: &CompanionState, k: &Kit, stack: bool) -> El {
                         .grow(1.)
                         .shrink()
                         .min_w(0.)
-                        .font(inter_style(11.8, 550.))
+                        .font(inter_style(13., 550.))
                         .color(text_muted())
                         .truncate(),
                 )
@@ -2128,7 +2274,7 @@ fn build_timeline_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
             let mut title = row().w_full().items_center().gap(10.)
                 .child(text(label).font(inter_style(13., 530.).lh(18.)).color(tone));
             if let Some(ms) = ev.duration_ms {
-                title = title.child(text(format!("{ms} ms")).font(inter_style(12., 420.)).color(text_dim()));
+                title = title.child(text(format!("{ms} ms")).font(inter_style(13., 420.)).color(text_dim()));
             }
             let marker = col().w(14.).items_center().gap(5.).pt(3.)
                 .child(el().size(12., 12.).radius(6.).fill(tone.alpha(0.13)).center()
@@ -2191,7 +2337,7 @@ fn build_timeline_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
                             Some(ms) => format!("{} ms  ·  {}", ms, time_str),
                             None => time_str,
                         })
-                        .font(inter_style(11.0, 400.0).lh(14.0))
+                        .font(inter_style(13., 400.0).lh(18.))
                         .color(text_dim()),
                     )
                     .child(
@@ -2590,7 +2736,7 @@ fn model_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
                 .gap(12.0)
                 .child(
                     text(format!("Installing Dive Reflex 0.6B · {p}%"))
-                        .font(inter_style(12.5, 500.0).lh(16.0))
+                        .font(inter_style(13., 500.0).lh(18.))
                         .color(text_primary()),
                 )
                 .child(
@@ -2621,12 +2767,12 @@ fn model_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
                         .gap(2.0)
                         .child(
                             text("Dive Reflex 0.6B")
-                                .font(inter_style(12.5, 500.0).lh(16.0))
+                                .font(inter_style(13., 500.0).lh(18.))
                                 .color(text_primary()),
                         )
                         .child(
                             text(sub)
-                                .font(inter_style(11.5, 400.0).lh(15.0))
+                                .font(inter_style(13., 400.0).lh(18.))
                                 .color(text_muted())
                                 .wrap(),
                         ),
@@ -2661,7 +2807,7 @@ fn model_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
                 .gap(12.0)
                 .child(
                     text(format!("Installing OneJev-0.8B (Vision + Text) · {p}%"))
-                        .font(inter_style(12.5, 500.0).lh(16.0))
+                        .font(inter_style(13., 500.0).lh(18.))
                         .color(text_primary()),
                 )
                 .child(
@@ -2692,12 +2838,12 @@ fn model_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
                         .gap(2.0)
                         .child(
                             text("OneJev 0.8B")
-                                .font(inter_style(12.5, 500.0).lh(16.0))
+                                .font(inter_style(13., 500.0).lh(18.))
                                 .color(text_primary()),
                         )
                         .child(
                             text(sub)
-                                .font(inter_style(11.5, 400.0).lh(15.0))
+                                .font(inter_style(13., 400.0).lh(18.))
                                 .color(text_muted())
                                 .wrap(),
                         ),
@@ -2749,7 +2895,7 @@ fn model_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
                     .gap(12.0)
                     .child(
                         text(format!("Installing Dive Vision 0.8B · {p}%"))
-                            .font(inter_style(12.5, 500.0).lh(16.0))
+                            .font(inter_style(13., 500.0).lh(18.))
                             .color(text_primary()),
                     )
                     .child(
@@ -2780,12 +2926,12 @@ fn model_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
                             .gap(2.0)
                             .child(
                                 text("Dive Vision 0.8B (Unified)")
-                                    .font(inter_style(12.5, 500.0).lh(16.0))
+                                    .font(inter_style(13., 500.0).lh(18.))
                                     .color(text_primary()),
                             )
                             .child(
                                 text(sub)
-                                    .font(inter_style(11.5, 400.0).lh(15.0))
+                                    .font(inter_style(13., 400.0).lh(18.))
                                     .color(text_muted())
                                     .wrap(),
                             ),
@@ -3006,7 +3152,7 @@ fn provider_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
         let detail = format!("{}  ·  {} model{}", p.protocol, p.models.len(), if p.models.len() == 1 { "" } else { "s" });
         let summary = col().gap(4.)
             .child(text(name.clone()).truncate().help(name).font(inter_style(14., 520.)).color(text_primary()))
-            .child(text(detail).truncate().font(inter_style(12.5, 420.)).color(text_dim()));
+            .child(text(detail).truncate().font(inter_style(13., 420.)).color(text_dim()));
         let summary = if stack { summary.w_full() } else { summary.grow(1.).shrink().min_w(0.) };
         let actions = row().items_center().gap(12.).flex_wrap()
             .child(pill_badge(status, color)).child(accounts::controls(s, p, k, "roster"));
@@ -3063,7 +3209,7 @@ fn voice_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
                     .gap(10.0)
                     .child(
                         text("Sound from this Mac is left out. To leave out other people and noise, start listening and choose Voice Isolation.")
-                            .font(inter_style(12.0, 400.0).lh(15.0))
+                            .font(inter_style(13., 400.0).lh(18.))
                             .color(text_muted()),
                     )
                     .child(
@@ -3164,12 +3310,12 @@ fn voice_settings(s: &CompanionState, k: &Kit, stack: bool, overlays: &mut Vec<E
                             .gap(2.0)
                             .child(
                                 text("Unload speech model when idle")
-                                    .font(inter_style(13.0, 500.0).lh(16.0))
+                                    .font(inter_style(13.0, 500.0).lh(18.))
                                     .color(text_primary()),
                             )
                             .child(
                                 text("Free memory after a pause. The shortcut reloads the model.")
-                                    .font(inter_style(11.5, 400.0).lh(15.0))
+                                    .font(inter_style(13., 400.0).lh(18.))
                                     .color(text_dim())
                                     .wrap(),
                             ),
@@ -3236,12 +3382,12 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                             .gap(2.0)
                             .child(
                                 text("Notch style")
-                                    .font(inter_style(13.0, 500.0).lh(16.0))
+                                    .font(inter_style(13.0, 500.0).lh(18.))
                                     .color(text_primary()),
                             )
                             .child(
                                 text("Choose how much detail to show. Click the notch to switch views.")
-                                    .font(inter_style(11.5, 400.0).lh(15.0))
+                                    .font(inter_style(13., 400.0).lh(18.))
                                     .color(text_dim())
                                     .wrap(),
                             ),
@@ -3308,9 +3454,9 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                 },
                 k,
             ))
-            .child(toggle_row(
-                if cfg!(target_os = "linux") { "Start at login" } else { "Start with Windows" },
-                if cfg!(target_os = "linux") { "Launch quietly in the background (notch + tray) when you sign in." } else { "Launch quietly in the background (notch + tray) when you sign in to Windows." },
+            .child(if cfg!(target_os = "macos") { el() } else { toggle_row(
+                startup_words().0,
+                startup_words().1,
                 s.cfg_snapshot.launch_at_startup,
                 "sw-launch-startup",
                 |s: &mut CompanionState| {
@@ -3320,9 +3466,9 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                             s.cfg_snapshot.launch_at_startup = next;
                             s.commit_config(true);
                             s.toast = Some(if next {
-                                (if cfg!(target_os = "linux") { "Will launch quietly in the background at login" } else { "Will launch quietly in the background when Windows starts" }).into()
+                                startup_words().2.into()
                             } else {
-                                (if cfg!(target_os = "linux") { "Removed from startup" } else { "Removed from Windows startup" }).into()
+                                startup_words().3.into()
                             });
                         }
                         Err(e) => {
@@ -3331,7 +3477,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                     }
                 },
                 k,
-            )),
+            ) }),
     );
     let tasks = section_card("Task execution", col().w_full().gap(10.)
             .child(toggle_row("Live typing", "Start after three words while typing", s.live_word_steer,
@@ -3382,7 +3528,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
             ))
             .child(toggle_row(
                 "Pointer-independent mode",
-                if cfg!(target_os = "linux") { "Use accessible controls or independent touch taps on Hyprland. Block gestures that need your mouse." } else { "Never move the real Windows cursor; explain if a gesture needs foreground pointer." },
+                if cfg!(target_os = "linux") { "Use accessible controls or independent touch taps on Hyprland. Block gestures that need your mouse." } else { if cfg!(windows) { "Never move the real Windows cursor; explain if a gesture needs foreground pointer." } else { "Never move your pointer. Parachute says so when a gesture needs it." } },
                 s.cfg_snapshot.pointer_independent_mode,
                 "sw-ptr-indep",
                 |s: &mut CompanionState| {
@@ -3428,7 +3574,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                                 .or_else(|| s.live_status.network_badge.clone())
                                 .unwrap_or_else(|| "Internet health · ready to check".into()),
                         )
-                        .font(inter_style(11.5, 450.0).lh(15.0))
+                        .font(inter_style(13., 450.0).lh(18.))
                         .color(if s.live_status.network_badge.is_some() {
                             warning_color()
                         } else {
@@ -3483,12 +3629,12 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                             .gap(2.0)
                             .child(
                                 text("Saved memory & history")
-                                    .font(inter_style(13.0, 500.0).lh(16.0))
+                                    .font(inter_style(13.0, 500.0).lh(18.))
                                     .color(text_primary()),
                             )
                             .child(
                                 text("Wipe local scratchpad, long-term memory, recent tabs, and session logs, and start a fresh context.")
-                                    .font(inter_style(11.5, 400.0).lh(15.0))
+                                    .font(inter_style(13., 400.0).lh(18.))
                                     .color(text_dim())
                                     .wrap(),
                             ),
@@ -3512,7 +3658,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                             .gap(2.0)
                             .child(
                                 text("Microphone shortcut")
-                                    .font(inter_style(13.0, 500.0).lh(16.0))
+                                    .font(inter_style(13.0, 500.0).lh(18.))
                                     .color(text_primary()),
                             )
                             .child(
@@ -3529,7 +3675,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                                             }
                                         }),
                                 )
-                                .font(inter_style(11.5, 400.0).lh(15.0))
+                                .font(inter_style(13., 400.0).lh(18.))
                                 .color(text_dim()),
                             ),
                     )
@@ -3561,7 +3707,51 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                     ),
             ),
     );
-    col().w_full().gap(16.).child(appearance).child(tasks).child(safety).child(other)
+    let appearance_idx = match s.cfg_snapshot.appearance {
+        crate::theme::Appearance::Light => 0,
+        crate::theme::Appearance::Dark => 1,
+        crate::theme::Appearance::System => 2,
+    };
+    let motion_and_sound = section_card("Appearance, motion and sound", col().w_full().gap(10.)
+            .child(row().w_full().py(6.).items_center().justify_between().gap(18.)
+                .child(col().grow(1.).shrink().min_w(0.).gap(4.)
+                    .child(text("Appearance").w_full().wrap().font(inter_style(14., 510.).lh(19.)).color(text_primary()))
+                    .child(text("System follows your computer, also when it changes while Parachute is open.").w_full().wrap()
+                        .font(inter_style(13., 420.).lh(18.)).color(text_dim())))
+                .child(SegmentedControl::new(&["Light", "Dark", "System"], Some(appearance_idx))
+                    .key("seg-appearance")
+                    .fit()
+                    .on_pick(|s: &mut CompanionState, idx: usize, _| {
+                        s.choose_appearance(match idx {
+                            0 => crate::theme::Appearance::Light,
+                            1 => crate::theme::Appearance::Dark,
+                            _ => crate::theme::Appearance::System,
+                        });
+                    })
+                    .build(k)))
+            .child(toggle_row(
+                "Pause motion",
+                "Hold Parachute’s windows still. When off, Parachute follows your computer’s motion setting.",
+                s.cfg_snapshot.pause_motion,
+                "sw-pause-motion",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.pause_motion = !s.cfg_snapshot.pause_motion;
+                    s.commit_config(true);
+                },
+                k,
+            ))
+            .child(toggle_row(
+                "Sound",
+                "Soft sounds for a press, a switch and a result. Nothing plays before your first action.",
+                s.cfg_snapshot.sound,
+                "sw-sound",
+                |s: &mut CompanionState| {
+                    s.cfg_snapshot.sound = !s.cfg_snapshot.sound;
+                    s.commit_config(true);
+                },
+                k,
+            )));
+    col().w_full().gap(16.).child(appearance).child(motion_and_sound).child(tasks).child(safety).child(other)
 }
 
 fn build_tests_pane(s: &CompanionState, k: &Kit) -> El {
@@ -3580,7 +3770,7 @@ fn build_tests_pane(s: &CompanionState, k: &Kit) -> El {
                 )
                 .child(
                     text("Sandbox tests use a temporary window. Live tests control your desktop.")
-                        .font(inter_style(12.5, 400.0).lh(17.0))
+                        .font(inter_style(13., 400.0).lh(17.0))
                         .color(text_muted()),
                 ),
         )
@@ -3685,7 +3875,7 @@ fn build_tests_pane(s: &CompanionState, k: &Kit) -> El {
     if s.test_results.is_empty() {
         results_col = results_col.child(
             text("Your results will appear here.")
-                .font(inter_style(12.5, 400.0).lh(17.0))
+                .font(inter_style(13., 400.0).lh(17.0))
                 .color(text_dim())
                 .py(10.0),
         );
@@ -3707,7 +3897,7 @@ fn build_tests_pane(s: &CompanionState, k: &Kit) -> El {
                 )
                 .child(
                     text(format!("{:?} · {} steps · {} ms", r.mode, r.steps, r.duration_ms))
-                        .font(inter_style(11.0, 400.0).lh(14.0))
+                        .font(inter_style(13., 400.0).lh(18.))
                         .color(text_muted()),
                 );
             if let Some(ref rid) = r.run_id {
@@ -3738,7 +3928,7 @@ fn build_tests_pane(s: &CompanionState, k: &Kit) -> El {
                     .child(row_top)
                     .child(
                         text(r.details.clone())
-                            .font(inter_style(11.5, 400.0).lh(16.0))
+                            .font(inter_style(13., 400.0).lh(18.))
                             .color(text_muted())
                             .wrap(),
                     ),
@@ -3773,7 +3963,7 @@ fn field_label(label: &str) -> El {
 
 fn pill_badge(label: &str, color: Color) -> El {
     row().px(8.).py(4.).radius(6.).fill(color.alpha(0.08))
-        .child(text(label.to_owned()).font(inter_style(12., 510.).lh(15.)).color(color))
+        .child(text(label.to_owned()).font(inter_style(13., 510.).lh(18.)).color(color))
 }
 
 fn code_block(content: &str, color: Color) -> El {
@@ -3794,7 +3984,7 @@ fn toggle_row(
             .child(text(title.to_owned()).w_full().wrap()
                 .font(inter_style(14., 510.).lh(19.)).color(text_primary()))
             .child(text(subtitle.to_owned()).w_full().wrap()
-                .font(inter_style(12.5, 420.).lh(18.)).color(text_dim())))
+                .font(inter_style(13., 420.).lh(18.)).color(text_dim())))
         .child(Switch::new(checked).key(key).label(title).hide_label()
             .track_on_color(brand_accent()).on_toggle(on_toggle).build(k))
 }
@@ -3921,7 +4111,7 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
 
     let status_el = if let Some((ok, ref msg)) = s.byok_test_status {
         text(msg.clone())
-            .font(inter_style(12.5, 500.).lh(17.))
+            .font(inter_style(13., 500.).lh(17.))
             .color(if ok { success_color() } else { warning_color() })
             .truncate()
             .grow(1.0)
@@ -3970,7 +4160,7 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
                 ),
         )
         .child(match address_note {
-            Some(note) => text(note).w_full().wrap().font(inter_style(12.5, 500.).lh(17.)).color(warning_color()),
+            Some(note) => text(note).w_full().wrap().font(inter_style(13., 500.).lh(17.)).color(warning_color()),
             None => el(),
         })
         .child(if kind == ProviderKind::OpenAiByok {
@@ -3994,7 +4184,7 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
                         })
                         .child(
                             text(label)
-                                .font(inter_style(11.0, if active { 600.0 } else { 400.0 }).lh(14.0))
+                                .font(inter_style(13., if active { 600.0 } else { 400.0 }).lh(18.))
                                 .color(if active { text_primary() } else { text_muted() }),
                         ),
                 );
@@ -4346,6 +4536,14 @@ pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> any
 
     let mut state = CompanionState::preview_demo();
     state.tab = tab;
+    // Parachute: "light-<screen>" draws any screen in the Light appearance.
+    let (light, screen) = match screen.strip_prefix("light-") {
+        Some(rest) => (true, rest),
+        None => (false, screen),
+    };
+    if light {
+        state.cfg_snapshot.appearance = crate::theme::Appearance::Light;
+    }
     match screen {
         "welcome" => state.setup_page = Some(0),
         "setup" => {state.setup_page = Some(1); state.voice_ui.ready = false; state.voice_ui.listening = false;}
@@ -4615,6 +4813,14 @@ mod tests {
         assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, parachute_core::COLLECTIVIQ_GATEWAY);
     }
 
+    /// This file's text up to its tests, with Windows line endings removed, so a test that reads
+    /// the source sees the same text on every system.
+    fn screens_source() -> String {
+        let source = include_str!("companion.rs").replace("\r\n", "\n");
+        let end = source.find("#[cfg(test)]\nmod tests").expect("the tests module");
+        source[..end].to_string()
+    }
+
     fn two_local_models() -> Vec<parachute_core::local_models::LocalModel> {
         let model = |id: &str, name: &str, sees| parachute_core::local_models::LocalModel {
             id: id.into(),
@@ -4736,8 +4942,7 @@ mod tests {
     /// indigo. Status colours come from the palette too. No stray colour is written in the screens.
     #[test]
     fn what_is_on_or_selected_is_indigo_and_no_stray_colour_is_left() {
-        let source = include_str!("companion.rs");
-        let screens = &source[..source.find("#[cfg(test)]\nmod tests").expect("the tests module")];
+        let screens = screens_source();
         let palette_end = screens.find("fn run_color").expect("the palette comes first");
         let stray: Vec<&str> = screens[palette_end..]
             .lines()
@@ -4782,11 +4987,219 @@ mod tests {
     /// Setup headings are set in Zen Dots, and an address is set in the mono face.
     #[test]
     fn setup_headings_and_addresses_use_their_typefaces() {
-        let source = include_str!("companion.rs");
-        let screens = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
+        let screens = screens_source();
         assert!(screens.contains("let heading = |title: &str| wrap(text(title.to_owned())\n        .font(display_style("), "the setup heading is not in the display face");
         let local = include_str!("companion/local.rs");
         assert!(local.contains("mono_style("), "a server address is not in the mono face");
+    }
+
+    /// Settings, Controls, Appearance: Light, Dark and System. The choice is remembered, every
+    /// colour follows it, and System follows the computer (DESIGN.md, Color).
+    #[test]
+    fn appearance_offers_light_dark_and_system_and_every_colour_follows() {
+        use crate::theme::{Appearance, DARK, LIGHT};
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 2;
+        assert_eq!(state.cfg_snapshot.appearance, Appearance::Dark, "the app starts as it always was");
+        let mut rt = preview_runtime(state, (1140., 1400.), 1.);
+        rt.frame(0.);
+        assert!(rt.find_by_role("text", "Appearance").is_ok());
+        assert!(rt.find("seg-appearance").is_some());
+        assert_eq!(text_primary(), DARK.text.color());
+
+        rt.update(|s, _| s.choose_appearance(Appearance::Light));
+        rt.frame(0.1);
+        assert_eq!(rt.state.cfg_snapshot.appearance, Appearance::Light);
+        assert_eq!(text_primary(), LIGHT.text.color());
+        assert_eq!(bg_void(), LIGHT.page.color());
+        assert_eq!(bg_surface(), LIGHT.surface_solid.color());
+        assert_eq!(accent(), LIGHT.action.color(), "the main button is indigo in Light");
+        assert_eq!(brand_accent(), LIGHT.accent.color());
+        assert_eq!(warning_color(), LIGHT.warn.color());
+        let k = companion_kit();
+        assert_eq!((k.c.page, k.c.text_base, k.c.bg_contrast, k.c.text_contrast),
+            (LIGHT.page.color(), LIGHT.text.color(), LIGHT.action.color(), LIGHT.on_action.color()));
+
+        // System follows the computer, in both directions.
+        rt.update(|s, _| s.choose_appearance(Appearance::System));
+        rt.set_system_dark(true);
+        rt.frame(0.2);
+        assert_eq!(text_primary(), DARK.text.color());
+        rt.set_system_dark(false);
+        rt.frame(0.3);
+        assert_eq!(text_primary(), LIGHT.text.color());
+
+        rt.update(|s, _| s.choose_appearance(Appearance::Dark));
+        rt.frame(0.4);
+        assert_eq!((text_primary(), bg_void()), (DARK.text.color(), DARK.page.color()));
+    }
+
+    /// The four recorded lines: only an explicit change to Light or Dark speaks, with its exact
+    /// words shown as well. System, startup and Sound off are silent (DESIGN.md, Accessibility).
+    #[test]
+    fn choosing_light_or_dark_speaks_its_line_and_system_does_not() {
+        use crate::theme::Appearance;
+        let mut state = CompanionState::preview_demo();
+        assert_eq!(state.spoken_for_test(), None, "a line was queued at startup");
+        state.choose_appearance(Appearance::Light);
+        assert_eq!(state.spoken_for_test(), Some(crate::sound::Spoken::Light));
+        assert_eq!(state.toast.as_deref(), Some("Light Mode Activated"));
+        state.choose_appearance(Appearance::Dark);
+        assert_eq!(state.spoken_for_test(), Some(crate::sound::Spoken::Dark));
+        assert_eq!(state.toast.as_deref(), Some("Dark Mode Activated"));
+        // Choosing what is already chosen says nothing again.
+        state.choose_appearance(Appearance::Dark);
+        assert_eq!(state.spoken_for_test(), None);
+        // System has no spoken line.
+        state.choose_appearance(Appearance::System);
+        assert_eq!(state.spoken_for_test(), None);
+        // With Sound off the words are still shown, and nothing is spoken.
+        state.cfg_snapshot.sound = false;
+        state.choose_appearance(Appearance::Light);
+        assert_eq!(state.spoken_for_test(), None);
+        assert_eq!(state.toast.as_deref(), Some("Light Mode Activated"));
+    }
+
+    /// DESIGN.md rule 11: nothing smaller than 13 px. Every text size in the screens is written
+    /// as inter_style(size, …), display_style(size) or mono_style(size).
+    #[test]
+    fn no_words_in_the_window_are_smaller_than_13_px() {
+        let mut small = Vec::new();
+        for (file, source) in [("companion.rs", screens_source()), ("companion/local.rs", include_str!("companion/local.rs").replace("\r\n", "\n")),
+            ("companion/accounts.rs", include_str!("companion/accounts.rs").replace("\r\n", "\n")),
+            ("companion/jev.rs", include_str!("companion/jev.rs").replace("\r\n", "\n")),
+            ("companion/layout.rs", include_str!("companion/layout.rs").replace("\r\n", "\n"))] {
+            for call in ["inter_style(", "display_style(", "mono_style("] {
+                for (at, _) in source.match_indices(call) {
+                    let rest = &source[at + call.len()..];
+                    let number: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+                    // A size computed at run time (a variable, an `if`) is checked where it is set.
+                    let Ok(size) = number.trim_end_matches('.').parse::<f32>() else { continue };
+                    if size < crate::theme::SMALLEST_TEXT {
+                        let line = source[..at].matches('\n').count() + 1;
+                        small.push(format!("{file}:{line} {call}{number}"));
+                    }
+                }
+            }
+        }
+        assert!(small.is_empty(), "{} places under 13 px: {small:#?}", small.len());
+    }
+
+    /// DESIGN.md, Words: "Use the names people see." A Mac is never told about Windows, and a
+    /// switch that can do nothing on this system is not offered (rule 2: never a dead end).
+    #[test]
+    fn a_mac_is_not_told_about_windows_and_is_not_offered_a_switch_that_does_nothing() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 2;
+        let mut rt = preview_runtime(state, (1140., 2600.), 1.);
+        rt.frame(0.);
+        if cfg!(target_os = "macos") {
+            assert!(rt.find("sw-launch-startup").is_none(), "a switch that does nothing on a Mac is offered");
+            assert!(rt.find_by_role("text", "Start with Windows").is_err());
+            assert!(rt.find_by_role("text", "Never move the real Windows cursor; explain if a gesture needs foreground pointer.").is_err());
+        } else {
+            assert!(rt.find("sw-launch-startup").is_some());
+        }
+        // The words for this system, wherever the switch is offered.
+        assert_eq!(startup_words().0, if cfg!(windows) { "Start with Windows" } else { "Start at login" });
+        assert!(!startup_words().1.contains("Windows") || cfg!(windows));
+    }
+
+    /// Stands in for the speaker in screen tests: remembers how many samples each sound had.
+    #[derive(Default)]
+    struct Heard(std::sync::Mutex<Vec<usize>>);
+    impl crate::sound::Output for Heard {
+        fn play(&self, samples: std::sync::Arc<[f32]>) {
+            self.0.lock().unwrap().push(samples.len());
+        }
+    }
+    fn length_of(sound: crate::sound::Sound) -> usize {
+        crate::sound::render(sound).len()
+    }
+
+    /// The screens make their sounds: a switch or a tab is a toggle, a result is a success or an
+    /// error, and nothing sounds before the first action or with Sound off.
+    #[test]
+    fn the_screens_make_one_soft_sound_per_change() {
+        use crate::sound::Sound;
+        let speaker = std::sync::Arc::new(Heard::default());
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 2;
+        state.sounds = Some(Sounds::new(crate::sound::Manners::new(speaker.clone())));
+        let mut rt = preview_runtime(state, (1140., 1400.), 1.);
+        let heard = || speaker.0.lock().unwrap().clone();
+        // Each frame happens at the second it is given, for the sound spacing rules too.
+        macro_rules! frame {
+            ($rt:expr, $seconds:expr) => {{
+                let ms = ($seconds * 1000.0) as u64;
+                $rt.state.sounds.as_ref().unwrap().test_ms.store(ms, std::sync::atomic::Ordering::Relaxed);
+                $rt.frame($seconds);
+            }};
+        }
+        // The app opens and draws itself: silent.
+        frame!(rt, 0.0);
+        frame!(rt, 0.2);
+        assert_eq!(heard(), Vec::<usize>::new(), "a sound played before any action");
+
+        // A switch: toggle.
+        rt.click("sw-pause-motion");
+        frame!(rt, 1.0);
+        assert_eq!(heard(), [length_of(Sound::Toggle)]);
+        // A tab: toggle.
+        rt.click("settings-page-0");
+        frame!(rt, 2.0);
+        assert_eq!(heard().len(), 2);
+        // A result arriving: an error, then a success.
+        rt.update(|s, _| s.byok_test_status = Some((false, "The server refused the key.".into())));
+        frame!(rt, 3.0);
+        rt.update(|s, _| s.byok_test_status = Some((true, "Connected · 120ms".into())));
+        frame!(rt, 4.0);
+        assert_eq!(heard()[2..], [length_of(Sound::Error), length_of(Sound::Success)]);
+        // The same result staying on screen: nothing more.
+        frame!(rt, 5.0);
+        frame!(rt, 6.0);
+        assert_eq!(heard().len(), 4);
+
+        // Sound switched off: the switch itself is the last thing heard.
+        rt.update(|s, _| s.settings_page = 2);
+        frame!(rt, 7.0);
+        let before = heard().len();
+        rt.click("sw-sound");
+        frame!(rt, 8.0);
+        rt.click("sw-pause-motion");
+        frame!(rt, 9.0);
+        rt.update(|s, _| s.byok_test_status = Some((false, "Again.".into())));
+        frame!(rt, 10.0);
+        assert_eq!(heard().len(), before, "a sound played with Sound off");
+    }
+
+    /// Settings, Controls: Pause motion and Sound sit together, each a whole row that is a button
+    /// (DESIGN.md rule 8), and each changes its setting.
+    #[test]
+    fn pause_motion_and_sound_are_switches_in_settings() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 2;
+        let mut rt = preview_runtime(state, (1140., 1400.), 1.);
+        rt.frame(0.);
+        assert!(rt.find_by_role("text", "Pause motion").is_ok());
+        assert!(rt.find_by_role("text", "Hold Parachute’s windows still. When off, Parachute follows your computer’s motion setting.").is_ok());
+        assert!(rt.find_by_role("text", "Sound").is_ok());
+        assert!(rt.find_by_role("text", "Soft sounds for a press, a switch and a result. Nothing plays before your first action.").is_ok());
+        assert!(!rt.state.cfg_snapshot.pause_motion && rt.state.cfg_snapshot.sound);
+        rt.click("sw-pause-motion");
+        rt.frame(0.1);
+        rt.click("sw-sound");
+        rt.frame(0.2);
+        assert!(rt.state.cfg_snapshot.pause_motion && !rt.state.cfg_snapshot.sound);
+        // The toolkit is told, so every animation it runs stops too.
+        assert!(rt.reduced_motion(), "Pause motion did not reach the toolkit");
+        rt.click("sw-pause-motion");
+        rt.frame(0.3);
+        assert!(!rt.state.cfg_snapshot.pause_motion && !rt.reduced_motion());
     }
 
     /// AI-8: Parachute warns before using unencrypted HTTP on the network, and says why an address

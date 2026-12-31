@@ -16,6 +16,7 @@ pub mod trace;
 
 pub use app_command::AppCommand;
 pub use app_notes::{sanitize_note_line, AppNoteEntry, AppNotesStore};
+pub use config::Appearance;
 pub use config::{
     is_collectiviq_gateway, COLLECTIVIQ_GATEWAY,
     default_excluded_apps, find_moonshine_medium, is_excluded_app, moonshine_medium_installed,

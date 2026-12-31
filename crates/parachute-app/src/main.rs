@@ -3,6 +3,7 @@ mod dependencies;
 mod package;
 mod art;
 mod confirm;
+mod sound;
 mod theme;
 mod install;
 mod companion;
@@ -314,7 +315,8 @@ fn main() -> Result<()> {
         Commands::Snap { out, tab } => {
             if tab == "notch" { return notch::preview(&out); }
             if tab == "annotations" { return parachute_cursor::annotate::preview(&out); }
-            let t = match tab.to_ascii_lowercase().as_str() {
+            // "light-<screen>" names the same screen in the Light appearance.
+            let t = match tab.to_ascii_lowercase().trim_start_matches("light-") {
                 "models" => companion::ActiveTab::Models,
                 "tests" => companion::ActiveTab::Tests,
                 _ => companion::ActiveTab::Timeline,

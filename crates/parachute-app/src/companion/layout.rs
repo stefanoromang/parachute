@@ -126,7 +126,7 @@ pub fn navigation(s: &CompanionState) -> El {
             })
             .hover(bg_elevated())
             .press_scale(0.96)
-            .child(text(label).font(inter_style(12., 550.)).color(if active {
+            .child(text(label).font(inter_style(13., 550.)).color(if active {
                 text_primary()
             } else {
                 text_muted()
@@ -175,7 +175,7 @@ pub fn navigation(s: &CompanionState) -> El {
                 .min_w(0.)
                 .shrink()
                 .truncate()
-                .font(inter_style(11., 450.))
+                .font(inter_style(13., 450.))
                 .color(text_dim()),
         )
 }

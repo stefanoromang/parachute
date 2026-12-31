@@ -20,6 +20,7 @@ parachute-uia.workspace = true
 parachute-voice.workspace = true
 chrono.workspace = true
 clap.workspace = true
+cpal.workspace = true
 fontdue.workspace = true
 parking_lot.workspace = true
 rune.workspace = true

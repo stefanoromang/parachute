@@ -91,7 +91,7 @@ pub(super) fn panel(s: &CompanionState, k: &Kit) -> El {
                     .child(text(model.name.clone()).font(inter_style(13.5, 560.).lh(18.)).color(text_primary()).truncate())
                     .child(row().gap(6.).items_center().role("text").label(&about)
                         .child(field_label(&format!("{} ·", model.service)))
-                        .child(text(model.address.clone()).font(mono_style(12.5).lh(17.)).color(text_muted()).truncate())
+                        .child(text(model.address.clone()).font(mono_style(13.).lh(17.)).color(text_muted()).truncate())
                         .child(field_label(&format!("· {}", if model.sees { "takes pictures" } else { "pictures not listed" })))))
                 .child(Button::new(if testing { "Testing…" } else { "Use this model" })
                     .variant(ButtonVariant::Neutral)

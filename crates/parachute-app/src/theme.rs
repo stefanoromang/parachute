@@ -64,6 +64,120 @@ pub const GLOW: Token = Token(0xff4fa0, 0x80);
 /// The one soft shadow under a surface.
 pub const SHADOW: Token = Token(0x050508, 0xa6);
 
+pub use parachute_core::Appearance;
+
+/// One complete set of colours: every job a colour has, in one appearance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Palette {
+    pub dark: bool,
+    pub text: Token,
+    pub text_2: Token,
+    pub text_3: Token,
+    pub page: Token,
+    pub surface_top: Token,
+    pub surface_bottom: Token,
+    pub surface_solid: Token,
+    pub well: Token,
+    pub line: Token,
+    pub fill: Token,
+    pub fill_hover: Token,
+    pub action: Token,
+    pub action_hover: Token,
+    pub on_action: Token,
+    pub accent: Token,
+    pub on_accent: Token,
+    pub ice: Token,
+    pub focus: Token,
+    pub ok: Token,
+    pub warn: Token,
+    pub stop: Token,
+}
+
+pub const DARK: Palette = Palette {
+    dark: true,
+    text: TEXT,
+    text_2: TEXT_2,
+    text_3: TEXT_3,
+    page: PAGE,
+    surface_top: SURFACE_TOP,
+    surface_bottom: SURFACE_BOTTOM,
+    surface_solid: SURFACE_SOLID,
+    well: WELL,
+    line: LINE,
+    fill: FILL,
+    fill_hover: FILL_HOVER,
+    action: ACTION,
+    action_hover: ACTION_HOVER,
+    on_action: ON_ACTION,
+    accent: ACCENT,
+    on_accent: ON_ACCENT,
+    ice: ICE,
+    focus: FOCUS,
+    ok: OK,
+    warn: WARN,
+    stop: STOP,
+};
+
+/// The released Parachute's light palette (design/tokens.json, the `light` column). The page is
+/// this app's own, a step darker than a surface so cards read as raised.
+pub const LIGHT: Palette = Palette {
+    dark: false,
+    text: Token(0x15151f, 255),
+    text_2: Token(0x51515c, 255),
+    text_3: Token(0x60606b, 255),
+    page: Token(0xf5f5f9, 255),
+    surface_top: Token(0xffffff, 0xfa),
+    surface_bottom: Token(0xf5f5f9, 0xfc),
+    surface_solid: Token(0xfcfcfe, 255),
+    well: Token(0xeff0f4, 255),
+    line: Token(0xe2e2e8, 255),
+    fill: Token(0xececf2, 255),
+    fill_hover: Token(0xdedfea, 255),
+    action: Token(0x4b55d6, 255),
+    action_hover: Token(0x3840a0, 255),
+    on_action: Token(0xffffff, 255),
+    accent: ACCENT,
+    on_accent: ON_ACCENT,
+    ice: Token(0x4b55d6, 255),
+    focus: Token(0x4b55d6, 255),
+    ok: Token(0x146c46, 255),
+    warn: Token(0x835700, 255),
+    stop: Token(0xb42e39, 255),
+};
+
+/// The palette for the person's choice. `system_dark` is what the computer is set to.
+pub const fn palette(choice: Appearance, system_dark: bool) -> &'static Palette {
+    match choice {
+        Appearance::Light => &LIGHT,
+        Appearance::Dark => &DARK,
+        Appearance::System => {
+            if system_dark {
+                &DARK
+            } else {
+                &LIGHT
+            }
+        }
+    }
+}
+
+// The palette being drawn with. The screens ask for colours from hundreds of places that are not
+// handed the settings, so the view sets this once before it draws and they read it. It is kept per
+// thread: the app draws on one thread, and each test runs on its own, so tests can't disturb
+// each other.
+thread_local! {
+    static IN_USE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Draw with this palette from now on (on this thread).
+pub fn use_palette(palette: &Palette) {
+    IN_USE.with(|dark| dark.set(palette.dark));
+}
+
+/// The palette the screens are drawn with.
+pub fn current() -> &'static Palette {
+    if IN_USE.with(std::cell::Cell::get) { &DARK } else { &LIGHT }
+}
+
 // ── Corners: smaller as things nest ──
 pub const RADIUS_WINDOW: f32 = 24.;
 pub const RADIUS_SHEET: f32 = 22.;
@@ -167,4 +281,62 @@ mod tests {
         assert_eq!((RADIUS_CARD, RADIUS_TILE, RADIUS_CONTROL), (20., 14., 10.));
         assert!(SMALLEST_TEXT >= 13., "nothing smaller than 13 px");
     }
+
+    #[test]
+    fn the_light_palette_is_the_released_parachutes_and_is_readable_too() {
+        let l = LIGHT;
+        // design/tokens.json on main, light column.
+        assert_eq!(l.text, Token(0x15151f, 255));
+        assert_eq!(l.text_2, Token(0x51515c, 255));
+        assert_eq!(l.text_3, Token(0x60606b, 255));
+        assert_eq!(l.surface_solid, Token(0xfcfcfe, 255));
+        assert_eq!(l.well, Token(0xeff0f4, 255));
+        assert_eq!(l.line, Token(0xe2e2e8, 255));
+        assert_eq!((l.fill, l.fill_hover), (Token(0xececf2, 255), Token(0xdedfea, 255)));
+        // In Light the main button is CollectivIQ indigo with white on it.
+        assert_eq!((l.action, l.action_hover, l.on_action), (Token(0x4b55d6, 255), Token(0x3840a0, 255), Token(0xffffff, 255)));
+        assert_eq!(l.focus, Token(0x4b55d6, 255));
+        assert_eq!((l.ok, l.warn, l.stop), (Token(0x146c46, 255), Token(0x835700, 255), Token(0xb42e39, 255)));
+        // The accent is the same indigo in both, and Dark is unchanged.
+        assert_eq!(l.accent, DARK.accent);
+        assert_eq!((DARK.text, DARK.action, DARK.page), (TEXT, ACTION, PAGE));
+
+        for (name, text, surface, least) in [
+            ("text on a surface", l.text, l.surface_solid, 7.0),
+            ("supporting text on a surface", l.text_2, l.surface_solid, 4.5),
+            ("hints on a surface", l.text_3, l.surface_solid, 4.5),
+            ("text on the page", l.text, l.page, 7.0),
+            ("supporting text on the page", l.text_2, l.page, 4.5),
+            ("hints on the page", l.text_3, l.page, 4.5),
+            ("hints in a field", l.text_3, l.well, 4.5),
+            ("supporting text on a hovered row", l.text_2, l.fill_hover, 4.5),
+            ("white on the indigo button", l.on_action, l.action, 4.5),
+            ("white on indigo", l.on_accent, l.accent, 4.5),
+            ("warning words", l.warn, l.surface_solid, 4.5),
+            ("stop words", l.stop, l.surface_solid, 4.5),
+            ("warning words on the page", l.warn, l.page, 4.5),
+            ("done mark", l.ok, l.surface_solid, 3.0),
+        ] {
+            let got = contrast(text, surface, l.page);
+            assert!(got >= least, "light, {name}: {got:.2}:1 is under {least}:1");
+        }
+    }
+
+    #[test]
+    fn the_appearance_setting_picks_the_palette() {
+        assert_eq!(palette(Appearance::Dark, false), &DARK);
+        assert_eq!(palette(Appearance::Dark, true), &DARK);
+        assert_eq!(palette(Appearance::Light, false), &LIGHT);
+        assert_eq!(palette(Appearance::Light, true), &LIGHT);
+        // System follows the computer.
+        assert_eq!(palette(Appearance::System, true), &DARK);
+        assert_eq!(palette(Appearance::System, false), &LIGHT);
+        // An old settings file with no appearance starts Dark, as the app always was.
+        assert_eq!(Appearance::default(), Appearance::Dark);
+        for (text, want) in [("light", Appearance::Light), ("dark", Appearance::Dark), ("system", Appearance::System)] {
+            assert_eq!(serde_json::from_str::<Appearance>(&format!("\"{text}\"")).unwrap(), want);
+            assert_eq!(serde_json::to_string(&want).unwrap(), format!("\"{text}\""));
+        }
+    }
 }
+

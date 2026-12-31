@@ -2292,7 +2292,7 @@ mod parachute_look {
         assert!(left.0 > left.2 + 40, "the left of the expanded edge is not pink: {left:?}");
         assert!(right.2 > right.0 + 40, "the right of the expanded edge is not blue: {right:?}");
         // DESIGN.md rule 11: nothing smaller than 13 px. Sizes are written as `N * scale`.
-        let source = include_str!("notch.rs");
+        let source = include_str!("notch.rs").replace("\r\n", "\n");
         let painters = &source[source.find("fn paint_compact_notch").unwrap()..source.find("fn action_flash_holds").unwrap()];
         let mut small = Vec::new();
         for (i, _) in painters.match_indices("* scale") {

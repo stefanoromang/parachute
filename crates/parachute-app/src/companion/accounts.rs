@@ -338,7 +338,7 @@ pub(super) fn panel(s: &CompanionState, k: &Kit) -> El {
                         .child(
                             text(kind.short_name())
                                 .w(100.)
-                                .font(inter_style(12., 500.))
+                                .font(inter_style(13., 500.))
                                 .color(text_muted()),
                         )
                         .child(picker(s, k, kind, "provider")),

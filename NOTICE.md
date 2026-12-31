@@ -34,6 +34,10 @@ All four are under the SIL Open Font License 1.1, with their license files in `a
 
 Zen Dots, Bruno Ace and IBM Plex Mono are the Latin subsets from the CollectivIQ brand files, rewritten from WOFF2 to TTF with no change to their outlines. IBM Plex declares the Reserved Font Name "Plex".
 
+## Voice recordings
+
+The four spoken lines in `assets/voice/` ("Dark Mode Activated", "Light Mode Activated", "Downloading Data in PDF", "Downloading Data File") were generated for this project with the Kokoro-82M model (voice `af_heart`), which is under the Apache License 2.0. They belong with the CollectivIQ brand and are not covered by the MIT license.
+
 ## Libraries
 
 - **Rune** (the interface toolkit, pinned at `fe9b5cf`): MIT, Copyright (c) 2026 Anomaly.

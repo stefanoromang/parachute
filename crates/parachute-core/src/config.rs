@@ -210,6 +210,17 @@ fn default_true() -> bool {
     true
 }
 
+/// Which look the person chose. System follows the computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    Light,
+    /// The app was Dark only before this setting existed, so an old settings file stays Dark.
+    #[default]
+    Dark,
+    System,
+}
+
 /// CollectivIQ's gateway. It speaks the OpenAI chat API with pictures, and its address is fixed.
 pub const COLLECTIVIQ_GATEWAY: &str = "https://api.prod.collectiviq.ai/v1";
 
@@ -668,6 +679,16 @@ pub struct AppConfig {
     /// Parachute: the key store could not be read at start, so the keys here are not the saved ones.
     #[serde(skip)]
     pub keys_unread: bool,
+    /// Parachute (DESIGN.md, Motion): hold the app's windows still. Off follows the computer's own
+    /// motion setting, which is not necessarily animation.
+    #[serde(default)]
+    pub pause_motion: bool,
+    /// Parachute (DESIGN.md): soft interface sounds. On unless the person turns it off.
+    #[serde(default = "default_true")]
+    pub sound: bool,
+    /// Parachute (DESIGN.md, Color): Light, Dark or following the computer.
+    #[serde(default)]
+    pub appearance: Appearance,
     #[serde(default)]
     pub accounts: Vec<ProviderAccount>,
     #[serde(default)]
@@ -771,6 +792,9 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             keys_unread: false,
+            pause_motion: false,
+            sound: true,
+            appearance: Appearance::Dark,
             accounts: Vec::new(),
             default_models: Default::default(),
             // CollectivIQ is the recommended AI. Its address is fixed; the person adds a key and
@@ -1436,6 +1460,25 @@ mod collectiviq_rules {
         let mut on = serde_json::to_value(AppConfig::default()).unwrap();
         on["network_health_monitoring"] = serde_json::Value::Bool(true);
         assert!(serde_json::from_value::<AppConfig>(on).unwrap().network_health_monitoring);
+    }
+
+    /// DESIGN.md, Motion and Sound: Pause motion starts off and Sound starts on, an old settings
+    /// file without them reads the same way, and a person's choice is kept.
+    #[test]
+    fn pause_motion_starts_off_and_sound_starts_on_and_both_are_remembered() {
+        let fresh = AppConfig::default();
+        assert!(!fresh.pause_motion && fresh.sound);
+        let mut old = serde_json::to_value(&fresh).unwrap();
+        for key in ["pause_motion", "sound"] {
+            old.as_object_mut().unwrap().remove(key).expect("the field is saved");
+        }
+        let read: AppConfig = serde_json::from_value(old).unwrap();
+        assert!(!read.pause_motion && read.sound, "an older settings file changed the defaults");
+        let mut chosen = serde_json::to_value(&fresh).unwrap();
+        chosen["pause_motion"] = true.into();
+        chosen["sound"] = false.into();
+        let read: AppConfig = serde_json::from_value(chosen).unwrap();
+        assert!(read.pause_motion && !read.sound);
     }
 
     /// AI choices: a new install starts on CollectivIQ, with nothing to type but the key.
