@@ -115,6 +115,7 @@ pub fn navigation(s: &CompanionState) -> El {
             .key(key)
             .role("button")
             .label(label)
+            .focusable(true)
             .px(10.)
             .h(30.)
             .center()

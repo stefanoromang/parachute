@@ -68,6 +68,14 @@ const ANSWER_KEYS: &str = if cfg!(windows) {
     "Choose Allow or Deny. When the question opens, Enter and Esc both mean Deny."
 };
 
+/// When a soft tone plays. On Windows and Linux a question listens for a spoken answer, so it
+/// makes no sound there.
+const SOUND_WHEN: &str = if cfg!(target_os = "macos") {
+    "Sound plays a soft tone when a switch changes, a result arrives or Parachute asks a question."
+} else {
+    "Sound plays a soft tone when a switch changes or a result arrives. A question is silent, because it listens for your answer."
+};
+
 /// How a request is sent, with the name this system prints on the key.
 const SEND_KEY: &str = if cfg!(target_os = "macos") {
     "3. Type your request in Timeline and press Return."
@@ -114,7 +122,7 @@ const SECTIONS: [Section; 5] = [
             "In Settings → Controls, choose Light, Dark or System. System follows your computer.",
             "Pause motion holds this window and the bar still. The pointer then goes straight to each control.",
             "When Pause motion is off, this window follows your computer’s motion setting.",
-            "Sound plays a soft tone when a switch changes, a result arrives or Parachute asks a question.",
+            SOUND_WHEN,
             "Choosing Light or Dark says so aloud. Turn Sound off to silence both.",
             "Nothing plays while the microphone is on. Parachute could hear its own sound as a request or an answer.",
         ],

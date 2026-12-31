@@ -1773,6 +1773,7 @@ fn build_custom_titlebar(s: &CompanionState) -> El {
             .hover(hover_bg)
             .role("button")
             .label(label)
+            .focusable(true)
             .child(icon(ic, 12.5).color(text_muted()))
     };
 
@@ -1805,6 +1806,7 @@ fn build_custom_titlebar(s: &CompanionState) -> El {
             .hover(warning_color().alpha(0.22))
             .role("button")
             .label("Stop execution and mic")
+            .focusable(true)
             .on_press(|s: &mut CompanionState| s.stop_active())
             .child(icon(&ICON_STOP, 11.).color(warning_color()))
             .child(
@@ -1992,6 +1994,11 @@ fn screens(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
         crate::theme::share_palette(look);
     }
     let k = companion_kit();
+    // Parachute: Return and Space press the control that has keyboard focus, and its ring is the
+    // design's `focus` colour (DESIGN.md, Accessibility). Text fields keep Return for themselves.
+    // A click still leaves focus where it was, so typing carries on in the text box.
+    cx.press_on_return();
+    cx.focus_ring(2., 2., pal().focus.color());
     // Parachute: Pause motion holds everything still. Off leaves the computer's own setting alone.
     if s.cfg_snapshot.pause_motion {
         cx.reduced_motion(true);
@@ -2076,7 +2083,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
         .child(pill_badge(APP_SHORT_VERSION, text_muted()));
 
     let model = row().key("sidebar-model").w_full().h(56.).px(11.).gap(8.)
-        .items_center().radius(10.).hover(bg_hover()).role("button").label("Change model")
+        .items_center().radius(10.).hover(bg_hover()).role("button").label("Change model").focusable(true)
         .on_press(|s: &mut CompanionState| {
             s.menu_open = false;
             s.tab = ActiveTab::Models;
@@ -2092,7 +2099,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
     let nav_item = |label: &'static str, ic: &'static Icon, tab: ActiveTab, key: &'static str| {
         let active = s.tab == tab;
         row()
-            .key(key).role("button").label(label)
+            .key(key).role("button").label(label).focusable(true)
             .w_full().h(37.).px(12.).gap(10.).items_center().radius(9.)
             .fill(if active { text_primary().alpha(0.08) } else { Color::TRANSPARENT })
             .hover(text_primary().alpha(0.11))
@@ -2109,7 +2116,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
             )
     };
 
-    let new_session = row().key("new-session-btn").role("button").label("New session")
+    let new_session = row().key("new-session-btn").role("button").label("New session").focusable(true)
         .w_full().h(38.).px(12.).gap(10.).radius(10.).items_center()
         .fill(accent().alpha(0.045)).border(1., border_strong()).hover(accent().alpha(0.11))
         .on_press(|s: &mut CompanionState| {
@@ -2149,7 +2156,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
         let duration = run.total_ms.map(|ms| format!("{:.1} s", ms as f64 / 1000.))
             .unwrap_or_else(|| status.into());
         runs_list = runs_list.child(
-            row().key(format!("run-{id}")).role("button").label(format!("{status} · {}", run.goal))
+            row().key(format!("run-{id}")).role("button").label(format!("{status} · {}", run.goal)).focusable(true)
                 .w_full().px(11.).py(10.).gap(10.).radius(9.)
                 .fill(if selected { text_primary().alpha(0.065) } else { Color::TRANSPARENT })
                 .hover(text_primary().alpha(0.10))
@@ -2175,7 +2182,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
     };
     let shortcut_button = row().key("footer-hotkey-recorder").w_full()
         .h(40.).px(10.).gap(10.).radius(9.).items_center().hover(bg_hover())
-        .role("button").label("Change microphone shortcut")
+        .role("button").label("Change microphone shortcut").focusable(true)
         .help("Record a new shortcut. Press Esc to cancel.")
         .on_press(|s: &mut CompanionState| s.start_recording_hotkey())
         .child(icon(&ICON_MIC, 17.).color(if s.voice_ui.listening { accent() } else { text_muted() }))
@@ -2733,7 +2740,7 @@ fn build_models_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
         .border_sides([0., 0., 1., 0.], border_subtle());
     for (idx, label) in ["Model", "Voice", "Controls", "Providers", "Updates"].into_iter().enumerate() {
         let active = s.settings_page == idx;
-        tabs = tabs.child(row().key(format!("settings-page-{idx}")).role("button").label(label)
+        tabs = tabs.child(row().key(format!("settings-page-{idx}")).role("button").label(label).focusable(true)
             .px(if stack { 7. } else { 10. }).h(39.).center()
             .hover(text_primary().alpha(0.045))
             .border_sides([0., 0., 2., 0.], if active { brand_accent() } else { Color::TRANSPARENT })
@@ -3322,17 +3329,17 @@ fn ultra_fast_card(
 
 fn provider_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
     let mut roster = col().w_full();
-    for p in &s.providers {
+    // Parachute: only the sign-in tools installed on this computer are listed, with the built-in
+    // connections (Stefano, December 31, 2026).
+    for p in s.providers.iter().filter(|p| p.kind.is_byok() || p.installed) {
         let (status, color) = if p.kind.is_byok() {
             ("Built in", text_muted())
         } else if p.needs_update().is_some() {
             ("Outdated", warning_color())
         } else if p.signed_in == Some(true) {
             ("Signed in", success_color())
-        } else if p.installed {
-            ("Installed", text_muted())
         } else {
-            ("Optional", text_dim())
+            ("Installed", text_muted())
         };
         let name = s.cfg_snapshot.account(&p.kind)
             .map(|a| format!("{} · {}", p.short_label, a.name)).unwrap_or_else(|| p.label.clone());
@@ -4377,6 +4384,9 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
                 presets = presets.child(
                     row()
                         .key(format!("byok-preset-{label}"))
+                        .role("button")
+                        .label(format!("Use {label}"))
+                        .focusable(true)
                         .px(8.0)
                         .py(4.0)
                         .radius(5.0)
@@ -5293,8 +5303,13 @@ mod tests {
             rt.update(|_, _| {});
             frame(&mut rt, 7.0);
             let heard = speaker.0.lock().unwrap().clone();
-            assert_eq!(heard.len(), 3, "the question made no sound during a task");
-            assert_eq!(heard[2], length_of(crate::sound::Sound::Dialog));
+            if crate::confirm::takes_a_spoken_answer() {
+                // Windows and Linux: the question listens for its answer, so it is silent.
+                assert_eq!(heard.len(), 2, "a question that listens for its answer made a sound");
+            } else {
+                assert_eq!(heard.len(), 3, "the question made no sound during a task");
+                assert_eq!(heard[2], length_of(crate::sound::Sound::Dialog));
+            }
         }
         // The real order on Windows and Linux: the question opens FIRST, and it is the question
         // that turns the microphone on, a moment later. The window's copy of "listening" lags by
@@ -5646,6 +5661,9 @@ mod tests {
         // "this PC" on Windows, "this computer" on Linux (DESIGN.md, Words).
         assert_eq!(text.contains("isn’t saved on this PC yet"), cfg!(windows));
         assert_eq!(text.contains("isn’t saved on this computer yet"), cfg!(target_os = "linux"));
+        // A question plays a tone only where it does not listen for a spoken answer.
+        assert_eq!(text.contains("Parachute asks a question"), !crate::confirm::takes_a_spoken_answer());
+        assert_eq!(text.contains("A question is silent"), crate::confirm::takes_a_spoken_answer());
         // The key the request is sent with carries the name this system prints on it.
         assert_eq!(text.contains("press Return"), cfg!(target_os = "macos"));
         assert_eq!(text.contains("press Enter"), !cfg!(target_os = "macos"));
@@ -5952,9 +5970,11 @@ mod tests {
             0.2126 * ch((c >> 16) & 255) + 0.7152 * ch((c >> 8) & 255) + 0.0722 * ch(c & 255)
         };
         let ratio = |a: u32, b: u32| { let (a, b) = (lum(a), lum(b)); (a.max(b) + 0.05) / (a.min(b) + 0.05) };
-        // The ink: among colours covering at least 1.5% of the box (so not a soft edge pixel), the
-        // one that contrasts most with the ground.
-        let ink = counts.iter().filter(|(_, n)| **n * 1000 >= total * 15)
+        // The ink: among colours covering at least a thousandth of the box, the one that contrasts
+        // most with the ground. A soft edge pixel is a blend of the two, so it never contrasts
+        // more than the ink itself. (A share of 1.5% passed on a Mac and missed the words of a
+        // wide heading on Windows and Linux, whose text painter fills fewer whole pixels.)
+        let ink = counts.iter().filter(|(_, n)| **n >= 6 && **n * 1000 >= total)
             .max_by(|a, b| ratio(*a.0, ground).total_cmp(&ratio(*b.0, ground))).map_or(ground, |(c, _)| *c);
         (ink, ground, ratio(ink, ground))
     }
@@ -6030,6 +6050,90 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{} things are hard to see:\n{}", failures.len(), failures.join("\n"));
+    }
+
+    /// Settings -> Providers lists the sign-in tools installed on this computer and the built-in
+    /// connections, and nothing else (Stefano, December 31, 2026).
+    #[test]
+    fn providers_lists_only_the_installed_sign_in_tools() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 3;
+        let missing = state.providers.iter().position(|p| !p.kind.is_byok()).expect("the preview has a sign-in tool");
+        state.providers[missing].installed = false;
+        state.providers[missing].signed_in = None;
+        let hidden = format!("roster-{}", state.providers[missing].id);
+        let shown: Vec<String> = state.providers.iter().filter(|p| p.kind.is_byok() || p.installed)
+            .map(|p| format!("roster-{}", p.id)).collect();
+        assert!(!shown.is_empty(), "the preview has nothing installed");
+        let mut rt = preview_runtime(state, (1140., 2400.), 1.);
+        rt.frame(0.);
+        let keys: Vec<String> = rt.elements().iter().filter_map(|e| e.key.clone()).collect();
+        assert!(!keys.contains(&hidden), "{hidden} is not installed and is listed");
+        for key in shown {
+            assert!(keys.contains(&key), "{key} is installed and missing from the list");
+        }
+    }
+
+    /// DESIGN.md, Accessibility: "Every control has a role, a name and a visible focus outline."
+    /// Everything that takes a press can be reached with Tab. (An accessibility review found that
+    /// the navigation, the Settings tabs, New session and the recent tasks could not: they are
+    /// built by hand and were never made Tab stops.)
+    #[test]
+    fn every_control_that_takes_a_press_can_be_reached_with_the_keyboard() {
+        let mut unreachable = Vec::new();
+        for (tab, page, size) in [(ActiveTab::Timeline, 0usize, (1140., 720.)), (ActiveTab::Models, 0, (1140., 2400.)),
+            (ActiveTab::Models, 1, (1140., 1600.)), (ActiveTab::Models, 2, (1140., 2400.)), (ActiveTab::Models, 3, (1140., 1200.)),
+            (ActiveTab::Models, 4, (1140., 720.)), (ActiveTab::Help, 0, (1140., 4200.)), (ActiveTab::Timeline, 0, (430., 760.))] {
+            let mut state = CompanionState::preview_demo();
+            state.tab = tab;
+            state.settings_page = page;
+            let mut rt = preview_runtime(state, size, 1.);
+            rt.frame(0.);
+            for element in rt.elements() {
+                let [x, y, w, h] = element.rect;
+                if w < 4. || h < 4. || element.disabled || element.inert { continue; }
+                // What a press on its middle really lands on: only that counts as a control.
+                let hit = rt.element_at_with(x + w / 2., y + h / 2., rune::Pick::new().interactive(true));
+                if !hit.as_ref().is_some_and(|picked| picked.path() == element.path) { continue; }
+                // Not controls: the areas that drag the window, and the text inside a text box
+                // (its box is the Tab stop).
+                let key = element.key.as_deref().unwrap_or("");
+                if !is_a_button_press(element.key.as_deref(), &element.path) && key != "btn-run" { continue; }
+                if !element.focusable {
+                    unreachable.push(format!("{:?} page {page} at {}px: {} {:?}", tab, size.0, element.role,
+                        element.key.clone().or(element.accessible_name.clone()).unwrap_or_default()));
+                }
+            }
+        }
+        unreachable.sort();
+        unreachable.dedup();
+        assert!(unreachable.is_empty(), "{} controls cannot be reached with Tab:\n{}", unreachable.len(), unreachable.join("\n"));
+    }
+
+    /// Once reached, a control works from the keyboard: Space and Return both press it. Checked
+    /// on the hand-built ones, which do not get this from the toolkit.
+    #[test]
+    fn return_and_space_press_the_focused_control() {
+        for key in [rune::Key::Enter, rune::Key::Text(" ".into())] {
+            let mut state = CompanionState::preview_demo();
+            state.tab = ActiveTab::Timeline;
+            let mut rt = preview_runtime(state, (1140., 720.), 1.);
+            rt.frame(0.);
+            rt.update(|_, tx| tx.focus("nav-help", true));
+            rt.frame(0.1);
+            rt.key(rune::KeyEvent { key: key.clone(), mods: rune::Mods::default() });
+            rt.frame(0.2);
+            assert_eq!(rt.state.tab, ActiveTab::Help, "{key:?} on the focused How to use item did not open it");
+            // A Settings tab, the same way.
+            rt.update(|s, _| s.tab = ActiveTab::Models);
+            rt.frame(0.3);
+            rt.update(|_, tx| tx.focus("settings-page-2", true));
+            rt.frame(0.4);
+            rt.key(rune::KeyEvent { key: key.clone(), mods: rune::Mods::default() });
+            rt.frame(0.5);
+            assert_eq!(rt.state.settings_page, 2, "{key:?} on the focused Controls tab did not open it");
+        }
     }
 
     /// Stands in for the speaker in screen tests: remembers how many samples each sound had.

@@ -76,3 +76,56 @@ jobs:
           export PATH="$RUNNER_TEMP:$PATH"
           cargo build --locked -p parachute-app
           dbus-run-session -- xvfb-run -a bash scripts/test-linux.sh
+
+  # The Windows and Linux downloads of this commit, built only after their tests pass. They are
+  # kept as run artifacts for 30 days: not a release, not signed, nothing is published.
+  package-windows:
+    name: Package Windows
+    needs: test-windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build Parachute-Setup.exe
+        run: ./scripts/package.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Parachute-Windows-x64
+          path: target/release/Parachute-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  package-linux:
+    name: Package Linux
+    needs: test-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libxkbcommon-dev libx11-dev
+      - name: Build the release program
+        run: |
+          cargo build --locked --release -p parachute-app --bin parachute
+          ./target/release/parachute --version
+          # The same layout as the repository, so scripts/install-linux.sh works unchanged.
+          d=dist/parachute-linux-x64
+          mkdir -p "$d/target/release" "$d/scripts" "$d/assets"
+          cp target/release/parachute "$d/target/release/"
+          cp scripts/install-linux.sh "$d/scripts/"
+          cp assets/cursor.png "$d/assets/"
+          printf 'To install: open a terminal in this folder and run  bash scripts/install-linux.sh\n' > "$d/INSTALL.txt"
+          tar -C dist -czf dist/Parachute-Linux-x64.tar.gz parachute-linux-x64
+          sha256sum dist/Parachute-Linux-x64.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Parachute-Linux-x64
+          path: dist/Parachute-Linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
