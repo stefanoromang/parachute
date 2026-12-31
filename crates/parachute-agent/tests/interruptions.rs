@@ -107,6 +107,7 @@ async fn exercise_interrupt(hwnd: isize, scenario: Scenario) {
     cfg.provider = ProviderKind::OpenAiByok;
     cfg.byok.openai_base_url = format!("http://{}", listener.local_addr().unwrap());
     cfg.byok.openai_api_key = "sandbox".into();
+    cfg.model = "test-model".into();
     cfg.animate_cursor = false;
 
     let server = async {
