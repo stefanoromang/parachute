@@ -54,10 +54,16 @@ async fn stand_in(step: serde_json::Value) -> AppConfig {
     cfg
 }
 
+/// Starting several UI Automation engines at once fails on Windows, so the tests share one.
+fn shared_uia() -> UiaEngine {
+    static UIA: std::sync::OnceLock<UiaEngine> = std::sync::OnceLock::new();
+    UIA.get_or_init(|| UiaEngine::start().unwrap()).clone()
+}
+
 fn harness() -> AgentHarness {
     AgentHarness::new(
         ProviderEngine::new(),
-        ToolExecutor::new(UiaEngine::start().unwrap(), None, AppCatalog::new_indexed()),
+        ToolExecutor::new(shared_uia(), None, AppCatalog::new_indexed()),
         TraceStore::new(),
         SteeringHub::new(),
     )
