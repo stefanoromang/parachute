@@ -455,8 +455,9 @@ const MAX_ERROR_SNIPPET_CHARS: usize = 320;
 /// Every path that sends to such a server starts here.
 pub(crate) fn openai_endpoint(byok: &ByokConfig) -> Result<(&str, &str)> {
     let key = byok.openai_api_key.trim();
+    // No address means CollectivIQ, the default. It never means another company (AI-3).
     let base = if byok.openai_base_url.trim().is_empty() {
-        "https://api.openai.com/v1"
+        parachute_core::COLLECTIVIQ_GATEWAY
     } else {
         byok.openai_base_url.trim().trim_end_matches('/')
     };
@@ -1179,6 +1180,16 @@ mod tests {
         assert!(reply.raw_text.contains("ok"), "{}", reply.raw_text);
         let sent = srv.await.unwrap().remove(0).to_ascii_lowercase();
         assert!(!sent.contains("authorization:"), "a key header was sent with no key: {sent}");
+    }
+
+    /// AI-3: a key goes only to the company it belongs to. An empty address used to mean OpenAI, so
+    /// a CollectivIQ key with the address cleared would have been sent there.
+    #[test]
+    fn an_empty_address_means_collectiviq_never_another_company() {
+        for address in ["", "   "] {
+            let cfg = ByokConfig { openai_api_key: "ciq-key".into(), openai_base_url: address.into(), ..Default::default() };
+            assert_eq!(openai_endpoint(&cfg).unwrap(), (parachute_core::COLLECTIVIQ_GATEWAY, "ciq-key"));
+        }
     }
 
     /// Everywhere else, no key is still an error, and nothing is sent.

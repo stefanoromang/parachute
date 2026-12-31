@@ -3775,9 +3775,10 @@ fn short_model(m: &str) -> String {
     m.replace("gemini-4-", "").replace("gemini-", "")
 }
 
-/// 1-click base URLs for the OpenAI-compatible BYOK provider. An empty URL means api.openai.com.
+/// 1-click addresses for a key or server that speaks the OpenAI chat API. CollectivIQ comes first.
 const OPENAI_BYOK_PRESETS: &[(&str, &str)] = &[
-    ("OpenAI", ""),
+    ("CollectivIQ", parachute_core::COLLECTIVIQ_GATEWAY),
+    ("OpenAI", "https://api.openai.com/v1"),
     ("Groq (Fast)", "https://api.groq.com/openai/v1"),
     ("Cerebras (Fast)", "https://api.cerebras.ai/v1"),
     ("Fireworks", "https://api.fireworks.ai/inference/v1"),
@@ -3793,9 +3794,9 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
     let (key_label, key_placeholder, url_placeholder, key_edit, kind) =
         match s.cfg_snapshot.provider {
             ProviderKind::OpenAiByok => (
-                "OpenAI access key",
-                "sk-...",
-                "https://api.openai.com/v1",
+                "API key",
+                "Paste your key",
+                parachute_core::COLLECTIVIQ_GATEWAY,
                 &s.openai_key_edit,
                 ProviderKind::OpenAiByok,
             ),
@@ -3913,7 +3914,11 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
                         .shrink()
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(field_label(if kind == ProviderKind::FreebuffByok { "Freebuff credits unavailable" } else { "Custom endpoint (optional)" }))
+                        .child(field_label(match kind {
+                            ProviderKind::FreebuffByok => "Freebuff credits unavailable",
+                            ProviderKind::OpenAiByok => "Server address",
+                            _ => "Custom endpoint (optional)",
+                        }))
                         .child(url_input),
                 ),
         )
@@ -4521,6 +4526,32 @@ mod tests {
         assert_eq!(step("updating"), (false, true, "--version\n".into()));
         assert_eq!(step("codex-cli 0.180.0"), (true, false, "--version\nlogin status\n".into()));
         assert_eq!(step("codex-cli 0.180.0"), (false, false, "--version\nlogin status\n".into()));
+    }
+
+    /// CollectivIQ is the first one-click choice, at its fixed address, and the screen does not
+    /// call the key an OpenAI key.
+    #[test]
+    fn the_connection_card_offers_collectiviq_first_and_names_the_key_plainly() {
+        assert_eq!(OPENAI_BYOK_PRESETS[0], ("CollectivIQ", parachute_core::COLLECTIVIQ_GATEWAY));
+        // Every one-click address passes Parachute's own address rules.
+        for (label, url) in OPENAI_BYOK_PRESETS {
+            assert!(parachute_core::address::place(url).is_ok(), "{label}: {url}");
+        }
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 0;
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        assert!(rt.find_by_role("text", "API key").is_ok(), "the key is called an API key");
+        assert!(rt.find_by_role("text", "Server address").is_ok());
+        assert!(rt.find_by_role("text", "OpenAI access key").is_err(), "the key is not called an OpenAI key");
+        // The preview starts on another address; one click returns to CollectivIQ.
+        rt.click("byok-preset-OpenAI");
+        rt.frame(0.1);
+        assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, "https://api.openai.com/v1");
+        rt.click("byok-preset-CollectivIQ");
+        rt.frame(0.2);
+        assert_eq!(rt.state.cfg_snapshot.byok.openai_base_url, parachute_core::COLLECTIVIQ_GATEWAY);
     }
 
     #[test]
