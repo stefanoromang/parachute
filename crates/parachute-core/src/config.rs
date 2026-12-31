@@ -879,6 +879,12 @@ impl AppConfig {
         cfg!(unix) && self.answers_on_screen
     }
 
+    /// How long the pointer takes to travel to a control, in milliseconds. Parachute: none while
+    /// motion is paused, as in real-time mode.
+    pub fn glide_ms(&self) -> u64 {
+        if self.pause_motion || self.realtime_mode { 0 } else { self.cursor_glide_ms }
+    }
+
     /// Sends no request to check the model before a local command, and none for a sentence that is
     /// still being spoken.
     pub fn saves_model_requests(&self) -> bool {
@@ -1460,6 +1466,20 @@ mod collectiviq_rules {
         let mut on = serde_json::to_value(AppConfig::default()).unwrap();
         on["network_health_monitoring"] = serde_json::Value::Bool(true);
         assert!(serde_json::from_value::<AppConfig>(on).unwrap().network_health_monitoring);
+    }
+
+    /// DESIGN.md, Motion: Pause motion holds Parachute's windows still, the pointer included. The
+    /// pointer goes straight to the control it is about to press, as it does in real-time mode.
+    #[test]
+    fn paused_motion_takes_the_pointers_glide_away() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.glide_ms(), cfg.cursor_glide_ms);
+        assert!(cfg.glide_ms() > 0, "the pointer glides when nothing is paused");
+        cfg.pause_motion = true;
+        assert_eq!(cfg.glide_ms(), 0);
+        cfg.pause_motion = false;
+        cfg.realtime_mode = true;
+        assert_eq!(cfg.glide_ms(), 0, "real-time mode already skipped the glide");
     }
 
     /// DESIGN.md, Motion and Sound: Pause motion starts off and Sound starts on, an old settings

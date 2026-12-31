@@ -598,6 +598,25 @@ fn target_extra_height(
     EXPAND_PAD_TOP + n * EXPAND_LINE_H + EXPAND_PAD_BOT
 }
 
+/// The time the drawing reads for its moving parts. Parachute: with Pause motion on it stands
+/// still, so the working ring stays still beside its status (DESIGN.md, Motion).
+fn drawn_seconds(seconds: f32, paused: bool) -> f32 {
+    if paused { 0. } else { seconds }
+}
+
+/// One step of the critically damped spring the bar sizes itself with: where it is and how fast
+/// it moves after `dt`. Paused, it is at its target at once.
+fn spring_step(at: f32, speed: f32, target: f32, dt: f32, paused: bool) -> (f32, f32) {
+    if paused {
+        return (target, 0.);
+    }
+    let rate = 24.0;
+    let diff = at - target;
+    let decay = (-rate * dt).exp();
+    let v = speed + rate * diff;
+    (target + (diff + v * dt) * decay, (speed - rate * v * dt) * decay)
+}
+
 fn tick_notch_animation(hwnd: Window) {
     {
         let mut guard = state_slot().lock();
@@ -652,13 +671,10 @@ fn tick_notch_animation(hwnd: Window) {
         st.expanded = mic_feedback || listening || live.running || output_active || cli_booting || st.expanded_row.is_some();
         let target = if st.expanded { 1.0 } else { 0.0 };
 
-        // Critically damped spring for width/base expansion
-        let diff = st.anim_progress - target;
-        let rate = 24.0;
-        let decay = (-rate * dt).exp();
-        let v = st.velocity + rate * diff;
-        st.anim_progress = target + (diff + v * dt) * decay;
-        st.velocity = (st.velocity - rate * v * dt) * decay;
+        // Critically damped spring for width/base expansion. Parachute: Pause motion in Settings
+        // holds this window still too; the size arrives at once.
+        let paused = st.shared.config.read().pause_motion;
+        (st.anim_progress, st.velocity) = spring_step(st.anim_progress, st.velocity, target, dt, paused);
 
         // Smooth spring for vertical expansion (compact output drawer OR detailed row drawer)
         let speech_str = resolve_speech_text(&voice, &live, st.stop_flash_until);
@@ -667,7 +683,7 @@ fn tick_notch_animation(hwnd: Window) {
             flash: None,
             activity: live.activity,
             clock: &live.output_clock,
-            seconds: st.animation_origin.elapsed().as_secs_f32() % 60.0,
+            seconds: drawn_seconds(st.animation_origin.elapsed().as_secs_f32() % 60.0, paused),
             thinking: &live.thinking_text,
             tools: &live.tool_text,
             tool_history: &live.tool_history,
@@ -689,13 +705,12 @@ fn tick_notch_animation(hwnd: Window) {
         } else {
             target_extra_height(st.expanded_row, &rows, st.font_reg, st.scale)
         };
-        let ediff = st.extra_h - target_extra;
-        let ev = st.extra_vel + rate * ediff;
-        st.extra_h = (target_extra + (ediff + ev * dt) * decay).max(0.0);
-        st.extra_vel = (st.extra_vel - rate * ev * dt) * decay;
+        (st.extra_h, st.extra_vel) = spring_step(st.extra_h, st.extra_vel, target_extra, dt, paused);
+        st.extra_h = st.extra_h.max(0.0);
 
+        // The voice bars follow the voice. Paused, each bar changes height in place.
         for (bar, level) in st.wave.iter_mut().zip(voice.waveform) {
-            *bar += (level - *bar) * (1.0 - (-22.0 * dt).exp());
+            *bar = if paused { level } else { *bar + (level - *bar) * (1.0 - (-22.0 * dt).exp()) };
         }
 
         let base_settled = (target - st.anim_progress).abs() < 0.001 && st.velocity.abs() < 0.04;
@@ -806,7 +821,7 @@ fn render_and_present(hwnd: Window) {
         }),
         activity: live.activity,
         clock: &live.output_clock,
-        seconds: st.animation_origin.elapsed().as_secs_f32() % 60.0,
+        seconds: drawn_seconds(st.animation_origin.elapsed().as_secs_f32() % 60.0, st.shared.config.read().pause_motion),
         thinking: &live.thinking_text,
         tools: &live.tool_text,
         tool_history: &live.tool_history,
@@ -2307,6 +2322,29 @@ mod parachute_look {
             }
         }
         assert!(small.is_empty(), "words under 13 px in the notch: {small:#?}");
+    }
+
+    /// DESIGN.md, Motion: with motion paused "the working ring stays still beside its status" and
+    /// the bar goes straight to its size. Time stands still for the drawing, and a change of size
+    /// arrives at once instead of springing.
+    #[test]
+    fn paused_motion_holds_the_bar_still() {
+        // The clock the drawing reads: stopped when paused, running otherwise.
+        assert_eq!(drawn_seconds(3.7, true), 0.);
+        assert_eq!(drawn_seconds(3.7, false), 3.7);
+        // Two moments of the same working bar are the same picture when paused, and differ when not.
+        let picture = |seconds: f32| {
+            let mut r = rows(Activity::Thinking, false, true);
+            r.seconds = seconds;
+            drawn(&r).data().to_vec()
+        };
+        assert_ne!(picture(drawn_seconds(0.1, false)), picture(drawn_seconds(0.6, false)), "the working glyph does not move at all");
+        assert_eq!(picture(drawn_seconds(0.1, true)), picture(drawn_seconds(0.6, true)), "the working glyph moves while motion is paused");
+        // A change of size: one step lands on the target when paused, and is still on its way when not.
+        let (at, speed) = spring_step(0., 0., 1., 1. / 60., true);
+        assert_eq!((at, speed), (1., 0.), "paused, the bar is not at its size after one step");
+        let (at, _) = spring_step(0., 0., 1., 1. / 60., false);
+        assert!(at > 0. && at < 1., "not paused, the bar jumped: {at}");
     }
 
     #[test]

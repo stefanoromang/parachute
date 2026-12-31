@@ -101,7 +101,8 @@ const SECTIONS: [Section; 5] = [
         heading: "Appearance, motion and sound",
         lines: &[
             "In Settings → Controls, choose Light, Dark or System. System follows your computer.",
-            "Pause motion holds this window still. When it’s off, Parachute follows your computer’s motion setting.",
+            "Pause motion holds this window and the bar still, and the pointer goes straight to each control.",
+            "When Pause motion is off, this window follows your computer’s motion setting.",
             "Sound plays a soft tone when a switch changes, a result arrives or Parachute asks a question.",
             "Choosing Light or Dark says so aloud. Turn Sound off to silence both.",
         ],

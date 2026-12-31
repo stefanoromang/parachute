@@ -639,9 +639,8 @@ impl AgentHarness {
         let mut committed_prefix = String::new();
 
         let mut cfg = cfg;
-        if cfg.realtime_mode {
-            cfg.cursor_glide_ms = 0;
-        }
+        // Parachute: Pause motion takes the pointer's glide away too (AppConfig::glide_ms).
+        cfg.cursor_glide_ms = cfg.glide_ms();
         struct ObserverGuard(crate::observer::ObservationRing);
         impl Drop for ObserverGuard {
             fn drop(&mut self) {
