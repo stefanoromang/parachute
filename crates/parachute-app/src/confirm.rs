@@ -84,6 +84,12 @@ impl Drop for Asking {
     }
 }
 
+/// "A question is open" is one count for the whole program, which is right for the app and its
+/// one window. Tests run at the same time, so every test that opens a question or listens for the
+/// question sound takes this lock first, and each sees only its own questions.
+#[cfg(test)]
+pub static ASKING_IN_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Runs one question, counted as open for as long as it takes.
 pub fn counted<T>(ask: impl FnOnce() -> T) -> T {
     let _open = Asking::begin();

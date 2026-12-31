@@ -185,6 +185,19 @@ impl Sounds {
 }
 
 impl CompanionState {
+    /// Whether a soft sound may play now: Sound is on and the microphone is closed. Nothing is
+    /// ever played into an open microphone, where it could be heard as a request or as an answer.
+    /// What would have been heard is always shown.
+    fn may_make_sound(&self) -> bool {
+        self.cfg_snapshot.sound && !self.voice_ui.listening
+    }
+
+    /// Whether a recorded line may be spoken now. The released Parachute's rule: a change of
+    /// appearance never speaks into an active session, so not over a running task either.
+    fn may_speak(&self) -> bool {
+        self.may_make_sound() && !self.live_status.running
+    }
+
     /// The person picked Light, Dark or System. Only a change to Light or Dark has a spoken line,
     /// and its words are always shown as well (Signature Kit, 10.4).
     fn choose_appearance(&mut self, choice: crate::theme::Appearance) {
@@ -200,7 +213,7 @@ impl CompanionState {
             Appearance::System => return,
         };
         self.toast = Some(line.words().to_string());
-        if self.cfg_snapshot.sound {
+        if self.may_speak() {
             match &self.speaker {
                 Some(speaker) => speaker.say(line),
                 // A preview or a test: remember it, so a test can see what would have been said.
@@ -1909,12 +1922,20 @@ pub fn view(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
         }
         tx.element_at_with(at.window_x, at.window_y, rune::Pick::new().interactive(true),
             |s: &mut CompanionState, hit, _| {
-                // The composer's own send button is counted when the request is sent.
-                if hit.is_some_and(|hit| hit.key() != Some("btn-run")) {
+                if hit.is_some_and(|hit| is_a_button_press(hit.key(), hit.path())) {
                     s.presses = s.presses.wrapping_add(1);
                 }
             });
     })
+}
+
+/// Whether a press on this element is a press on a control. Three things that take a press are
+/// not: a text box (the start of typing, which is always silent), the areas that drag the window,
+/// and the send button, which is counted when the request is really sent.
+fn is_a_button_press(key: Option<&str>, path: &str) -> bool {
+    let text_box = key == Some("input") && path.ends_with("/value/input");
+    let drags_window = key == Some("sidebar-brand") || path.contains("/custom-titlebar/") && key.is_none();
+    !(text_box || drags_window || key == Some("btn-run"))
 }
 
 fn screens(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
@@ -1933,7 +1954,7 @@ fn screens(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
     }
     // Parachute: one soft sound for what just changed.
     if let Some(sounds) = &s.sounds {
-        sounds.look(s.seen(), s.cfg_snapshot.sound);
+        sounds.look(s.seen(), s.may_make_sound());
     }
 
     let layout = layout::Layout::new(cx.window_size());
@@ -5170,6 +5191,75 @@ mod tests {
         assert_eq!((text_primary(), bg_void()), (DARK.text.color(), DARK.page.color()));
     }
 
+    /// The released Parachute's rule: a change of appearance never speaks into an open microphone
+    /// or over a task. The microphone would hear the line as a request, and a task is listening
+    /// for Stop. The words are still shown, and the interface sounds keep the same manners.
+    #[test]
+    fn nothing_is_spoken_or_sounded_while_the_microphone_is_open_or_a_task_runs() {
+        let _questions = crate::confirm::ASKING_IN_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        use crate::theme::Appearance;
+        let mut state = CompanionState::preview_demo();
+        state.voice_ui.listening = true;
+        state.choose_appearance(Appearance::Light);
+        assert_eq!(state.spoken_for_test(), None, "a line was spoken into the open microphone");
+        assert_eq!(state.toast.as_deref(), Some("Light Mode Activated"), "the words are not shown");
+        state.voice_ui.listening = false;
+        state.live_status.running = true;
+        state.choose_appearance(Appearance::Dark);
+        assert_eq!(state.spoken_for_test(), None, "a line was spoken over a running task");
+        state.live_status.running = false;
+        state.choose_appearance(Appearance::Light);
+        assert_eq!(state.spoken_for_test(), Some(crate::sound::Spoken::Light), "quiet again, and still nothing is spoken");
+
+        // The interface sounds: a switch pressed while the microphone is open is silent.
+        let speaker = std::sync::Arc::new(Heard::default());
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 2;
+        state.sounds = Some(Sounds::new(crate::sound::Manners::new(speaker.clone())));
+        let mut rt = preview_runtime(state, (1140., 1400.), 1.);
+        let frame = |rt: &mut rune::Runtime<CompanionState>, seconds: f64| {
+            rt.state.sounds.as_ref().unwrap().test_ms.store((seconds * 1000.0) as u64, std::sync::atomic::Ordering::Relaxed);
+            rt.frame(seconds);
+        };
+        frame(&mut rt, 0.0);
+        rt.click("sw-pause-motion");
+        frame(&mut rt, 1.0);
+        assert_eq!(speaker.0.lock().unwrap().len(), 1, "a switch makes its sound when nothing is listening");
+        rt.update(|s, _| s.voice_ui.listening = true);
+        frame(&mut rt, 2.0);
+        rt.click("sw-pause-motion");
+        frame(&mut rt, 3.0);
+        assert_eq!(speaker.0.lock().unwrap().len(), 1, "a sound played into the open microphone");
+        rt.update(|s, _| { s.voice_ui.listening = false; });
+        frame(&mut rt, 4.0);
+        rt.click("sw-pause-motion");
+        frame(&mut rt, 5.0);
+        assert_eq!(speaker.0.lock().unwrap().len(), 2, "sound did not come back when the microphone closed");
+        // A task running with the microphone closed: the soft sounds still play. The question
+        // sound is the one that calls a person back to the screen, and it comes during a task.
+        rt.update(|s, _| s.live_status.running = true);
+        frame(&mut rt, 6.0);
+        {
+            let _open = crate::confirm::Asking::begin();
+            rt.update(|_, _| {});
+            frame(&mut rt, 7.0);
+            let heard = speaker.0.lock().unwrap().clone();
+            assert_eq!(heard.len(), 3, "the question made no sound during a task");
+            assert_eq!(heard[2], length_of(crate::sound::Sound::Dialog));
+        }
+        // The same question with the microphone open, as it is on Windows and Linux where a spoken
+        // answer is accepted: silent. A sound must never be mistaken for an answer.
+        rt.update(|s, _| { s.live_status.running = true; s.voice_ui.listening = true; });
+        frame(&mut rt, 8.0);
+        {
+            let _open = crate::confirm::Asking::begin();
+            rt.update(|_, _| {});
+            frame(&mut rt, 9.0);
+            assert_eq!(speaker.0.lock().unwrap().len(), 3, "the question sounded into the open microphone");
+        }
+    }
+
     /// The four recorded lines: only an explicit change to Light or Dark speaks, with its exact
     /// words shown as well. System, startup and Sound off are silent (DESIGN.md, Accessibility).
     #[test]
@@ -5569,6 +5659,7 @@ mod tests {
     /// window sees a question, so it sounds once when it appears and not again while it waits.
     #[test]
     fn an_allow_or_deny_question_is_seen_while_it_is_open() {
+        let _questions = crate::confirm::ASKING_IN_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let state = CompanionState::preview_demo();
         let before = state.seen();
         assert!(!before.question);
@@ -5587,6 +5678,7 @@ mod tests {
     /// sound, so a switch or a tab makes only its own; a press on empty space makes none.
     #[test]
     fn a_pressed_button_makes_the_press_sound_and_empty_space_does_not() {
+        let _questions = crate::confirm::ASKING_IN_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         use crate::sound::Sound;
         let speaker = std::sync::Arc::new(Heard::default());
         let mut state = CompanionState::preview_demo();
@@ -5612,6 +5704,21 @@ mod tests {
         rt.pointer_up(w - 30., h * 0.55);
         frame!(rt, 2.0);
         assert_eq!(heard().len(), 1, "a press on empty space made a sound");
+        // Clicking into the request box is the start of typing, and typing is always silent.
+        let elements = rt.elements();
+        let field = elements.iter().find(|e| e.key.as_deref() == Some("composer-frame")).expect("the request box").rect;
+        rt.pointer_down(field[0] + 60., field[1] + field[3] / 2.);
+        rt.pointer_up(field[0] + 60., field[1] + field[3] / 2.);
+        frame!(rt, 2.5);
+        assert_eq!(heard().len(), 1, "clicking into the request box made a sound");
+        // The title bar and the brand are for dragging the window, not buttons.
+        for key in ["custom-titlebar", "sidebar-brand"] {
+            let area = elements.iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key}")).rect;
+            rt.pointer_down(area[0] + area[2] * 0.4, area[1] + area[3] / 2.);
+            rt.pointer_up(area[0] + area[2] * 0.4, area[1] + area[3] / 2.);
+            frame!(rt, 2.7);
+            assert_eq!(heard().len(), 1, "pressing {key} made a sound");
+        }
         // A navigation item changes the page: its one sound is the toggle, not press and toggle.
         rt.click("nav-models");
         frame!(rt, 3.0);
@@ -5644,6 +5751,7 @@ mod tests {
     /// error, and nothing sounds before the first action or with Sound off.
     #[test]
     fn the_screens_make_one_soft_sound_per_change() {
+        let _questions = crate::confirm::ASKING_IN_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         use crate::sound::Sound;
         let speaker = std::sync::Arc::new(Heard::default());
         let mut state = CompanionState::preview_demo();

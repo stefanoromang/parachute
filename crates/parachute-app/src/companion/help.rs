@@ -105,6 +105,7 @@ const SECTIONS: [Section; 5] = [
             "When Pause motion is off, this window follows your computer’s motion setting.",
             "Sound plays a soft tone when a switch changes, a result arrives or Parachute asks a question.",
             "Choosing Light or Dark says so aloud. Turn Sound off to silence both.",
+            "Nothing plays while the microphone is on, so a sound is never heard as a request or an answer.",
         ],
     },
     Section {
