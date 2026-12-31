@@ -81,7 +81,7 @@ def make_onejev_row(
     gold_letter: str,
     images: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Formats EXACT `crates/buadive-providers/src/onejev.rs` qev-labels-v2 prompt!"""
+    """Formats EXACT `crates/parachute-providers/src/onejev.rs` qev-labels-v2 prompt!"""
     state_json = json.dumps(state_obj, indent=2, ensure_ascii=False)
     lines = [f"<state>\n{state_json}\n</state>\n", f"Question: {instructions}\n", "Options:"]
     for letter, desc in options:
@@ -105,7 +105,7 @@ def make_onejev_row(
 def build_real_trace_hardening_rows(rng: random.Random, n: int = 1600) -> list[dict[str, Any]]:
     """Explicitly trains away every real failure observed in Ali's live Windows traces!"""
     rows: list[dict[str, Any]] = []
-    repos = ["BUADive", "OpenBUA", "LocalJarvis", "FlashCUA", "SkydiveRS", "RuneUI"]
+    repos = ["Parachute", "OpenBUA", "LocalJarvis", "FlashCUA", "SkydiveRS", "RuneUI"]
     owners = ["AliSharjeell", "vercel", "ggml-org", "openai", "anthropics"]
     channels = ["MrBeast", "MKBHD", "Fireship", "Veritasium", "3Blue1Brown", "LinusTechTips"]
     apps = ["Docs", "Notepad", "WhatsApp", "Slack", "Notion"]
@@ -529,7 +529,7 @@ def render_github_star_scene(rng: random.Random) -> tuple[Image.Image, str, int,
     img = Image.new("RGB", (w, h), bg)
     d = ImageDraw.Draw(img)
     owner = rng.choice(["AliSharjeell", "ggml-org", "openai", "rust-lang"])
-    repo = rng.choice(["BUADive", "llama.cpp", "OpenBUA", "rune"])
+    repo = rng.choice(["Parachute", "llama.cpp", "OpenBUA", "rune"])
     stars = rng.choice([12, 87, 613, 1420, 9840, 42100])
     d.rectangle([0, 0, w, 34], fill=(22, 27, 34) if dark else (246, 248, 250))
     d.text((14, 11), f"{owner} / {repo}", fill=fg)
@@ -742,7 +742,7 @@ def build_onejev_replay_rows(
         "Yeah bro I already ate lunch",
         "Nice weather today honestly",
     ]
-    windows = ["Main: YouTube - Dia", "Untitled document - Google Docs", "GitHub - AliSharjeell/BUADive", "Untitled - Paint", "Visual Studio Code"]
+    windows = ["Main: YouTube - Dia", "Untitled document - Google Docs", "GitHub - AliSharjeell/Parachute", "Untitled - Paint", "Visual Studio Code"]
 
     # 1. Text Voice Aside Gating & Continuation Routing
     val_v = min(200, max(1, n_voice // 10))
@@ -762,7 +762,7 @@ def build_onejev_replay_rows(
                 "A" if is_direct else "B",
             )
         else:
-            # 3-way route classification matching BUA Dive's fast voice nav!
+            # 3-way route classification matching Parachute's fast voice nav!
             nav_cases = [
                 ("Open YouTube", "A"),
                 ("Go to GitHub", "A"),

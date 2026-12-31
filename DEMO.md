@@ -1,4 +1,4 @@
-# BUA Dive · one-take voice demo
+# Parachute · one-take voice demo
 
 Choose **Antigravity → Gemini Helium → Low** in Settings. Check the email before recording and keep it out of the frame. Start on a clean desktop with a blank Paint canvas, a new Blender scene, a blank Excalidraw board, and your Google Docs and WhatsApp Web accounts signed in. Use a computer opponent on Chess.com. Close private tabs and mute notifications.
 

@@ -1,6 +1,6 @@
-# BUA Dive Model Guide
+# Parachute Model Guide
 
-BUA Dive works with your existing AI subscriptions (**OpenCode, ChatGPT / Codex, Antigravity, Claude Code, Cursor, Grok, Kiro, Pi**) or direct API keys (**OpenAI, Anthropic, Gemini**). Because Dive keeps provider CLIs warm in the background, real-world responsiveness is governed by **warm turn latency** rather than first-launch startup time.
+Parachute works with your existing AI subscriptions (**OpenCode, ChatGPT / Codex, Antigravity, Claude Code, Cursor, Grok, Kiro, Pi**) or direct API keys (**OpenAI, Anthropic, Gemini**). Because Dive keeps provider CLIs warm in the background, real-world responsiveness is governed by **warm turn latency** rather than first-launch startup time.
 
 ---
 
@@ -8,8 +8,8 @@ BUA Dive works with your existing AI subscriptions (**OpenCode, ChatGPT / Codex,
 
 Measured on Windows 11 using the exact same 4-control UI Automation planning prompt (`type_text` → `Submit Query` → `toggle Enable Turbo` → `Increment Counter` → `done`, all at **`low`** reasoning effort).
 
-- **Warm Turn (0 ms CLI startup)**: Pure model TTFT + JSON plan decode on an already-warm provider session — this is what you feel during normal desktop use once BUA Dive is open.
-- **Cold End-to-End (CLI boot + execution)**: Full `buadive test-suite --mode sandbox` run including cold CLI process startup, UIA discovery, planning, and live Win32 execution.
+- **Warm Turn (0 ms CLI startup)**: Pure model TTFT + JSON plan decode on an already-warm provider session — this is what you feel during normal desktop use once Parachute is open.
+- **Cold End-to-End (CLI boot + execution)**: Full `parachute test-suite --mode sandbox` run including cold CLI process startup, UIA discovery, planning, and live Win32 execution.
 
 | Rank | Provider | Model (`low` effort) | Warm Turn (0 ms cold start) | Cold End-to-End (incl. CLI boot) | Valid 5-Step Batch | Best For |
 |---:|---|---|---:|---:|:---:|---|
@@ -27,7 +27,7 @@ Measured on Windows 11 using the exact same 4-control UI Automation planning pro
 
 - **Best Free Setup**: **OpenCode → `opencode/deepseek-v4.1-flash-free` (`Low`)** — fastest warm turn in our shootout (**2.11 s**) at $0 cost.
 - **Fastest Paid Daily Driver**: **Codex → `gpt-6.1-terra` (`Low`)** — **2.48 s** warm turns with crisp 1-shot accuracy across browsers, forms, and desktop apps.
-- **Best Low-Quota Subscription Default**: **Codex → `gpt-6-luna` (`Low`)** or **Antigravity → `gemini-helium` (`Low`)** — BUA Dive's prompt, compact UIA tree, and guardrails are tuned specifically so cheap low-effort models stay accurate.
+- **Best Low-Quota Subscription Default**: **Codex → `gpt-6-luna` (`Low`)** or **Antigravity → `gemini-helium` (`Low`)** — Parachute's prompt, compact UIA tree, and guardrails are tuned specifically so cheap low-effort models stay accurate.
 - **Hard Visual / Multi-Step Tasks**: Step up to **`gpt-6.3-astra` (`Low`/`Medium`)**, **`gemini-4-neon` (`Low`/`Medium`)**, or **`claude-sonnet-5-6` (`Low`)** — or keep a fast daily driver selected and let Dive's automatic **stuck-turn escalation** temporarily escalate only when a turn repeats without progress.
 
 ### Reasoning Effort Tips
@@ -39,8 +39,8 @@ Measured on Windows 11 using the exact same 4-control UI Automation planning pro
 
 ```powershell
 # Pure warm turn latency across all 7 models (0 ms cold start)
-cargo test -p buadive-providers --test latency warm_model_shootout -- --ignored --nocapture
+cargo test -p parachute-providers --test latency warm_model_shootout -- --ignored --nocapture
 
 # End-to-end Win32 sandbox verification for any specific provider & model
-.\target\release\buadive.exe test-suite --mode sandbox --provider codex --model gpt-6.1-terra --effort low
+.\target\release\parachute.exe test-suite --mode sandbox --provider codex --model gpt-6.1-terra --effort low
 ```

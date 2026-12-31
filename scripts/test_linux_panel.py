@@ -30,7 +30,7 @@ def wait_for(read, expected):
 def position():
     for monitor in query("layers").values():
         for item in monitor["levels"]["3"]:
-            if item["namespace"] == "buadive":
+            if item["namespace"] == "parachute":
                 return item["x"], item["y"]
 
 
@@ -45,7 +45,7 @@ def check():
     layer.set_exclusive_zone(bar, 50)
     bar.show_all()
     wait_for(lambda: query("monitors")[0]["reserved"][1], 50)
-    panel = Path(__file__).resolve().parents[1] / "crates/buadive-cursor/src/panel/panel.py"
+    panel = Path(__file__).resolve().parents[1] / "crates/parachute-cursor/src/panel/panel.py"
     with subprocess.Popen([sys.executable, "-I", str(panel), "Test", "overlay"],
                           stdin=subprocess.PIPE) as worker:
         try:

@@ -12,8 +12,8 @@
 - During an interruption, the latest partial transcript appears in light gray. Older words scroll out of view as you speak.
 - Replies expand below the compact bar. **Hide** dismisses the current reply. A new reply opens the drawer again.
 - **Hide notch** in **Settings → Controls** keeps the notch off screen. Shortcuts, the tray icon and **Esc** still work.
-- **Close to tray** in the same place keeps BUA Dive running when you close its window. Right-clicking the tray icon now opens a menu with **Open** and **Quit**.
-- Launching BUA Dive again shows the copy that is already running, including one hidden in the tray.
+- **Close to tray** in the same place keeps Parachute running when you close its window. Right-clicking the tray icon now opens a menu with **Open** and **Quit**.
+- Launching Parachute again shows the copy that is already running, including one hidden in the tray.
 - **Stop** appears only during an active task. Stop or **Esc** cancels work. Background startup messages no longer cover active tasks or stay stuck when provider sessions start together.
 
 ## Desktop control

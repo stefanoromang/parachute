@@ -1,6 +1,6 @@
 """End-to-end Colab Pro A100 runner for Dive-Reflex-0.6B:
 1. Installs deps (datasets, trl, huggingface_hub, gguf)
-2. Builds 95K+ real Mind2Web + multi-OS BUA Dive DOM/voice/safety/escalation dataset
+2. Builds 95K+ real Mind2Web + multi-OS Parachute DOM/voice/safety/escalation dataset
 3. Full-parameter BF16 SFT on Qwen/Qwen3-0.6B + Verifiable-Reward GRPO
 4. Domain-imatrix GGUF export (Q4_K_M + Q5_K_M) + pure-CPU llama-bench & GBNF test
 5. Uploads checkpoints & GGUFs to Hugging Face Hub (`alisharjeell/dive-reflex-0.6b-gguf`).

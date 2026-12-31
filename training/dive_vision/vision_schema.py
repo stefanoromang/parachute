@@ -39,7 +39,7 @@ STREAM_RIL_SYSTEM = (
     'noop! | stop! | escalate!plan,"why" | done!"msg"'
 )
 
-# Byte-identical to `crates/buadive-providers/src/onejev.rs`!
+# Byte-identical to `crates/parachute-providers/src/onejev.rs`!
 ONEJEV_SYSTEM = (
     "Apply the question to the state. Choose exactly one of the listed options. "
     "Respond with only its uppercase letter, with no explanation or reasoning."

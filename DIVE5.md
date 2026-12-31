@@ -1,17 +1,17 @@
-# BUA Dive 5 Roadmap
+# Parachute 5 Roadmap
 
 **Zero-Think Instant Execution · Sub-1B CPU Reflex Bridge · Skydive/FlashCUA-Class Streaming · Public Benchmarks**
 
-> **Mission:** Transform BUA Dive from a turn-based prompt-and-wait agent into a **continuous, real-time collaborator** (Skydive / FlashCUA UX): eliminate unnecessary model thinking, push routine desktop actions to **`<= 400 ms`** on cloud System 1 and **`<= 200 ms` offline on CPU** via our custom sub-1B local model stack, preserve high accuracy via a **Local Reflex ↔ Cloud System 1/2** architecture, and prove results on **Realtime-Bench v1.5** (`realtimeagents.org/leaderboard/?version=1.5`) and **OSWorld / OSWorld-50 (`cua-speedrun`)**.
+> **Mission:** Transform Parachute from a turn-based prompt-and-wait agent into a **continuous, real-time collaborator** (Skydive / FlashCUA UX): eliminate unnecessary model thinking, push routine desktop actions to **`<= 400 ms`** on cloud System 1 and **`<= 200 ms` offline on CPU** via our custom sub-1B local model stack, preserve high accuracy via a **Local Reflex ↔ Cloud System 1/2** architecture, and prove results on **Realtime-Bench v1.5** (`realtimeagents.org/leaderboard/?version=1.5`) and **OSWorld / OSWorld-50 (`cua-speedrun`)**.
 >
 > **Companion Blueprint:** For the full **[Pranjal2041/FlashCUA](https://github.com/Pranjal2041/FlashCUA)** teardown, **sub-1B CPU local model architecture (`Dive-Reflex-0.6B` + `Dive-Ground-0.5B` + `Earlybird-29M`)**, dataset curation & GRPO training pipeline, and **Colab Pro (A100 + L4) + 2× Kaggle T4** compute budget, see **[docs/DIVE5_LOCAL_MODEL.md](docs/DIVE5_LOCAL_MODEL.md)**.
 
 ---
 
-## 1. Where BUA Dive Stands Entering Dive 5
+## 1. Where Parachute Stands Entering Dive 5
 
-BUA Dive v3 and v4 (plus native Linux PRs #32, #38–#42, #46–#48, cross-platform **Codex Fast**, and **Off / No-Think** `ReasoningEffort::None`) shipped a strong multi-OS Rust foundation across Windows, macOS, and Linux:
-- Native accessibility trees (Windows UIA, macOS AX, Linux AT-SPI2) + event watchers + live `verify_target` + Set-of-Mark `#1..#48` badges + un-bypassable `Confirm` dialog + `buadive mcp`.
+Parachute v3 and v4 (plus native Linux PRs #32, #38–#42, #46–#48, cross-platform **Codex Fast**, and **Off / No-Think** `ReasoningEffort::None`) shipped a strong multi-OS Rust foundation across Windows, macOS, and Linux:
+- Native accessibility trees (Windows UIA, macOS AX, Linux AT-SPI2) + event watchers + live `verify_target` + Set-of-Mark `#1..#48` badges + un-bypassable `Confirm` dialog + `parachute mcp`.
 - Mid-sentence intent generation fencing, `UtteranceEnd`, panel-bound scrolling, honest `Executed` vs `Verified` states, 48-tile dirty-region crops + image deduplication, and `AttemptSpan` telemetry.
 - Native Linux support (originally Dive 5 Pillar 1) is **already shipped**.
 
@@ -19,14 +19,14 @@ BUA Dive v3 and v4 (plus native Linux PRs #32, #38–#42, #46–#48, cross-platf
 1. **Linux Speed Wins Still Gated Out of Windows & macOS:** `cli_isolation` (skipping personal Codex/Claude skills, MCP tool manifests, and hooks) and `StreamingActionParser::steps_first()` + zero-`"thought"` prompt formatting are still `#[cfg(target_os = "linux")]`. Windows/macOS still pay thousands of tokens of CLI coding-agent prefill and emit `"thought":"..."` before `"steps":[...]`.
 2. **4,500-Token Monolithic `SYSTEM_PROMPT`:** Every new session sends 31 tools + huge app-specific recipes (Paint 3D houses, Blender `bpy`, Krillion, Chess, Google Docs, WhatsApp, Excalidraw), while the ~110-token `CONTROLS` prompt is locked to Antigravity text-only forms.
 3. **No Hard Anti-Thinking Enforcement or Output Budget Caps:** Cloud HTTP BYOK still uses `/chat/completions` without `max_output_tokens`, JSON-schema strictness, Anthropic `«` / `{"steps":[` prefill, persistent **OpenAI WebSocket Responses API**, or a **Thinking-Stall Circuit Breaker** when a model ignores `effort: none`.
-4. **Idle Waiting During Cloud `TurnDelta::Thought`:** When a reasoning model thinks for 1–3 seconds before emitting `TurnDelta::Text`, BUA Dive currently sits completely idle instead of **speculatively pre-verifying targets, pre-gliding the cursor, or safely pre-executing reversible navigation** concurrently with reasoning (Skydive's concurrent `Live video + Live audio + Reasoning + Actions` timeline).
+4. **Idle Waiting During Cloud `TurnDelta::Thought`:** When a reasoning model thinks for 1–3 seconds before emitting `TurnDelta::Text`, Parachute currently sits completely idle instead of **speculatively pre-verifying targets, pre-gliding the cursor, or safely pre-executing reversible navigation** concurrently with reasoning (Skydive's concurrent `Live video + Live audio + Reasoning + Actions` timeline).
 5. **No Local Sub-1B CPU Screen-to-Any-LLM Bridge:** Routine voice/UIA actions that miss static Rust rules still pay a `2.1s–3.5s` cloud round-trip instead of executing offline on CPU in **`80–180 ms`**.
 6. **Sequential Observation Wait Loops:** Dynamic/timed environments need an always-on background UIA + 48-tile visual delta ring and FlashCUA-style Ahead-of-Time (AoT) context compaction (`0 ms` capture wait at turn boundary).
 7. **Public Benchmark Harnesses Not Yet Wired:** Neither **Realtime-Bench v1.5** nor **OSWorld / OSWorld-50 (`cua-speedrun`)** has an automated adapter yet (deferred until the Local Sub-1B Model + D5.0–D5.3 are validated).
 
 ---
 
-## 2. Core Skydive UX Priorities for BUA Dive 5
+## 2. Core Skydive UX Priorities for Parachute 5
 
 Speed isn't just a benchmark metric — once action latency crosses the **Doherty Threshold (`<= 400 ms`)**, computer-use stops feeling like a prompt-and-wait tool and feels like a real-time collaborator sitting beside you:
 
@@ -34,7 +34,7 @@ Speed isn't just a benchmark metric — once action latency crosses the **Dohert
 2. **Continuous Visual & Accessibility Context (P0):** Always-on background UIA/AT-SPI + 48-tile dirty-region ring with `dt=Xms` temporal awareness (understanding animations, OS paint lag, and moving objects without panic-retrying).
 3. **Mid-Execution Interruptions & User Input Priority (P0):** Instant voice/text switching mid-session, live correction without restarting, and immediate human mouse/keyboard takeover.
 4. **Fast Native Action Execution & Real-Time Safeguards (P1):** Adjustable cursor speed (`0 ms` instant mode for timed tasks), non-verbal visual overlays/annotations, and un-bypassable real-time interception before destructive actions.
-5. **Low-Cost Multi-Provider Compatibility & Low Resource Footprint (P1):** Keep BUA Dive's main Rust binary `<= 25 MiB` (optional SHA-256 verified local model packs) while working with every subscription CLI and BYOK endpoint.
+5. **Low-Cost Multi-Provider Compatibility & Low Resource Footprint (P1):** Keep Parachute's main Rust binary `<= 25 MiB` (optional SHA-256 verified local model packs) while working with every subscription CLI and BYOK endpoint.
 
 ---
 
@@ -43,19 +43,19 @@ Speed isn't just a benchmark metric — once action latency crosses the **Dohert
 ### Phase D5.0 — Cross-Platform Zero-Preamble & Zero-Bloat Foundation
 **Target:** Cut warm turn prefill by `> 85%` (`~4,500` → `<= 500` tokens) and `first_complete_action_ms` by `>= 35%` across Windows, macOS, and Linux.
 
-- **Un-gate `cli_isolation` on Windows & macOS** (`crates/buadive-core/src/config.rs`, `crates/buadive-providers/src/{engine,codex_app,claude_stream}.rs`, `crates/buadive-app/src/companion.rs`):
+- **Un-gate `cli_isolation` on Windows & macOS** (`crates/parachute-core/src/config.rs`, `crates/parachute-providers/src/{engine,codex_app,claude_stream}.rs`, `crates/parachute-app/src/companion.rs`):
   - Skip personal Codex/Claude skills, MCP manifests, and hooks on all OSes (default ON for new profiles, toggleable in Settings).
-- **Un-gate `steps_first` Zero-Preamble Streaming Cross-Platform** (`crates/buadive-agent/src/{prompt,harness}.rs`, `crates/buadive-providers/src/stream_parser.rs`):
+- **Un-gate `steps_first` Zero-Preamble Streaming Cross-Platform** (`crates/parachute-agent/src/{prompt,harness}.rs`, `crates/parachute-providers/src/stream_parser.rs`):
   - Use `{"steps":[{"tool":...}]}` (no leading `"thought"` key) on Windows, macOS, and Linux for `Off` and `Low` effort.
   - Enable `StreamingActionParser::steps_first()` across all streaming providers; derive the Notch status caption directly from the streamed tool + target label.
-- **Modular Core Kernel + Lazy App Addenda** (`crates/buadive-agent/src/prompt.rs`):
+- **Modular Core Kernel + Lazy App Addenda** (`crates/parachute-agent/src/prompt.rs`):
   - Replace the 4,500-token monolith with a byte-identical **~380-token Core Action Kernel** (preserves prompt cache hits) + lazy turn-level app addenda injected **only** when the active window/goal matches (`Paint`, `Excalidraw/Canvas`, `Blender`, `Docs/Office`, `Messaging`, `Games`).
   - Broaden the ~110-token `CONTROLS` prompt from Antigravity-only to **all providers** on clean native form windows.
 
 ### Phase D5.1 — Hard Anti-Thinking Locks, OpenAI WebSocket & Speculative Thought-Stream Execution
 **Target:** `0` thinking tokens in **Off** mode; `<= 450 ms` p50 `first_complete_action_ms` on fast BYOK; zero idle dead-time when reasoning models think.
 
-- **OpenAI Persistent WebSocket Responses API (`crates/buadive-providers/src/openai_ws.rs`):**
+- **OpenAI Persistent WebSocket Responses API (`crates/parachute-providers/src/openai_ws.rs`):**
   - Persistent duplex `wss://api.openai.com/v1/responses` with `reasoning: { effort: "none" }`, `previous_response_id` delta chaining (sending ONLY new screen deltas), strict JSON schema, and `max_output_tokens` caps (`280` routine / `2048` creative).
 - **Strict No-Think Locks & Fast BYOK Presets:**
   - Gemini BYOK: `thinkingBudget: 0` (Flash/Lite), `responseMimeType: "application/json"`, `maxOutputTokens`.
@@ -65,7 +65,7 @@ Speed isn't just a benchmark metric — once action latency crosses the **Dohert
 - **Thinking-Stall Circuit Breaker & `thinking_ms` Telemetry (`harness.rs`, `trace.rs`):**
   - Record exact `thinking_ms` and `thinking_chars` on every `AttemptSpan`.
   - If a provider ignores `Off` mode and streams `> 1,500 ms` of `TurnDelta::Thought` with `0` action tokens, log `ThinkingStall` and optionally preempt via System 1.
-- **Concurrent Speculative Thought-Stream Execution (`crates/buadive-agent/src/thought_spec.rs`):**
+- **Concurrent Speculative Thought-Stream Execution (`crates/parachute-agent/src/thought_spec.rs`):**
   - Implements Skydive's concurrent `Reasoning + Actions` timeline safely in two strict tiers:
     - **Tier A — Zero-Risk Speculative Prefetch & Cursor Pre-Glide (Always ON):** Continuously scans `TurnDelta::Thought` for referenced UIA IDs (`e12`), tabs, apps, and URLs → immediately pre-verifies `e12` in UIA, pre-resolves `switch_tab`/`open_app` handles, pre-captures a dirty crop if the model remarks it needs to look closer, and **glides the visual agent cursor toward `(x, y)` without clicking** so click latency on confirmation is `0 ms`.
     - **Tier B — Guarded Reversible Pre-Dispatch (Opt-in):** For strictly reversible navigation ONLY (`open_url`, `switch_tab`, `open_app`, `focus`) — **never** `click`, `type_text`, `toggle`, `hotkey(enter/delete)`, or consequential controls — dispatches once a completed non-hedged commitment clause finishes (no `"maybe"` / `"or"` / `"wait"` / `"instead"`), and deduplicates the identical step in `ExecutionGate` when `TurnDelta::Text` completes.
@@ -93,14 +93,14 @@ flowchart TD
   - **`Dive-Ground-0.5B`** (`LFM2-VL-450M` / `FastVLM-0.5B` shootout, Q4_K_M + `mmproj`, `384×384` dirty crops + Set-of-Mark) — gives even text-only or ultra-cheap cloud LLMs instant local visual clicking.
   - **`Earlybird-29M`** (17 MB 4-bit streaming ASR from FlashCUA) — optional 80 ms audio cadence + next-word speculation (`guess`) to slash speech-to-action latency.
 - **FlashCUA Live RIL + Character-by-Character Typing:**
-  - Upgrade [ril.rs](crates/buadive-providers/src/ril.rs) to stream live character chunks during `type!"..."` into [draft_stream.rs](crates/buadive-agent/src/draft_stream.rs) and promote RIL as the native wire format of `Dive-Reflex-0.6B` and verified System 1 models.
+  - Upgrade [ril.rs](crates/parachute-providers/src/ril.rs) to stream live character chunks during `type!"..."` into [draft_stream.rs](crates/parachute-agent/src/draft_stream.rs) and promote RIL as the native wire format of `Dive-Reflex-0.6B` and verified System 1 models.
 - **First-Class Dual-Brain Settings:**
   - Promote `stuck_escalation_model` into dedicated **System 1 (Fast Reflex)** and **System 2 (Deep Planner)** slots in Settings → Model; port Linux's fast game/board controller (`linux_gameplay.rs`) cross-platform.
 
 ### Phase D5.3 — Continuous Real-Time Perception & Zero-Wait Action Pipelining
 **Target:** `<= 50 ms` p95 local inter-step overhead in Real-Time Mode; zero mid-turn compaction stalls.
 
-- **Continuous Background Observation Ring (`crates/buadive-agent/src/observer.rs`):** Async UIA/AT-SPI diff + 48-tile screen delta capture running continuously while active so the next fresh observation is already ready in `0 ms` at turn end.
+- **Continuous Background Observation Ring (`crates/parachute-agent/src/observer.rs`):** Async UIA/AT-SPI diff + 48-tile screen delta capture running continuously while active so the next fresh observation is already ready in `0 ms` at turn end.
 - **FlashCUA Ahead-of-Time (AoT) Context Compaction (`shrink_ahead`):** Downscale older frames to compact thumbnails asynchronously during execution/idle gaps (`~20 ms` slices) instead of mid-turn stalls.
 - **Adaptive Zero-Wait Settle & `--realtime` Profile:** Exit `settle.rs` in `0 ms` on verified UIA/pixel delta; `--realtime` flag sets `cursor_glide_ms = 0`, `steps_first`, `effort: Off`, and tick-driven re-observation for timed interfaces.
 
@@ -109,8 +109,8 @@ flowchart TD
   - Path A: Live browser run via `https://realtimeagents.org/test` (15 tasks: Work/Life/Play, official Wall-Clock leaderboard).
   - Path B: Automated WSL2 Ubuntu + Apptainer + `tide`/MCP 3-clock harness (Wall Clock vs Paused Clock vs Token Clock; target Wall/Paused ratio `>= 0.70`).
 - **D5.5 — OSWorld-50 (`cua-speedrun`) & OSWorld-Verified:**
-  - `benchmarks/osworld-speedrun/` (`init.py` off-the-clock Linux `buadive` warmup + `agent.py` on-the-clock run on Modal or local WSL2 Docker).
-  - `benchmarks/osworld/buadive_osworld_agent.py` (`mm_agents` interface using native Linux AT-SPI2 + X11/XShm inside OSWorld Docker containers).
+  - `benchmarks/osworld-speedrun/` (`init.py` off-the-clock Linux `parachute` warmup + `agent.py` on-the-clock run on Modal or local WSL2 Docker).
+  - `benchmarks/osworld/parachute_osworld_agent.py` (`mm_agents` interface using native Linux AT-SPI2 + X11/XShm inside OSWorld Docker containers).
 
 ---
 

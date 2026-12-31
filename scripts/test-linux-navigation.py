@@ -5,7 +5,7 @@ import runpy
 import unittest
 from unittest.mock import patch
 
-navigate = runpy.run_path("crates/buadive-uia/src/engine/navigation.py")["desktop_action"]
+navigate = runpy.run_path("crates/parachute-uia/src/engine/navigation.py")["desktop_action"]
 
 
 class Navigation(unittest.TestCase):

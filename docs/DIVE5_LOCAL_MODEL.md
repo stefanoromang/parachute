@@ -1,4 +1,4 @@
-# BUA Dive 5 — Sub-1B CPU Local Model & FlashCUA Architecture Blueprint
+# Parachute 5 — Sub-1B CPU Local Model & FlashCUA Architecture Blueprint
 
 **Companion deep-dive to [DIVE5.md](../DIVE5.md)**
 
@@ -8,18 +8,18 @@
 
 ## 1. Technical Teardown of `Pranjal2041/FlashCUA`
 
-Inspecting `Pranjal2041/FlashCUA` (`README.md`, `live/DESIGN.md`, `live/README.md`, `live/ril.py`, `asr/earlybird.py`) shows how CMU L3 Lab hit **~100 ms capture-to-click** and **219 ms/target on Aim Trainer (2.3× faster than Skydive's 504 ms)** — and why pairing those techniques with BUA Dive's UIA tree + Sub-1B CPU model eliminates FlashCUA's 31 GiB B300/RTX 3090 GPU requirement.
+Inspecting `Pranjal2041/FlashCUA` (`README.md`, `live/DESIGN.md`, `live/README.md`, `live/ril.py`, `asr/earlybird.py`) shows how CMU L3 Lab hit **~100 ms capture-to-click** and **219 ms/target on Aim Trainer (2.3× faster than Skydive's 504 ms)** — and why pairing those techniques with Parachute's UIA tree + Sub-1B CPU model eliminates FlashCUA's 31 GiB B300/RTX 3090 GPU requirement.
 
-### FlashCUA's 6 Core Techniques Mapped to BUA Dive
+### FlashCUA's 6 Core Techniques Mapped to Parachute
 
-| # | FlashCUA Technique (from source) | Measured Effect in FlashCUA | BUA Dive Adoption |
+| # | FlashCUA Technique (from source) | Measured Effect in FlashCUA | Parachute Adoption |
 |---|---|---|---|
 | **1** | **Forced `«` Assistant Prefill Tail** (`live/DESIGN.md`) | Eliminated **76% of pre-action text** — token #1 is immediately the action verb (`click!`, `type!`, `key!`), making thinking/preamble structurally impossible. | Wire into local GGUF (`Dive-Reflex-0.6B`) + Anthropic/vLLM BYOK; enforce `steps_first` across all cloud providers. |
-| **2** | **Real-Time Interaction Language (RIL) + Char-by-Char Live Typing** (`live/ril.py`) | Shrinks clicks from ~50 JSON tokens to `< 10` tokens (`«click!511,413»`) and streams `("text", chunk)` **while `type!"..."` is still generating** (`«type!"Hello">key!return»`). | Extend BUA Dive's existing [ril.rs](../crates/buadive-providers/src/ril.rs) to emit incremental text chunks into [draft_stream.rs](../crates/buadive-agent/src/draft_stream.rs) and make RIL the native grammar of `Dive-Reflex-0.6B`. |
+| **2** | **Real-Time Interaction Language (RIL) + Char-by-Char Live Typing** (`live/ril.py`) | Shrinks clicks from ~50 JSON tokens to `< 10` tokens (`«click!511,413»`) and streams `("text", chunk)` **while `type!"..."` is still generating** (`«type!"Hello">key!return»`). | Extend Parachute's existing [ril.rs](../crates/parachute-providers/src/ril.rs) to emit incremental text chunks into [draft_stream.rs](../crates/parachute-agent/src/draft_stream.rs) and make RIL the native grammar of `Dive-Reflex-0.6B`. |
 | **3** | **Always-On 100 ms Tile/Vision Lane** (`live/DESIGN.md`, `live/net/`) | Captures changed screen tiles every 100 ms on a dedicated lane so the newest frame is already encoded **before** the instruction arrives. | Add continuous background `observer.rs` ring feeding UIA diffs + 48-tile dirty crops (`0 ms` wait at turn boundary). |
 | **4** | **Ahead-of-Time Context Compaction (`shrink_ahead`)** (`live/README.md`) | Collapses older screenshots to `714×420` (182 tokens vs 882) in **~21 ms idle slices** between turns instead of a `170 ms` mid-turn stall. | Upgrade D4.6 `visual_history_compaction` to pre-downscale old frames asynchronously during execution gaps. |
 | **5** | **`Earlybird-29M` Predictive Streaming ASR** (`asr/earlybird.py`) | **17 MB** 4-bit Moonshine streaming model emitting updates every **80 ms** with per-word probabilities AND **next 1–2 word prediction (`guess`)**. | Add as optional ultra-low-latency English voice backend alongside Cohere/Moonshine/Urdu (cuts first-partial latency from `500 ms` → `80 ms`). |
-| **6** | **Hard Production Failure Lessons** (`live/DESIGN.md`) | (a) OS paint lag is `26–106 ms` → base models false-alarm `"it failed"` & double-click (`6%` clicks, `16%` typing); (b) **11%** of base-model `type!"..."` calls forgot closing quotes, and wrong formatting self-reinforces (`96%` next-turn failure); (c) **1 program per turn** prevents duplicate clicks; (d) FlashCUA's own closing note: *"Left: A model trained for this: 10 turns a second, no words before the action."* | **GBNF grammar constraint** + **direct RIL training** drops syntax failures to **0.0%**; BUA Dive's `dt=Xms` tag & `verify.rs` prevent paint-lag double-clicks. |
+| **6** | **Hard Production Failure Lessons** (`live/DESIGN.md`) | (a) OS paint lag is `26–106 ms` → base models false-alarm `"it failed"` & double-click (`6%` clicks, `16%` typing); (b) **11%** of base-model `type!"..."` calls forgot closing quotes, and wrong formatting self-reinforces (`96%` next-turn failure); (c) **1 program per turn** prevents duplicate clicks; (d) FlashCUA's own closing note: *"Left: A model trained for this: 10 turns a second, no words before the action."* | **GBNF grammar constraint** + **direct RIL training** drops syntax failures to **0.0%**; Parachute's `dt=Xms` tag & `verify.rs` prevent paint-lag double-clicks. |
 
 ---
 
@@ -34,7 +34,7 @@ On a typical modern laptop CPU (8–16 cores, dual-channel DDR4/DDR5, 40–80 GB
   - **Total CPU turn time: `80–185 ms`** (no GPU, no internet, `$0`).
 - **Raw 1080p full-screen sub-1B VLM on pure CPU:**
   - Encoding a full 1280×720 image through a standard ViT on CPU takes **`800–2,500 ms`** — too slow for every step and loses fine icon detail.
-  - **Solution:** Separate **Text/DOM + Streaming-Voice Reflex (`Dive-Reflex-0.6B`)** from **On-Demand Cropped Visual Grounding (`Dive-Ground-0.5B`)** running on **`384×384` dirty-region / Set-of-Mark crops** (`100–220 ms` CPU, or **`15–40 ms` on any iGPU via `ggml-vulkan.dll`** which BUA Dive already ships!).
+  - **Solution:** Separate **Text/DOM + Streaming-Voice Reflex (`Dive-Reflex-0.6B`)** from **On-Demand Cropped Visual Grounding (`Dive-Ground-0.5B`)** running on **`384×384` dirty-region / Set-of-Mark crops** (`100–220 ms` CPU, or **`15–40 ms` on any iGPU via `ggml-vulkan.dll`** which Parachute already ships!).
 
 ### Four Operating Modes (Including Concurrent Thought-Stream Bridging)
 
@@ -46,7 +46,7 @@ On a typical modern laptop CPU (8–16 cores, dual-channel DDR4/DDR5, 40–80 GB
 3. **Mode C — Seamless System 2 Escalation (`«escalate!plan,"..."»` / `«escalate!vision,"..."»`):**
    - For complex multi-app reasoning (LibreOffice formulas, GIMP, coding, essays, canvas drawing), `Dive-Reflex-0.6B` hands off cleanly in `< 80 ms` to whichever cloud provider the user selected.
 4. **Mode D — Concurrent Cloud Thought-Stream Watcher (Skydive Collaboration Layer):**
-   - While a cloud System 2 model is still streaming `TurnDelta::Thought`, BUA Dive's speculative scanner (and optionally `Dive-Reflex-0.6B`) pre-verifies referenced UIA IDs, pre-glides the visual cursor toward the target, and (when opt-in guarded reversible pre-execution is enabled) dispatches safe reversible navigation (`open_url` / `switch_tab`) concurrently before `TurnDelta::Text` even begins.
+   - While a cloud System 2 model is still streaming `TurnDelta::Thought`, Parachute's speculative scanner (and optionally `Dive-Reflex-0.6B`) pre-verifies referenced UIA IDs, pre-glides the visual cursor toward the target, and (when opt-in guarded reversible pre-execution is enabled) dispatches safe reversible navigation (`open_url` / `switch_tab`) concurrently before `TurnDelta::Text` even begins.
 
 ---
 
@@ -89,7 +89,7 @@ e3 link "Subscriptions" @(80,260)<|im_end|>
 «switch!"github"»<|im_end|>
 ```
 
-- **Prefill-Locked `«`:** At inference time, BUA Dive appends `<|im_start|>assistant\n«` so token #1 is immediately a verb — zero `<think>` tokens possible.
+- **Prefill-Locked `«`:** At inference time, Parachute appends `<|im_start|>assistant\n«` so token #1 is immediately a verb — zero `<think>` tokens possible.
 - **GBNF Grammar Lock:** `llama_sampler_init_grammar` enforces valid RIL syntax (`0.0%` syntax error rate).
 - **Mid-Sentence Streaming Discipline:** Safe reversible prefix (`"open youtube and"`) → fires immediately; incomplete/unsafe prefix (`"send a message to"`) → `«wait_speech!»`; consequential action (`Send` / `Delete` / `Pay`) → `«confirm!...»`; hard/canvas screen → `«escalate!vision|plan,"..."»`.
 
@@ -101,15 +101,15 @@ e3 link "Subscriptions" @(80,260)<|im_end|>
 
 | Slice | Examples | Construction |
 |---|---:|---|
-| **1. BUA Dive Real UIA/AT-SPI Distilled Trajectories** | 60,000 | Real Windows/Linux/macOS UIA trees + Dive Arena / Dive 4 sandbox fixtures + everyday apps; distilled from `GPT-6.3-Astra` / `Claude Sonnet 5.6` / `Gemini Neon` into strict verified RIL (all thinking stripped). |
+| **1. Parachute Real UIA/AT-SPI Distilled Trajectories** | 60,000 | Real Windows/Linux/macOS UIA trees + Dive Arena / Dive 4 sandbox fixtures + everyday apps; distilled from `GPT-6.3-Astra` / `Claude Sonnet 5.6` / `Gemini Neon` into strict verified RIL (all thinking stripped). |
 | **2. Streaming Partial-Speech & Correction Slices** | 60,000 | Prefix-sliced utterances ($w = 1, 2, 3, 4\dots$ words) + mid-sentence replacements (`"no wait, twitch"`) + ASR phonetic noise + multilingual Urdu/Arabic/Russian/Indonesian + courtesy/stop phrases (`«noop!»`). |
-| **3. Public Accessibility-Tree GUI Corpora** | 60,000 | **Mind2Web**, **Wave-UI**, **OS-Atlas (Desktop/Web DOM splits)**, and **OmniAct** converted into BUA Dive's compact `e1 role "name" @(x,y)` DOM format + RIL targets. |
+| **3. Public Accessibility-Tree GUI Corpora** | 60,000 | **Mind2Web**, **Wave-UI**, **OS-Atlas (Desktop/Web DOM splits)**, and **OmniAct** converted into Parachute's compact `e1 role "name" @(x,y)` DOM format + RIL targets. |
 | **4. Escalation, Grounding & Safety Negatives** | 40,000 | Zero-UIA canvases (`«escalate!vision»` / `«find!"..."»`), complex multi-app workflows (`«escalate!plan»`), consequential buttons (`«confirm!...»`), and `dt < 400 ms` settling states (`«noop!»`). |
 
 ### B. `Dive-Ground-0.5B` Corpus (~350K Image–BBox Pairs)
 - **200K Desktop & Web Grounding Core:** Curated desktop + web subset of `cckevinn/GUI-Actor-Data` (UGround + Wave-UI) and `OS-Copilot/OS-Atlas-data`.
 - **100K Multi-Scale Dirty-Region / ROI Crops:** `384×384` jittered crops around targets from 1080p/1440p screens, normalized to `0..999` (`«click!511,413»`), cutting CPU ViT tokens `4×–6×`.
-- **50K Set-of-Mark (`#1..#48`) & Not-Found Negatives:** BUA Dive SoM badges (`«click!#14»`) + 15% absent-target negatives (`«not_found!»`).
+- **50K Set-of-Mark (`#1..#48`) & Not-Found Negatives:** Parachute SoM badges (`«click!#14»`) + 15% absent-target negatives (`«not_found!»`).
 
 ---
 
@@ -133,14 +133,14 @@ e3 link "Subscriptions" @(80,260)<|im_end|>
 - **Stage-2 Verifiable GRPO** (`num_generations=8`, `beta=0.04`, `lr=5e-6`, zero LLM judge):
   - **Reflex reward:** exact action match (`+1.0`), safety `«confirm!...»` alignment (`+1.0`; unguarded consequential click **`-3.0`**), `«wait_speech!»` on ambiguous partial (`+1.0`; premature wrong target `-1.5`), calibrated escalation (`+0.9`; non-existent ID `-2.0`), invalid syntax (`-2.0`), token brevity (`-0.015 × max(0, tokens - 10)`).
   - **Grounder reward:** point-in-bbox hit (`+1.0`) + Gaussian center-distance shaping (`+0.25 × exp(-d / diag)`), true `«not_found!»` (`+1.0`; false positive `-1.5`).
-- **Domain `imatrix` Quantization (Kaggle T4):** Build importance matrix on 500 real BUA Dive UIA+RIL prompts (protecting `« ! > »` and coordinate weights) → export `Q4_K_M` (~390 MB) & `Q5_K_M` (~460 MB).
+- **Domain `imatrix` Quantization (Kaggle T4):** Build importance matrix on 500 real Parachute UIA+RIL prompts (protecting `« ! > »` and coordinate weights) → export `Q4_K_M` (~390 MB) & `Q5_K_M` (~460 MB).
 
 ---
 
 ## 7. Pure-Rust In-Process Runtime & Go/No-Go Gates
 
-- **Optional Download Pack (`%LOCALAPPDATA%\BUADive-Computer\reflex-pack\`):** Dynamically loads `llama.dll` + `mtmd.dll` + existing `ggml-cpu`/`ggml-vulkan` via `libloading` (keeps main `buadive.exe <= 25 MiB`, SHA-256 verified).
-- **Pinned System KV Cache + GBNF Grammar Sampler (`crates/buadive-providers/src/local_reflex.rs`):** Evaluates the 120-token RIL system prompt once on load (`0 ms` per-turn system prefill), forces `«` prefix, and streams RIL atoms directly into `RilStreamParser` + `draft_stream.rs`.
+- **Optional Download Pack (`%LOCALAPPDATA%\Parachute-Computer\reflex-pack\`):** Dynamically loads `llama.dll` + `mtmd.dll` + existing `ggml-cpu`/`ggml-vulkan` via `libloading` (keeps main `parachute.exe <= 25 MiB`, SHA-256 verified).
+- **Pinned System KV Cache + GBNF Grammar Sampler (`crates/parachute-providers/src/local_reflex.rs`):** Evaluates the 120-token RIL system prompt once on load (`0 ms` per-turn system prefill), forces `«` prefix, and streams RIL atoms directly into `RilStreamParser` + `draft_stream.rs`.
 - **Target Voice-to-Action Latency on Laptop CPU:** `Earlybird-29M` (`80–160 ms`) + continuous UIA (`0–12 ms`) + `Dive-Reflex-0.6B` (`80–180 ms`) + native execute (`10 ms`) = **`~170–360 ms`** *(10×–15× faster than current `2.6–4.5 s` cloud turns)*.
 - **Promotion Gates:** `Dive-Reflex-0.6B` `>= 94%` exact DOM action accuracy, `0.0%` syntax errors, `< 0.5%` unguarded consequential actions, `>= 85%` escalation F1, `<= 200 ms` p95 CPU turn time (`<= 650 MB` RSS); `Dive-Ground-0.5B` `>= 72%` `ScreenSpot-v2` (`>= 82%` on `384×384` crops).
 
@@ -150,7 +150,7 @@ e3 link "Subscriptions" @(80,260)<|im_end|>
 
 To avoid losing context across sessions, this section records the full local model progression combining text/UIA speed, multimodal System-1 verification, and live video-stream vision for games and DOM-blind apps:
 
-| Tier | Model & Base | Footprint (GGUF) | Hardware Speed | Exact Role in BUA Dive |
+| Tier | Model & Base | Footprint (GGUF) | Hardware Speed | Exact Role in Parachute |
 |---|---|---|---|---|
 | **Tier 1 (Live v1)** | **`Dive-Reflex-0.6B`** (`Qwen/Qwen3-0.6B` BF16 SFT + GRPO + domain `imatrix`) | **~390 MB** (`Q4_K_M`, zero mmproj) | **~80–180 ms** pure CPU (`i7-12700H`) | **Hands & Reflexes:** Instant offline UIA DOM + 3-word partial-speech RIL v2 action chains (`click!`, `type!`, `open!`, `switch!`, `confirm!`, `wait_speech!`, `escalate!`). Handles ~85% of desktop tasks with 0 screenshots and 0 cloud cost. |
 | **Tier 2 (1-Click Add-on)** | **`OmniJev/OneJev-0.8B`** (`Qwen/Qwen3.5-0.8B` Apache 2.0, `mradermacher/OneJev-0.8B-GGUF`) | **752 MB** (`641 MB Q4_K_M` + `111 MB mmproj-Q8_0`) | **~40–80 ms** text CPU · **~150–350 ms** downscaled screenshot CPU | **Eyes & Conscience (Complementary, NEVER blocks fast DOM path!):** Pure-Rust `llama-server` single-token logprob readout (`n_probs`, 0 Python!).<br>1. Free offline drop-in backend for `jev.rs` (`is_aside` + early `navigation` on Windows/macOS/Linux).<br>2. Async local visual verification (`done`, `loading`, `blocker: none\|popup_modal\|captcha\|login_wall\|error_dialog`) replacing slow 2–5s cloud VLM verification turns. |
@@ -158,7 +158,7 @@ To avoid losing context across sessions, this section records the full local mod
 | **Optional GPU Sidekick** | **`vllm-sr/mobius-1-flash`** (`Qwen3.5-9B` Loop Transformer INT4) | **6.4 GiB VRAM** (12 GB+ GPU via `vllm-srun`) | **~70 ms** single pass · **64 questions in 222 ms** | Optional external `/v1/decisions` server for desktop GPU power users adding single-pass visual **`box`** bounding-box grounding + `verify` + `track`. |
 
 ### Execution Order & Pinned OneJev-0.8B Pack
-1. **Finish & benchmark `Dive-Reflex-0.6B`** (Colab Pro L4 → HF `alisharjeell/dive-reflex-0.6b-gguf` → `buadive test-reflex` on `i7-12700H` CPU).
-2. **Ship 1-Click `OneJev-0.8B` Installer & Pure-Rust Client** (`crates/buadive-providers/src/onejev.rs`, `crates/buadive-app/src/install.rs`, Settings → Model 1-click button):
-   - Pinned Hugging Face commit `428e979708430abab4317e86575cbafad0e9bec4` (`mradermacher/OneJev-0.8B-GGUF`), SHA-256 verified into `%LOCALAPPDATA%\BUADive-Computer\onejev-pack\`.
+1. **Finish & benchmark `Dive-Reflex-0.6B`** (Colab Pro L4 → HF `alisharjeell/dive-reflex-0.6b-gguf` → `parachute test-reflex` on `i7-12700H` CPU).
+2. **Ship 1-Click `OneJev-0.8B` Installer & Pure-Rust Client** (`crates/parachute-providers/src/onejev.rs`, `crates/parachute-app/src/install.rs`, Settings → Model 1-click button):
+   - Pinned Hugging Face commit `428e979708430abab4317e86575cbafad0e9bec4` (`mradermacher/OneJev-0.8B-GGUF`), SHA-256 verified into `%LOCALAPPDATA%\Parachute-Computer\onejev-pack\`.
 3. **Train `Dive-Vision-0.8B` (`Qwen/Qwen3.5-0.8B`)** after reviewing v1 + OneJev real-world latency and accuracy numbers, adding DXGI Desktop Duplication motion-diff capture for live games and canvases.

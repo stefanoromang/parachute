@@ -1,5 +1,5 @@
 """Canonical RIL v2 contract, GBNF grammar, strict parser, and GRPO reward verifier
-for Dive-Reflex-0.6B (BUA Dive 5 local CPU screen-to-any-LLM bridge)."""
+for Dive-Reflex-0.6B (Parachute 5 local CPU screen-to-any-LLM bridge)."""
 
 from __future__ import annotations
 

@@ -225,178 +225,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "buadive-agent"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "buadive-core",
- "buadive-cursor",
- "buadive-providers",
- "buadive-uia",
- "buadive-voice",
- "chrono",
- "cozy-chess",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "parking_lot",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "uuid",
- "windows 0.58.0",
-]
-
-[[package]]
-name = "buadive-app"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "arboard",
- "base64 0.22.1",
- "buadive-agent",
- "buadive-core",
- "buadive-cursor",
- "buadive-providers",
- "buadive-uia",
- "buadive-voice",
- "chrono",
- "clap",
- "fontdue",
- "image",
- "keyframe",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-foundation",
- "parking_lot",
- "reqwest",
- "ring",
- "rune",
- "rune-kit",
- "rune-theme-opencode",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "tiny-skia",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "windows 0.58.0",
- "winresource",
- "zip",
-]
-
-[[package]]
-name = "buadive-core"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "chrono",
- "parking_lot",
- "serde",
- "serde_json",
- "thiserror 2.0.24",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "buadive-cursor"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "arboard",
- "base64 0.22.1",
- "block2",
- "buadive-core",
- "buadive-uia",
- "dispatch2",
- "fontdue",
- "image",
- "objc2",
- "objc2-app-kit",
- "objc2-application-services",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "objc2-quartz-core",
- "objc2-screen-capture-kit",
- "parking_lot",
- "rustix",
- "serde",
- "serde_json",
- "tiny-skia",
- "tokio",
- "tracing",
- "wayland-client",
- "wayland-protocols-misc",
- "wayland-protocols-wlr",
- "windows 0.58.0",
-]
-
-[[package]]
-name = "buadive-providers"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "buadive-core",
- "parking_lot",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 2.0.24",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "buadive-uia"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "buadive-core",
- "chrono",
- "objc2",
- "objc2-app-kit",
- "objc2-application-services",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "parking_lot",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "windows 0.58.0",
- "windows-core 0.58.0",
-]
-
-[[package]]
-name = "buadive-voice"
-version = "5.0.0"
-dependencies = [
- "anyhow",
- "buadive-core",
- "coreaudio-rs",
- "cpal",
- "libloading 0.8.9",
- "objc2",
- "ort",
- "parking_lot",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "windows 0.58.0",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1967,6 +1795,178 @@ checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "parachute-agent"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "cozy-chess",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "parachute-core",
+ "parachute-cursor",
+ "parachute-providers",
+ "parachute-uia",
+ "parachute-voice",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
+ "windows 0.58.0",
+]
+
+[[package]]
+name = "parachute-app"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "base64 0.22.1",
+ "chrono",
+ "clap",
+ "fontdue",
+ "image",
+ "keyframe",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "parachute-agent",
+ "parachute-core",
+ "parachute-cursor",
+ "parachute-providers",
+ "parachute-uia",
+ "parachute-voice",
+ "parking_lot",
+ "reqwest",
+ "ring",
+ "rune",
+ "rune-kit",
+ "rune-theme-opencode",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tiny-skia",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "windows 0.58.0",
+ "winresource",
+ "zip",
+]
+
+[[package]]
+name = "parachute-core"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "parachute-cursor"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "base64 0.22.1",
+ "block2",
+ "dispatch2",
+ "fontdue",
+ "image",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-application-services",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "objc2-screen-capture-kit",
+ "parachute-core",
+ "parachute-uia",
+ "parking_lot",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tiny-skia",
+ "tokio",
+ "tracing",
+ "wayland-client",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "windows 0.58.0",
+]
+
+[[package]]
+name = "parachute-providers"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "parachute-core",
+ "parking_lot",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "parachute-uia"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-application-services",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "parachute-core",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "windows 0.58.0",
+ "windows-core 0.58.0",
+]
+
+[[package]]
+name = "parachute-voice"
+version = "5.0.0"
+dependencies = [
+ "anyhow",
+ "coreaudio-rs",
+ "cpal",
+ "libloading 0.8.9",
+ "objc2",
+ "ort",
+ "parachute-core",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "windows 0.58.0",
 ]
 
 [[package]]

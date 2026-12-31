@@ -13,9 +13,9 @@
 
 ## macOS, Multilingual Voice & App Controls
 
-- **macOS echo cancellation**: Added CoreAudio voice-processing input (`QuietMic`) on macOS so BUA Dive's spoken responses do not re-trigger the microphone, with automatic recovery on output-device changes.
+- **macOS echo cancellation**: Added CoreAudio voice-processing input (`QuietMic`) on macOS so Parachute's spoken responses do not re-trigger the microphone, with automatic recovery on output-device changes.
 - **macOS Answers on screen**: Streamed answers appear directly in a compact on-screen panel on macOS, configurable via **Settings → Controls → Answers on screen**.
-- **Arabic & Indonesian support + Qwen3-ASR 0.6B**: Added native Arabic and Indonesian voice commands, stop phrases, and confirmation answers, optional **Qwen3-ASR 0.6B** local speech model support, and direct voice/tool control of BUA Dive itself (`stop listening`, `hide/show the notch`, `open BUA Dive`, and the `app_control` tool).
+- **Arabic & Indonesian support + Qwen3-ASR 0.6B**: Added native Arabic and Indonesian voice commands, stop phrases, and confirmation answers, optional **Qwen3-ASR 0.6B** local speech model support, and direct voice/tool control of Parachute itself (`stop listening`, `hide/show the notch`, `open Parachute`, and the `app_control` tool).
 
 ## Provider & Reliability Fixes
 

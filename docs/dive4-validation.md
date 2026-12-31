@@ -7,12 +7,12 @@ This is the Dive 4 acceptance verification protocol (shipped in v4.0.0; see [DIV
 From the workspace root, with the pinned Rust toolchain on a supported platform, run these commands. The first two are the normal test suite. The third deliberately exercises known V3 failures.
 
 ```powershell
-cargo test --locked -p buadive-agent --lib
-cargo test --locked -p buadive-agent --example dive4_check
-cargo test --locked -p buadive-agent --lib dive4_tests -- --include-ignored
+cargo test --locked -p parachute-agent --lib
+cargo test --locked -p parachute-agent --example dive4_check
+cargo test --locked -p parachute-agent --lib dive4_tests -- --include-ignored
 ```
 
-[The voice tests](../crates/buadive-agent/src/dive4_tests.rs) pass synthetic recognition updates to real Rust components. They never send desktop input or contact a provider.
+[The voice tests](../crates/parachute-agent/src/dive4_tests.rs) pass synthetic recognition updates to real Rust components. They never send desktop input or contact a provider.
 
 | Check | V3 baseline | Acceptance |
 |---|---|---|
@@ -29,9 +29,9 @@ The last four carry phase-specific `#[ignore]` attributes to keep the V3 baselin
 
 ## 2. Build the D4.0 measurement adapter
 
-**Already available** — [A Rust results checker](../crates/buadive-agent/examples/dive4_check.rs) and its positive and negative self-tests. **Required during implementation** — a fixture runner that produces real measurements. V3's CSV and silent video lack the audio sample positions and target events this checker needs. Never synthesize those fields from timestamps on model messages.
+**Already available** — [A Rust results checker](../crates/parachute-agent/examples/dive4_check.rs) and its positive and negative self-tests. **Required during implementation** — a fixture runner that produces real measurements. V3's CSV and silent video lack the audio sample positions and target events this checker needs. Never synthesize those fields from timestamps on model messages.
 
-1. Extend [the sandbox](../crates/buadive-agent/src/sandbox.rs) with a tab, article, scrollable popup next to an inset navigation column, profile menu, nested reply editor and delayed toggle. Generate fresh element IDs per navigation. The fixture owns all input targets, actual values and change timestamps. Reject input outside its window. No user accounts, live posts or desktop-wide input.
+1. Extend [the sandbox](../crates/parachute-agent/src/sandbox.rs) with a tab, article, scrollable popup next to an inset navigation column, profile menu, nested reply editor and delayed toggle. Generate fresh element IDs per navigation. The fixture owns all input targets, actual values and change timestamps. Reject input outside its window. No user accounts, live posts or desktop-wide input.
 2. Use a fixed set of consented, local 16 kHz mono WAV clips. Label the last sample of the first unambiguous actionable clause and the last voiced sample before trailing silence. Store a fixture manifest with clip hashes, expected action IDs and outcomes. Vary wording and speech rate across clips. Freeze the set before comparing builds.
 3. Replay PCM at real-time cadence through VAD, the configured ASR backend, production steering, routing and gate. Use a monotonic clock shared with the sandbox. Anchor each sample position to playback start. Track drift independently. A fast offline decode of the entire WAV invalidates this measurement. Also run a text-only replay of timestamped partials to isolate the harness.
 4. Prewarm and verify the configured provider. Use an instrumented loopback provider for deterministic local cases. If a planner request occurs, count it and fail that local case. The fixture accepts native input through the same production paths, scoped to its window. Reset its state, goal history and action records before each trial. Seed any specified previous context before timing starts.
@@ -64,7 +64,7 @@ Each line in the results file is one JSON object. This single illustrative row d
 After collecting the 80 rows, grade them with the following command. Supply the actual results path.
 
 ```powershell
-cargo run --locked -p buadive-agent --example dive4_check -- .\target\dive4-warm.jsonl
+cargo run --locked -p parachute-agent --example dive4_check -- .\target\dive4-warm.jsonl
 ```
 
 Require exit code 0 and all four groups. This command validates observations. It does not launch or control the desktop.
@@ -86,7 +86,7 @@ Use a deterministic provider with barriers for parsed action, input permission a
 | D4.5 | Split JSON across chunks, delay the final envelope, repeat the same action and then navigate. | First valid safe record runs before the envelope ends. No duplicate, stale ID, malformed record or dependent action without evidence. |
 | D4.6 | Split an escaped delimiter, a Unicode grapheme or text chunk. Change focus mid-draft and deliver an obsolete compaction watermark. | No parser escape, partial character, cross-editor leak, stale memory or replay. |
 
-Run the existing [loopback tests](../crates/buadive-agent/tests/dive2_loopback.rs) and [interruption tests](../crates/buadive-agent/tests/interruptions.rs) in an isolated Windows test profile. The latter require their temporary APPDATA and sandbox executable. Keep the existing [Arena](../crates/buadive-agent/src/arena.rs) as a fast component smoke test. Its pre-speech decision counter does not establish native input or visible progress.
+Run the existing [loopback tests](../crates/parachute-agent/tests/dive2_loopback.rs) and [interruption tests](../crates/parachute-agent/tests/interruptions.rs) in an isolated Windows test profile. The latter require their temporary APPDATA and sandbox executable. Keep the existing [Arena](../crates/parachute-agent/src/arena.rs) as a fast component smoke test. Its pre-speech decision counter does not establish native input or visible progress.
 
 ## Visual experiment
 

@@ -1,7 +1,7 @@
-"""Dataset builder for Dive-Reflex-0.6B (BUA Dive 5 local CPU screen-to-any-LLM bridge).
+"""Dataset builder for Dive-Reflex-0.6B (Parachute 5 local CPU screen-to-any-LLM bridge).
 
 Combines:
-1. High-diversity multi-OS BUA Dive `UiSnapshot::to_compact_prompt` scenarios (Windows/macOS/Linux):
+1. High-diversity multi-OS Parachute `UiSnapshot::to_compact_prompt` scenarios (Windows/macOS/Linux):
    - Browsers & multi-tab switching (Edge/Chrome/Dia/Firefox, YouTube, GitHub, WhatsApp, Gmail, Docs, Notion, Slack, X)
    - Native desktop apps (Calculator, Notepad, Explorer/Finder, VS Code, Terminal, Spotify, Settings, Sandbox)
    - Layer-first overlays (`[menu]`, `[popover]`, `[dialog]`, `[sheet]`) vs background same-named buttons
@@ -10,7 +10,7 @@ Combines:
    - Safety gate (`confirm!`) on destructive/send/pay actions vs harmless lookalikes
    - Visual/complex bridge calibration (`find!`, `escalate!vision`, `escalate!plan`, `dt<400ms` settle `noop!`)
 2. Optional real public Hugging Face web/desktop GUI corpora (`osunlp/Multimodal-Mind2Web` / `Mind2Web`)
-   converted directly into BUA Dive's exact compact DOM + RIL format.
+   converted directly into Parachute's exact compact DOM + RIL format.
 
 Outputs:
 - `train.jsonl` (~110K-140K verified examples)
@@ -517,8 +517,8 @@ def gen_scroll_or_hotkey(rng: random.Random) -> dict:
 
 
 def gen_sandbox_batch(rng: random.Random) -> dict:
-    """Multi-step deterministic form batches with randomized eIDs (matches BUA Dive Sandbox & native forms)."""
-    text_val = rng.choice(["BUADive", "Hello Rust", "Dive 5", "Test 123", "Ali", "Fast Reflex"])
+    """Multi-step deterministic form batches with randomized eIDs (matches Parachute Sandbox & native forms)."""
+    text_val = rng.choice(["Parachute", "Hello Rust", "Dive 5", "Test 123", "Ali", "Fast Reflex"])
     e1, e2, e3, e4, e5 = [f"e{i}" for i in rng.sample(range(1, 25), 5)]
     nodes = [
         (e1, "edit", "Query Input", 310, 80, {"act": "val"}),
@@ -527,9 +527,9 @@ def gen_sandbox_batch(rng: random.Random) -> dict:
         (e4, "btn", "Increment Counter", 310, 200, {"act": "inv"}),
         (e5, "text", "Counter: 0", 310, 240, {}),
     ]
-    dom = fmt_dom("BUADive Sandbox Target", "buadive.exe", nodes)
+    dom = fmt_dom("Parachute Sandbox Target", "parachute.exe", nodes)
     speech = (
-        f"In the BUADive Sandbox Target window, type '{text_val}' into the edit box, "
+        f"In the Parachute Sandbox Target window, type '{text_val}' into the edit box, "
         "click Submit Query, toggle Enable Turbo, and click Increment Counter, then finish."
     )
     ril = f"«click!{e1}>type!{q(text_val)}>click!{e2}>toggle!{e3}>click!{e4}>done!\"Completed sandbox steps\"»"
@@ -627,7 +627,7 @@ def gen_app_control(rng: random.Random) -> dict:
         ("stop_listening", ["stop listening", "mute mic", "turn off microphone", "stop listening to me"]),
         ("hide_notch", ["hide the notch", "hide notch", "hide the note"]),
         ("show_notch", ["show the notch", "show notch", "bring back the notch"]),
-        ("open_window", ["open bua dive", "open dive settings", "show bua dive window"]),
+        ("open_window", ["open parachute", "open dive settings", "show parachute window"]),
     ])
     speech = rng.choice(phrases)
     ril = f"«app_ctrl!{q(act)}»"

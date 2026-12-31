@@ -73,10 +73,10 @@ def smoke_test_llama_server(
         dom_prompt = (
             f"<|im_start|>system\n{DOM_RIL_SYSTEM}<|im_end|>\n"
             '<|im_start|>user\nSPEECH[final]: "highlight how many stars it has"\n'
-            'WIN: "Main: AliSharjeell/BUADive" (Dia.exe) [0,0..1920,1080]\n'
+            'WIN: "Main: AliSharjeell/Parachute" (Dia.exe) [0,0..1920,1080]\n'
             'UI (2 nodes, 2 interactive, 10ms):\n'
             'e12 link "Code" @(120,180) [inv]\n'
-            'e63 btn "Unstar AliSharjeell/BUADive" @(1420,210) [inv]<|im_end|>\n'
+            'e63 btn "Unstar AliSharjeell/Parachute" @(1420,210) [inv]<|im_end|>\n'
             "<|im_start|>assistant\n<think>\n\n</think>\n«"
         )
         r1 = post_completion({

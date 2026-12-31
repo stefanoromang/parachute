@@ -1,6 +1,6 @@
 ## macOS Apple Silicon Support
 
-- BUA Dive now runs natively on **macOS 14+ (Apple Silicon)** alongside Windows, sharing the same Rust workspace (`crates/*`), providers, voice engine, Dynamic Notch, and Companion App.
+- Parachute now runs natively on **macOS 14+ (Apple Silicon)** alongside Windows, sharing the same Rust workspace (`crates/*`), providers, voice engine, Dynamic Notch, and Companion App.
 - Includes native macOS Accessibility (`AXUIElement`), Screen Recording capture, menu bar tray (`Close to menu bar`), Retina backing-scale sync, and Homebrew installer timeouts (`HOMEBREW_NO_AUTO_UPDATE=1`).
 
 ## Faster, More Reliable Control
@@ -8,14 +8,14 @@
 - **4× faster screenshots**: Single-pass GDI capture + direct-pixel Set-of-Mark stamping drops `360p` window screenshots from ~220–260 ms down to **49–71 ms**.
 - **Cohere Transcribe 2 Nano (new local speech default)**: Faster and substantially more accurate across 14 languages, with one-click download for both new and upgrading users. Moonshine Medium and GigaAM v4 (Russian + English) remain available in **Settings → Voice**.
 - **Near-instant Google Tic-Tac-Toe**: Pure-Rust board detector + minimax solver plays full games with **0 LLM calls** (~5.3 s gameplay vs ~50 s before, calibrated for Display P3 monitors).
-- **MCP Server (`buadive mcp`)**: External agents (Claude Code, Codex, Antigravity, Cursor, OpenCode) can now drive BUA Dive over **stdio** (`buadive mcp`) or **Streamable HTTP** (`buadive mcp --http 127.0.0.1:8787`), with one-command setup via `buadive connect` and full safety/confirmation enforcement.
-- **Model Guide**: Added [MODELS.md](https://github.com/AliSharjeell/BUADive/blob/main/MODELS.md) with measured warm-session (0 ms cold start) benchmarks across OpenCode (`deepseek-v4.1-flash-free`: 2.1 s), Codex (`gpt-6.1-terra`: 2.5 s), and Antigravity (`gemini-helium`: 3.5 s).
+- **MCP Server (`parachute mcp`)**: External agents (Claude Code, Codex, Antigravity, Cursor, OpenCode) can now drive Parachute over **stdio** (`parachute mcp`) or **Streamable HTTP** (`parachute mcp --http 127.0.0.1:8787`), with one-command setup via `parachute connect` and full safety/confirmation enforcement.
+- **Model Guide**: Added [MODELS.md](https://github.com/AliSharjeell/Parachute/blob/main/MODELS.md) with measured warm-session (0 ms cold start) benchmarks across OpenCode (`deepseek-v4.1-flash-free`: 2.1 s), Codex (`gpt-6.1-terra`: 2.5 s), and Antigravity (`gemini-helium`: 3.5 s).
 
 ## Safety, Controls & Background Operation
 
 - **Sleek dark monotone confirmation card**: Replaces the system popup with a compact dark card supporting click approval, **live spoken `"Yes"` / `"No"` / `"Bypass all"`**, and a **Bypass action permissions** toggle in **Settings → Controls**.
 - **Always-on Stop kill switch**: The **Stop** button now stays visible in both the notch and app titlebar whenever Dive is running **or** listening, cancelling work, releasing held inputs, and muting the mic immediately.
-- **Launch at startup, background tray & idle offload**: Start BUA Dive silently into the tray + notch on login (`buadive gui --background`), offload idle speech models automatically after a configurable timeout, and wipe scratchpad/history anytime with **Clear memory**.
+- **Launch at startup, background tray & idle offload**: Start Parachute silently into the tray + notch on login (`parachute gui --background`), offload idle speech models automatically after a configurable timeout, and wipe scratchpad/history anytime with **Clear memory**.
 - **Security hardening**: Moved Gemini API keys out of URL query strings into `x-goog-api-key` headers so keys never leak into error messages, and added offline Ed25519 release-signature verification (`release-keygen` / `sign-release`).
 
 ## Bug Fixes

@@ -45,7 +45,7 @@ def main() -> None:
     run(["python3", str(args.llama_dir / "convert_hf_to_gguf.py"),
          str(args.model_dir), "--outfile", str(f16_gguf), "--outtype", "f16"])
 
-    # 3. Build domain importance matrix on real BUA Dive UIA+RIL prompts!
+    # 3. Build domain importance matrix on real Parachute UIA+RIL prompts!
     imatrix_path = args.out_dir / "dive-reflex-imatrix.gguf"
     run([str(build_dir / "bin" / "llama-imatrix"),
          "-m", str(f16_gguf),

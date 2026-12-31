@@ -15,8 +15,8 @@ try {
     # Do not start subscription CLIs or their background tool servers in this fixture.
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
     $env:USERPROFILE = $root
-    $target = Join-Path $env:LOCALAPPDATA 'Programs\BUA Dive\buadive.exe'
-    $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\BUA Dive.lnk'
+    $target = Join-Path $env:LOCALAPPDATA 'Programs\Parachute\parachute.exe'
+    $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Parachute.lnk'
     $expected = (Get-FileHash -LiteralPath $source).Hash
 
     foreach ($scenario in 'Install', 'Replace') {
