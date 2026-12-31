@@ -3897,6 +3897,17 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
         field_label("Changes save when you leave a field or click Save.")
     };
 
+    // AI-8: say it while the address is still in the field, before anything is sent to it.
+    let address_note = (kind == ProviderKind::OpenAiByok).then(|| s.openai_url_edit.text.trim()).filter(|a| !a.is_empty()).and_then(
+        |address| match parachute_core::address::place(address) {
+            Ok(parachute_core::address::Place::LocalNetwork) => Some(
+                "This address isn’t encrypted. Fine at home, but others on a shared network could see what’s sent.".to_string(),
+            ),
+            Ok(_) => None,
+            Err(why) => Some(why.to_string()),
+        },
+    );
+
     col().w_full().pt(14.).gap(12.)
         .border_sides([1., 0., 0., 0.], border_subtle())
         .child(
@@ -3924,6 +3935,10 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
                         .child(url_input),
                 ),
         )
+        .child(match address_note {
+            Some(note) => text(note).w_full().wrap().font(inter_style(12.5, 500.).lh(17.)).color(warning_color()),
+            None => el(),
+        })
         .child(if kind == ProviderKind::OpenAiByok {
             let mut presets = row().w_full().flex_wrap().gap(6.0).items_center();
             presets = presets.child(field_label("Presets"));
@@ -4647,6 +4662,31 @@ mod tests {
         let after = state.cfg_snapshot.model.clone();
         state.finish_local_test(7, Ok(true));
         assert_eq!(state.cfg_snapshot.model, after);
+    }
+
+    /// AI-8: Parachute warns before using unencrypted HTTP on the network, and says why an address
+    /// it won't use is refused, while the address is still in the field.
+    #[test]
+    fn the_address_field_warns_about_plain_http_on_the_network_and_explains_a_refusal() {
+        const WARNING: &str = "This address isn’t encrypted. Fine at home, but others on a shared network could see what’s sent.";
+        const REFUSAL: &str = "Use an address that starts with https://. Without it, only servers on your own network are allowed.";
+        for (address, warned, refused) in [
+            ("http://192.168.1.20:11434/v1", true, false),
+            ("http://studio.local:1234/v1", true, false),
+            ("http://127.0.0.1:11434/v1", false, false),
+            ("https://api.prod.collectiviq.ai/v1", false, false),
+            ("", false, false),
+            ("http://api.example.com/v1", false, true),
+        ] {
+            let mut state = CompanionState::preview_demo();
+            state.tab = ActiveTab::Models;
+            state.settings_page = 0;
+            state.openai_url_edit = TextEdit::new(address);
+            let mut rt = preview_runtime(state, (1140., 900.), 1.);
+            rt.frame(0.);
+            assert_eq!(rt.find_by_role("text", WARNING).is_ok(), warned, "warning for {address:?}");
+            assert_eq!(rt.find_by_role("text", REFUSAL).is_ok(), refused, "refusal for {address:?}");
+        }
     }
 
     /// Before a download starts, the screen says where the files come from. One press sends a
