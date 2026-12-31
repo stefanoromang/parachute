@@ -114,20 +114,36 @@ const APP_SHORT_VERSION: &str = concat!(
 
 
 // Companion palette. The overlay owns its own colours and text metrics.
-fn bg_void() -> Color { Color::srgb(0x000000) }
-fn bg_sidebar() -> Color { Color::srgb(0x050506) }
-fn bg_surface() -> Color { Color::srgb(0x09090B) }
-fn bg_elevated() -> Color { Color::srgb(0x111113) }
-fn bg_hover() -> Color { Color::srgb(0x1C1C1F) }
-fn bg_code() -> Color { Color::srgb(0x040405) }
-fn border_subtle() -> Color { Color::srgb(0x1D1D20) }
-fn border_strong() -> Color { Color::srgb(0x303034) }
-fn text_primary() -> Color { Color::srgb(0xF4F4F5) }
-fn text_muted() -> Color { Color::srgb(0xB8B8C0) }
-fn text_dim() -> Color { Color::srgb(0x94949D) }
-fn accent() -> Color { Color::srgb(0xE4E4E7) }
-fn success_color() -> Color { Color::srgb(0x81D7BC) }
-fn warning_color() -> Color { Color::srgb(0xF3AB9E) }
+// Parachute's palette (crate::theme). These names are the original app's; each now returns the
+// released Parachute's colour for the same job, so his screens keep compiling unchanged.
+fn flat(over: crate::theme::Token) -> Color {
+    // The toolkit takes one flat colour per surface, so a see-through token is laid over the page.
+    let (t, page) = (over, crate::theme::PAGE.0);
+    let a = t.1 as u32;
+    let mix = |shift: u32| (((t.0 >> shift) & 0xff) * a + ((page >> shift) & 0xff) * (255 - a) + 127) / 255;
+    Color::srgb((mix(16) << 16) | (mix(8) << 8) | mix(0))
+}
+fn bg_void() -> Color { crate::theme::PAGE.color() }
+fn bg_sidebar() -> Color { flat(crate::theme::SURFACE_BOTTOM) }
+fn bg_surface() -> Color { crate::theme::SURFACE_SOLID.color() }
+fn bg_elevated() -> Color { flat(crate::theme::SURFACE_TOP) }
+fn bg_hover() -> Color { flat(crate::theme::Token(0x2a2a33, 255)) }
+fn bg_code() -> Color { flat(crate::theme::WELL) }
+fn border_subtle() -> Color { flat(crate::theme::LINE) }
+fn border_strong() -> Color { flat(crate::theme::FILL_HOVER) }
+fn text_primary() -> Color { crate::theme::TEXT.color() }
+fn text_muted() -> Color { crate::theme::TEXT_2.color() }
+fn text_dim() -> Color { crate::theme::TEXT_3.color() }
+/// The main button's white, and what the original app called its accent.
+fn accent() -> Color { crate::theme::ACTION.color() }
+/// What is switched on or selected. CollectivIQ indigo.
+fn brand_accent() -> Color { crate::theme::ACCENT.color() }
+/// A switch that is on.
+fn switch_on() -> Color { brand_accent() }
+/// Recording or destroying: the close button's hover.
+fn stop_color() -> Color { crate::theme::STOP.color() }
+fn success_color() -> Color { crate::theme::OK.color() }
+fn warning_color() -> Color { crate::theme::WARN.color() }
 
 fn run_color(success: Option<bool>) -> Color {
     match success {
@@ -1279,11 +1295,29 @@ impl CompanionState {
 }
 
 // Use the bundled variable face for both slots, including kit labels and trace values.
-const FONTS: &[&[u8]] = &[rune_theme_opencode::FONTS[0]];
+// Inter comes with the toolkit's theme. The other three are CollectivIQ's, bundled as TTF with
+// their SIL Open Font License files in assets/fonts.
+const FONTS: &[&[u8]] = &[
+    rune_theme_opencode::FONTS[0],
+    include_bytes!("../../../assets/fonts/ZenDots-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/IBMPlexMono-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/IBMPlexMono-Medium.ttf"),
+    include_bytes!("../../../assets/fonts/BrunoAce-Regular.ttf"),
+];
 const FAMILIES: (&str, &str) = ("Inter", "Inter");
 
 fn inter_style(size: f32, weight: f32) -> TextStyle {
     TextStyle::new(size, weight).tracking(-0.06 * size)
+}
+
+/// Zen Dots: one heading per setup screen. One weight, never made bold or slanted.
+fn display_style(size: f32) -> TextStyle {
+    TextStyle::new(size, 400.).family(rune::Family::Named("Zen Dots")).tracking(-0.01 * size)
+}
+
+/// IBM Plex Mono: keys, addresses and model names.
+fn mono_style(size: f32) -> TextStyle {
+    TextStyle::new(size, 400.).family(rune::Family::Named("IBM Plex Mono"))
 }
 
 fn companion_kit() -> Kit {
@@ -1300,19 +1334,19 @@ fn companion_kit() -> Kit {
     k.c.layer_01 = bg_surface();
     k.c.layer_02 = bg_elevated();
     k.c.layer_03 = bg_hover();
-    k.c.layer_04 = Color::srgb(0x262629);
+    k.c.layer_04 = flat(crate::theme::Token(0x32323c, 255));
     k.c.bg_button_neutral = bg_elevated();
     k.c.bg_contrast = accent();
-    k.c.text_contrast = Color::srgb(0x0A0A0A);
-    k.c.icon_contrast = Color::srgb(0x0A0A0A);
+    k.c.text_contrast = crate::theme::ON_ACTION.color();
+    k.c.icon_contrast = crate::theme::ON_ACTION.color();
     k.c.border_muted = border_subtle();
     k.c.border_base = border_subtle();
     k.c.border_strong = border_strong();
-    k.c.border_focus = accent();
+    k.c.border_focus = crate::theme::FOCUS.color();
     k.c.text_base = text_primary();
     k.c.text_muted = text_muted();
     k.c.text_faint = text_dim();
-    k.c.bg_accent = accent();
+    k.c.bg_accent = brand_accent();
     k.c.text_accent = accent();
     k.c.icon_base = text_primary();
     k.c.icon_muted = text_muted();
@@ -1369,7 +1403,7 @@ fn welcome(s: &CompanionState, page: usize, k: &Kit, window: (f32, f32)) -> El {
     } else { label };
     let mut center = col().w_full().grow(1.).center().gap(if small { 10. } else { 14. });
     let heading = |title: &str| wrap(text(title.to_owned())
-        .font(if small { inter_style(24., 600.).lh(29.) } else { inter_style(34., 600.).lh(46.) }).color(text_primary()));
+        .font(display_style(if small { 21. } else { 30. }).lh(if small { 27. } else { 40. })).color(text_primary()));
     let note = |line: &str| wrap(text(line.to_owned()).font(inter_style(14., 420.).lh(21.)).color(text_muted()));
     let next = |label: &'static str, id: &'static str, page| Button::new(label)
         .control_size(ControlSize::Large).variant(if page == 2 && !s.voice_ui.ready { ButtonVariant::GhostMuted } else { ButtonVariant::Contrast })
@@ -1522,7 +1556,7 @@ fn build_custom_titlebar(s: &CompanionState) -> El {
                 .on_press(|_: &mut CompanionState, tx: &mut Tx| tx.toggle_maximized()),
         )
         .child(
-            win_btn("win-close", &ICON_WIN_CLOSE, Color::srgb(0xB91C1C), "Close")
+            win_btn("win-close", &ICON_WIN_CLOSE, stop_color(), "Close")
                 .on_press(|s: &mut CompanionState, tx: &mut Tx| {
                     // `close_window` skips the close-request hook, so check here as well.
                     if !s.hide_to_tray(crate::notch::tray_ready()) {
@@ -1686,7 +1720,7 @@ fn ultra_fast_switch(s: &CompanionState, k: &Kit, key: &'static str) -> El {
         .key(key)
         .label("Ultra-fast mode")
         .hide_label()
-        .track_on_color(Color::srgb(0x96969E))
+        .track_on_color(brand_accent())
         .on_toggle(CompanionState::toggle_ultra_fast)
         .build(k)
 }
@@ -1960,7 +1994,7 @@ fn composer(s: &CompanionState, k: &Kit, stack: bool) -> El {
                 .child(
                     text(badge.to_string())
                         .font(inter_style(11.5, 650.))
-                        .color(Color::srgb(0xFBBF24)),
+                        .color(warning_color()),
                 )
                 .child(
                     text(net_msg.clone())
@@ -2369,7 +2403,7 @@ fn build_models_pane(s: &CompanionState, k: &Kit, stack: bool) -> El {
         tabs = tabs.child(row().key(format!("settings-page-{idx}")).role("button").label(label)
             .px(if stack { 7. } else { 10. }).h(39.).center()
             .hover(text_primary().alpha(0.045))
-            .border_sides([0., 0., 2., 0.], if active { accent() } else { Color::TRANSPARENT })
+            .border_sides([0., 0., 2., 0.], if active { brand_accent() } else { Color::TRANSPARENT })
             .on_press(move |s: &mut CompanionState| s.settings_page = idx)
             .child(text(label).font(inter_style(if stack { 12.5 } else { 14. }, if active { 560. } else { 450. }))
                 .color(if active { accent() } else { text_muted() })));
@@ -3396,7 +3430,7 @@ fn control_settings(s: &CompanionState, k: &Kit, stack: bool) -> El {
                         )
                         .font(inter_style(11.5, 450.0).lh(15.0))
                         .color(if s.live_status.network_badge.is_some() {
-                            Color::srgb(0xFBBF24)
+                            warning_color()
                         } else {
                             text_muted()
                         }),
@@ -3762,7 +3796,7 @@ fn toggle_row(
             .child(text(subtitle.to_owned()).w_full().wrap()
                 .font(inter_style(12.5, 420.).lh(18.)).color(text_dim())))
         .child(Switch::new(checked).key(key).label(title).hide_label()
-            .track_on_color(Color::srgb(0x96969E)).on_toggle(on_toggle).build(k))
+            .track_on_color(brand_accent()).on_toggle(on_toggle).build(k))
 }
 
 fn truncate(s: &str, max: usize) -> String {
@@ -4662,6 +4696,97 @@ mod tests {
         let after = state.cfg_snapshot.model.clone();
         state.finish_local_test(7, Ok(true));
         assert_eq!(state.cfg_snapshot.model, after);
+    }
+
+    /// The window is drawn in Parachute's colours: the brand palette from theme.rs, not the
+    /// original app's greys.
+    #[test]
+    fn the_window_uses_parachutes_palette() {
+        use crate::theme as t;
+        assert_eq!(bg_void(), t::PAGE.color());
+        assert_eq!(bg_surface(), t::SURFACE_SOLID.color());
+        assert_eq!(text_primary(), t::TEXT.color());
+        assert_eq!(text_muted(), t::TEXT_2.color());
+        assert_eq!(text_dim(), t::TEXT_3.color());
+        assert_eq!(success_color(), t::OK.color());
+        assert_eq!(warning_color(), t::WARN.color());
+        assert_eq!(accent(), t::ACTION.color(), "the main button is white in Dark");
+        assert_eq!(brand_accent(), t::ACCENT.color(), "what is on or selected is CollectivIQ indigo");
+        let k = companion_kit();
+        // The main button, the words on it, keyboard focus, and what is switched on.
+        assert_eq!(k.c.bg_contrast, t::ACTION.color());
+        assert_eq!(k.c.text_contrast, t::ON_ACTION.color());
+        assert_eq!(k.c.icon_contrast, t::ON_ACTION.color());
+        assert_eq!(k.c.border_focus, t::FOCUS.color());
+        assert_eq!(k.c.bg_accent, t::ACCENT.color());
+        assert_eq!(k.c.page, t::PAGE.color());
+        // No grey of the original app is left in the palette functions.
+        for old in [0x09090B, 0x111113, 0x1C1C1F, 0x1D1D20, 0x303034, 0xF4F4F5, 0xB8B8C0, 0x94949D, 0xE4E4E7, 0x81D7BC, 0xF3AB9E] {
+            let old = Color::srgb(old);
+            for (name, now) in [("bg_surface", bg_surface()), ("bg_elevated", bg_elevated()), ("bg_hover", bg_hover()),
+                ("border_subtle", border_subtle()), ("border_strong", border_strong()), ("text_primary", text_primary()),
+                ("text_muted", text_muted()), ("text_dim", text_dim()), ("accent", accent()),
+                ("success_color", success_color()), ("warning_color", warning_color())] {
+                assert_ne!(now, old, "{name} still has the original colour");
+            }
+        }
+    }
+
+    /// DESIGN.md, Color: "Switches that are on, a selected menu item" use the accent, CollectivIQ
+    /// indigo. Status colours come from the palette too. No stray colour is written in the screens.
+    #[test]
+    fn what_is_on_or_selected_is_indigo_and_no_stray_colour_is_left() {
+        let source = include_str!("companion.rs");
+        let screens = &source[..source.find("#[cfg(test)]\nmod tests").expect("the tests module")];
+        let palette_end = screens.find("fn run_color").expect("the palette comes first");
+        let stray: Vec<&str> = screens[palette_end..]
+            .lines()
+            .filter(|l| l.contains("Color::srgb(0x") || l.contains("Color::srgba(0x"))
+            .map(str::trim)
+            .collect();
+        assert!(stray.is_empty(), "raw colours in the screens: {stray:#?}");
+        // Both switch builders light up in indigo, and the selected tab is underlined in it.
+        assert_eq!(screens.matches(".track_on_color(brand_accent())").count(), 2);
+        assert!(screens.contains("if active { brand_accent() } else { Color::TRANSPARENT }"));
+        assert_eq!(switch_on(), crate::theme::ACCENT.color());
+    }
+
+    /// DESIGN.md, Type: Zen Dots for setup headings, Inter for what is read or pressed, IBM Plex
+    /// Mono for keys and addresses. Every bundled family ships with its licence.
+    #[test]
+    fn the_brand_typefaces_are_bundled_registered_and_used() {
+        // Each family is a real font the toolkit accepts, under the name the styles ask for.
+        let mut rt = preview_runtime(CompanionState::preview_demo(), (1140., 720.), 1.);
+        let mut families: Vec<String> = FONTS.iter().flat_map(|font| rt.add_font(font.to_vec())).collect();
+        families.sort();
+        families.dedup();
+        for wanted in ["Zen Dots", "IBM Plex Mono", "Inter"] {
+            assert!(families.iter().any(|f| f == wanted), "{wanted} is not registered: {families:?}");
+        }
+        assert_eq!(display_style(30.).family, rune::Family::Named("Zen Dots"));
+        assert_eq!(mono_style(13.).family, rune::Family::Named("IBM Plex Mono"));
+        assert_eq!(inter_style(14., 400.).family, rune::Family::Sans);
+        // Zen Dots has one weight and is never made bold or slanted.
+        assert_eq!(display_style(30.).weight, 400.);
+        assert!(!display_style(30.).italic);
+
+        let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
+        let files: Vec<String> = std::fs::read_dir(&fonts).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        for (font, licence) in [("ZenDots-", "ZenDots-OFL.txt"), ("BrunoAce-", "BrunoAce-OFL.txt"), ("IBMPlexMono-", "IBMPlexMono-OFL.txt"), ("Inter-", "Inter-LICENSE.txt")] {
+            assert!(files.iter().any(|f| f.starts_with(font) && f.ends_with(".ttf")), "{font} font missing");
+            let text = std::fs::read_to_string(fonts.join(licence)).unwrap_or_default();
+            assert!(text.contains("SIL OPEN FONT LICENSE") || text.contains("SIL Open Font License"), "{licence} is not an OFL text");
+        }
+    }
+
+    /// Setup headings are set in Zen Dots, and an address is set in the mono face.
+    #[test]
+    fn setup_headings_and_addresses_use_their_typefaces() {
+        let source = include_str!("companion.rs");
+        let screens = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
+        assert!(screens.contains("let heading = |title: &str| wrap(text(title.to_owned())\n        .font(display_style("), "the setup heading is not in the display face");
+        let local = include_str!("companion/local.rs");
+        assert!(local.contains("mono_style("), "a server address is not in the mono face");
     }
 
     /// AI-8: Parachute warns before using unencrypted HTTP on the network, and says why an address

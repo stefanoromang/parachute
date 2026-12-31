@@ -77,6 +77,7 @@ impl CompanionState {
 pub(super) fn panel(s: &CompanionState, k: &Kit) -> El {
     let mut list = col().w_full().gap(10.);
     for (index, model) in s.local_models.iter().enumerate() {
+        // Kept as one line of words for screen readers and tests; the address is drawn in mono.
         let about = format!(
             "{} · {} · {}",
             model.service,
@@ -88,7 +89,10 @@ pub(super) fn panel(s: &CompanionState, k: &Kit) -> El {
             row().w_full().gap(12.).items_center()
                 .child(col().grow(1.).shrink().min_w(0.).gap(2.)
                     .child(text(model.name.clone()).font(inter_style(13.5, 560.).lh(18.)).color(text_primary()).truncate())
-                    .child(field_label(&about)))
+                    .child(row().gap(6.).items_center().role("text").label(&about)
+                        .child(field_label(&format!("{} ·", model.service)))
+                        .child(text(model.address.clone()).font(mono_style(12.5).lh(17.)).color(text_muted()).truncate())
+                        .child(field_label(&format!("· {}", if model.sees { "takes pictures" } else { "pictures not listed" })))))
                 .child(Button::new(if testing { "Testing…" } else { "Use this model" })
                     .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Small)

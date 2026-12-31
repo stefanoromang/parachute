@@ -21,9 +21,18 @@ The Parachute released on the `main` branch began from Opensky, and its license 
 - [Freefall](https://github.com/walidboulanouar/freefall)
 - [BUADive](https://github.com/AliSharjeell/BUADive)
 
-## Font
+## Fonts
 
-Inter, in `assets/fonts/`, is under the SIL Open Font License. Its license is [assets/fonts/Inter-LICENSE.txt](assets/fonts/Inter-LICENSE.txt).
+All four are under the SIL Open Font License 1.1, with their license files in `assets/fonts/`.
+
+| Typeface | Used for | License file |
+| --- | --- | --- |
+| Inter | Everything that is read or pressed | [Inter-LICENSE.txt](assets/fonts/Inter-LICENSE.txt) |
+| Zen Dots | Setup headings | [ZenDots-OFL.txt](assets/fonts/ZenDots-OFL.txt) |
+| Bruno Ace | One emphasized phrase in a headline | [BrunoAce-OFL.txt](assets/fonts/BrunoAce-OFL.txt) |
+| IBM Plex Mono | Keys, addresses and model names | [IBMPlexMono-OFL.txt](assets/fonts/IBMPlexMono-OFL.txt) |
+
+Zen Dots, Bruno Ace and IBM Plex Mono are the Latin subsets from the CollectivIQ brand files, rewritten from WOFF2 to TTF with no change to their outlines. IBM Plex declares the Reserved Font Name "Plex".
 
 ## Libraries
 

@@ -3,6 +3,7 @@ mod dependencies;
 mod package;
 mod art;
 mod confirm;
+mod theme;
 mod install;
 mod companion;
 mod instance;
