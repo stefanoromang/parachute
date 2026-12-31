@@ -53,6 +53,15 @@ A security review and an accessibility review read the code and measured the 54 
 
 Contrast is now tested on the painted pixels of the real screens, not only on the palette.
 
+### Keyboard, providers and the first install (December 31, evening)
+
+- **Every control can be reached and pressed from the keyboard.** An accessibility review found 111 controls that Tab never reached: the sidebar, New session, recent tasks, the Settings tabs, the narrow-window bar, the window buttons, the provider presets and the shortcut button. They are now Tab stops; Return and Space press them; the ring is the design's `focus` colour. A test presses Tab's way through every screen.
+- **Settings → Providers lists only the sign-in tools installed on this computer** (Stefano's decision), with the built-in connections.
+- **"CollectivIQ ·"** no longer ends in a stray dot before a model is chosen.
+- **Live check with a model on this computer:** "Use this model" against the model at 127.0.0.1:8081 described the sample picture in 4.8 s. It ran in the sandbox, which lets nothing leave the computer.
+- **Installed on Stefano's Mac** as /Applications/Parachute.app (5.0.0, 60 MB, ad hoc signed, not notarized). The old Electron Parachute 0.1.0 is in the Trash. Its login item already pointed at the same place. The installed program itself passed the Dive Arena checks and the binary scan.
+- **Windows and Linux downloads** are built by GitHub after their tests pass and kept with the run for 30 days: `Parachute-Setup.exe` and `Parachute-Linux-x64.tar.gz`. Not signed and not published.
+
 ### Not done in this pass
 
 - **The bar is drawn dark in both appearances.** Its 60 colours are written by hand in its painter and are not tokens yet. `DESIGN.md` says the bar follows the appearance.

@@ -1134,13 +1134,27 @@ impl AppConfig {
     }
 
     pub fn model_pill_label(&self) -> String {
-        format!("{} · {}", self.account(&self.provider).map_or(self.provider.short_name(), |a| a.name.as_str()), self.model_effort_label())
+        let who = self.account(&self.provider).map_or(self.provider.short_name(), |a| a.name.as_str());
+        let model = self.model_effort_label();
+        // Before a model is chosen there is nothing to put after the dot ("CollectivIQ ·").
+        if model.trim().is_empty() { who.to_string() } else { format!("{who} · {model}") }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_model_label_has_no_dot_before_a_model_is_chosen() {
+        let mut cfg = AppConfig::default();
+        cfg.model = String::new();
+        let label = cfg.model_pill_label();
+        assert!(!label.trim_end().ends_with('·'), "the label ends in a dot: {label:?}");
+        assert_eq!(label, cfg.provider.short_name());
+        cfg.model = "gpt-5.5".into();
+        assert!(cfg.model_pill_label().contains(" · "), "{}", cfg.model_pill_label());
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
