@@ -4267,9 +4267,13 @@ fn short_model(m: &str) -> String {
     m.replace("gemini-4-", "").replace("gemini-", "")
 }
 
+/// NVIDIA's hosted models (build.nvidia.com). A key is free; the free tier is for testing.
+const NVIDIA_FREE_API: &str = "https://integrate.api.nvidia.com/v1";
+
 /// 1-click addresses for a key or server that speaks the OpenAI chat API. CollectivIQ comes first.
 const OPENAI_BYOK_PRESETS: &[(&str, &str)] = &[
     ("CollectivIQ", parachute_core::COLLECTIVIQ_GATEWAY),
+    ("NVIDIA (free key)", NVIDIA_FREE_API),
     ("OpenAI", "https://api.openai.com/v1"),
     ("Groq (Fast)", "https://api.groq.com/openai/v1"),
     ("Cerebras (Fast)", "https://api.cerebras.ai/v1"),
@@ -4390,6 +4394,10 @@ fn build_byok_config_section(s: &CompanionState, k: &Kit, stack: bool) -> El {
     // AI-8: say it while the address is still in the field, before anything is sent to it.
     let address_note = (kind == ProviderKind::OpenAiByok).then(|| s.openai_url_edit.text.trim()).filter(|a| !a.is_empty()).and_then(
         |address| match parachute_core::address::place(address) {
+            // NVIDIA's free tier terms, in view before anything is sent there.
+            _ if address.trim_end_matches('/').eq_ignore_ascii_case(NVIDIA_FREE_API) => Some(
+                "NVIDIA’s free key is for testing. NVIDIA records what’s sent, including pictures of your screen. Get a key at build.nvidia.com.".to_string(),
+            ),
             Ok(parachute_core::address::Place::LocalNetwork) => Some(
                 "This address isn’t encrypted. Fine at home, but others on a shared network could see what’s sent.".to_string(),
             ),
@@ -5086,6 +5094,34 @@ mod tests {
         assert_eq!(step("updating"), (false, true, "--version\n".into()));
         assert_eq!(step("codex-cli 0.180.0"), (true, false, "--version\nlogin status\n".into()));
         assert_eq!(step("codex-cli 0.180.0"), (false, false, "--version\nlogin status\n".into()));
+    }
+
+    /// NVIDIA's free key is a one-click address. Its free tier records what is sent (pictures of
+    /// the screen included) and allows testing only, so choosing it shows that, in words, before
+    /// anything is sent.
+    #[test]
+    fn nvidias_free_key_is_offered_with_its_terms_in_view() {
+        assert!(OPENAI_BYOK_PRESETS.contains(&("NVIDIA (free key)", NVIDIA_FREE_API)), "no NVIDIA preset");
+        assert_eq!(OPENAI_BYOK_PRESETS[0].0, "CollectivIQ", "CollectivIQ stays first");
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.settings_page = 0;
+        state.cfg_snapshot.provider = ProviderKind::OpenAiByok;
+        state.openai_url_edit = TextEdit::new(NVIDIA_FREE_API);
+        let mut rt = preview_runtime(state, (1140., 1400.), 1.);
+        rt.frame(0.);
+        let words: Vec<String> = rt.elements().into_iter().filter_map(|e| e.text).collect();
+        let note = words.iter().find(|w| w.contains("NVIDIA records")).cloned().unwrap_or_default();
+        assert!(note.contains("pictures of your screen"), "the note does not say screens are recorded: {note:?}");
+        assert!(note.contains("testing"), "the note does not say it is for testing: {note:?}");
+        // Another address shows no NVIDIA note.
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Models;
+        state.cfg_snapshot.provider = ProviderKind::OpenAiByok;
+        state.openai_url_edit = TextEdit::new(parachute_core::COLLECTIVIQ_GATEWAY);
+        let mut rt = preview_runtime(state, (1140., 1400.), 1.);
+        rt.frame(0.);
+        assert!(!rt.elements().into_iter().filter_map(|e| e.text).any(|w| w.contains("NVIDIA records")));
     }
 
     /// CollectivIQ is the first one-click choice, at its fixed address, and the screen does not

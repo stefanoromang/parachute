@@ -496,7 +496,10 @@ pub async fn served_models(byok: &parachute_core::ByokConfig) -> Option<Vec<Mode
     let body: Value = resp.json().await.ok()?;
     let rows = body.get("data")?.as_array()?;
     let listed: std::collections::HashSet<&str> = rows.iter().filter_map(|r| r.get("id")?.as_str()).collect();
-    const NOT_FOR_TASKS: [&str; 7] = ["whisper", "tts", "embed", "guard", "rerank", "safety", "moderation"];
+    // Models a task can't use: speech, embeddings, image matching, detectors, filters,
+    // translation-only, routers and code-only models.
+    const NOT_FOR_TASKS: [&str; 16] = ["whisper", "tts", "embed", "guard", "rerank", "safety", "moderation",
+        "clip", "detector", "-pii", "translate", "decision", "decider", "starcoder", "calibration", "retriever"];
     let mut models = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for row in rows {
@@ -957,6 +960,23 @@ mod tests {
         let request = asked.await.unwrap();
         assert!(request.starts_with("GET /v1/models "), "{request}");
         assert!(request.to_ascii_lowercase().contains("authorization: bearer ciq-test-key"), "the key is not sent: {request}");
+    }
+
+    /// NVIDIA's list mixes chat models with ones that can't run a task: embedders, detectors,
+    /// safety filters, a PII finder, a code-only model. Only the ones that can are offered.
+    #[tokio::test]
+    async fn models_that_cannot_run_a_task_are_left_out() {
+        let (address, _) = serve_once("200 OK", r#"{"data":[
+            {"id":"nvidia/nemotron-3.5-super-vl-120b-a12b"},{"id":"moonshotai/kimi-k3.1-pro"},
+            {"id":"nvidia/embed-qa-4"},{"id":"nvidia/nemotron-3.5-embed-8b"},{"id":"nvidia/nvclip"},
+            {"id":"nvidia/ai-synthetic-video-detector"},{"id":"nvidia/llama-3.1-nemotron-safety-guard-8b-v3"},
+            {"id":"nvidia/llama-3.1-nemoguard-8b-topic-control"},{"id":"fastino/gliner2-pii"},
+            {"id":"snowflake/arctic-embed-l"},{"id":"nvidia/riva-translate-4b-instruct-v2"},
+            {"id":"nvidia/nemotron-3.5-decision-8b"},{"id":"perplexity-ai/pplx-decider-v1.3"},
+            {"id":"bigcode/starcoder2-15b"},{"id":"nvidia/ising-calibration-1.5-31b"}]}"#).await;
+        let byok = parachute_core::ByokConfig { openai_base_url: address, openai_api_key: "nvapi-test".into(), ..Default::default() };
+        let ids: Vec<String> = served_models(&byok).await.unwrap().into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["nvidia/nemotron-3.5-super-vl-120b-a12b", "moonshotai/kimi-k3.1-pro"]);
     }
 
     /// A server that refuses, or gives nothing, leaves the list as it was: no error, no guess.
