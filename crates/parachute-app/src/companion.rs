@@ -18,6 +18,7 @@ mod help;
 #[cfg(target_os = "linux")]
 mod jev;
 mod local;
+pub(crate) mod talk;
 use parking_lot::RwLock;
 use rune::{
     col, el, icon, row, text, App, AppHandle, AppSpec, CloseResponse, Color, ColorScheme, Cx, El, Icon, Key,
@@ -202,7 +203,7 @@ impl CompanionState {
     /// ever played into an open microphone, where it could be heard as a request or as an answer.
     /// What would have been heard is always shown.
     fn may_make_sound(&self) -> bool {
-        self.cfg_snapshot.sound && !self.microphone_open_or_opening()
+        self.cfg_snapshot.sound && !self.microphone_open_or_opening() && !talk::is_open()
     }
 
     /// Whether the microphone is open, or a question is about to open it.
@@ -274,6 +275,7 @@ impl CompanionState {
                 (None, ActiveTab::Models) => 1,
                 (None, ActiveTab::Tests) => 2,
                 (None, ActiveTab::Help) => 3,
+                (None, ActiveTab::Talk) => 4,
             },
             tab: self.settings_page as u8,
             switches,
@@ -387,6 +389,8 @@ pub enum ActiveTab {
     Tests,
     /// Parachute: How to use, with the story and the notice. Last in the navigation.
     Help,
+    /// Parachute: Talk, a spoken conversation with PersonaPlex on this computer.
+    Talk,
 }
 
 pub struct AppDeps {
@@ -482,6 +486,11 @@ pub struct CompanionState {
     /// The OpenAI-compatible address and key the model list was last read with. A new key or
     /// address reads the list again from that server.
     listed_with: Option<(String, String)>,
+    /// Parachute: Talk (companion/talk.rs).
+    talk: talk::TalkState,
+    talk_words: String,
+    talk_level: f32,
+    talk_stop: Option<tokio::sync::oneshot::Sender<()>>,
     connection_note: Option<String>,
     installing: Option<u8>,
     setup_error: Option<String>,
@@ -567,6 +576,10 @@ impl CompanionState {
             remove_confirm: false,
             discovery_version: 0,
             listed_with: None,
+            talk: talk::TalkState::Closed,
+            talk_words: String::new(),
+            talk_level: 0.,
+            talk_stop: None,
             connection_note: None,
             installing: None,
             setup_error: None,
@@ -719,6 +732,10 @@ impl CompanionState {
             remove_confirm: false,
             discovery_version: 0,
             listed_with: None,
+            talk: talk::TalkState::Closed,
+            talk_words: String::new(),
+            talk_level: 0.,
+            talk_stop: None,
             connection_note: None,
             installing: None,
             setup_error: None,
@@ -936,6 +953,11 @@ impl CompanionState {
     fn submit_goal(&mut self) {
         let raw = self.goal_edit.text.trim();
         if raw.is_empty() { return; }
+        // Parachute: nothing that acts starts while Talk is open.
+        if talk::is_open() {
+            self.toast = Some("Close Talk to run a task.".into());
+            return;
+        }
         if let Some(commands) = parachute_core::app_command::parse(raw).filter(|_| !self.text_steerer.has_started()) {
             if let Some(deps) = &self.deps {
                 deps.hub.send_app_commands(&commands);
@@ -2097,6 +2119,7 @@ fn screens(s: &CompanionState, cx: &mut Cx<CompanionState>) -> El {
         ActiveTab::Models => build_models_pane(s, &k, layout.stack),
         ActiveTab::Tests => build_tests_pane(s, &k),
         ActiveTab::Help => help::pane(s, &k, layout.stack),
+        ActiveTab::Talk => talk::pane(s, &k, layout.stack),
     }).children(notice);
     if layout.compact {
         root.child(content)
@@ -2192,6 +2215,7 @@ fn build_sidebar(s: &CompanionState, k: &Kit, blurred: bool) -> El {
         .gap(3.)
         .child(new_session.mb(6.))
         .child(nav_item("Timeline", &ICON_TIMELINE, ActiveTab::Timeline, "nav-timeline"))
+        .child(nav_item("Talk", &ICON_MIC, ActiveTab::Talk, "nav-talk"))
         .child(nav_item("Settings", &ICON_MODELS, ActiveTab::Models, "nav-models"))
         // Parachute: How to use is always last.
         .child(nav_item("How to use", &ICON_HELP, ActiveTab::Help, "nav-help"));
@@ -4893,6 +4917,13 @@ pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> any
         }
         "providers" => { state.tab = ActiveTab::Models; state.settings_page = 3; }
         "help" => { state.tab = ActiveTab::Help; }
+        "talk" => { state.tab = ActiveTab::Talk; }
+        "talk-on" => {
+            state.tab = ActiveTab::Talk;
+            state.talk = talk::TalkState::Talking;
+            state.talk_words = "Hi, I’m Parachute. What would you like to talk about?".into();
+            state.talk_level = 0.08;
+        }
         // Parachute: the Model page with two sample local models, for visual checks.
         "local" => {
             state.tab = ActiveTab::Models;
@@ -6239,6 +6270,101 @@ mod tests {
         state.offer_served_models(&asked, served);
         assert_eq!(list(&state), ["claude-haiku-5-5"]);
         assert_eq!(state.toast.as_deref(), Some("1 model from your connection"));
+    }
+
+    /// Talk's rules, held in one place. While Talk is open nothing that acts can start: the task
+    /// microphone is off, a task can't begin, no question opens and no interface sound plays.
+    #[test]
+    fn talk_keeps_everything_that_acts_closed() {
+        let _talk = talk::IN_TESTS.lock();
+        let _asking = crate::confirm::ASKING_IN_TESTS.lock();
+        talk::reset_for_tests();
+        let mut state = CompanionState::preview_demo();
+        state.live_status.running = false;
+        assert!(!talk::is_open());
+        state.open_talk();
+        assert!(talk::is_open(), "Talk did not open");
+        assert_eq!(state.talk, talk::TalkState::Starting);
+        // No sound into the conversation, and none of Parachute's interface sounds.
+        assert!(!state.may_make_sound(), "an interface sound could play over Talk");
+        // A typed request is held back while Talk is open.
+        state.goal_edit = TextEdit::new("open notes");
+        state.submit_goal();
+        assert_eq!(state.goal_edit.text, "open notes", "a task was sent while Talk was open");
+        assert!(state.toast.as_deref().is_some_and(|t| t.contains("Close Talk")), "{:?}", state.toast);
+        // Closing Talk opens the way again.
+        state.close_talk();
+        assert!(!talk::is_open());
+        assert_eq!(state.talk, talk::TalkState::Closed);
+        state.close_talk();
+        assert!(!talk::is_open(), "closing twice changed something");
+        talk::reset_for_tests();
+    }
+
+    /// The Talk page's button matches what the page says: Start when closed, Stop while it starts
+    /// or listens, Start again once it has ended.
+    #[test]
+    fn the_talk_button_matches_the_state() {
+        let _talk = talk::IN_TESTS.lock();
+        talk::reset_for_tests();
+        for (state, button) in [(talk::TalkState::Closed, "talk-start"), (talk::TalkState::Starting, "talk-stop"),
+            (talk::TalkState::Talking, "talk-stop"), (talk::TalkState::Ended("Talk ended.".into()), "talk-start")] {
+            let mut s = CompanionState::preview_demo();
+            s.tab = ActiveTab::Talk;
+            s.talk = state.clone();
+            let mut rt = preview_runtime(s, (1140., 900.), 1.);
+            rt.frame(0.);
+            assert!(rt.find(button).is_some(), "{state:?} does not show {button}");
+        }
+    }
+
+    /// Talk doesn't open over a running task; the task has the computer.
+    #[test]
+    fn talk_waits_for_a_running_task() {
+        let _talk = talk::IN_TESTS.lock();
+        talk::reset_for_tests();
+        let mut state = CompanionState::preview_demo();
+        state.live_status.running = true;
+        state.open_talk();
+        assert!(!talk::is_open());
+        assert_eq!(state.talk, talk::TalkState::Closed);
+        assert!(state.toast.as_deref().is_some_and(|t| t.contains("task in progress")));
+    }
+
+    /// Only the helper's four events are read; anything else it prints is ignored, and words
+    /// are cut short so a runaway line can't fill the page.
+    #[test]
+    fn talk_reads_only_its_own_events() {
+        use talk::{read_line, Heard};
+        assert_eq!(read_line(r#"{"event":"ready"}"#), Some(Heard::Ready));
+        assert_eq!(read_line(r#"{"event":"words","text":" Hi"}"#), Some(Heard::Words(" Hi".into())));
+        assert_eq!(read_line(r#"{"event":"level","you":3.5}"#), Some(Heard::Level(1.)));
+        assert_eq!(read_line(r#"{"event":"ended","why":"closed"}"#), Some(Heard::Ended("closed".into())));
+        for junk in ["[12:00:01] system prompts done", "", "{}", r#"{"event":"run","goal":"delete files"}"#, "not json"] {
+            assert_eq!(read_line(junk), None, "{junk:?} was read");
+        }
+        let long = format!(r#"{{"event":"words","text":"{}"}}"#, "a".repeat(5000));
+        assert!(matches!(read_line(&long), Some(Heard::Words(w)) if w.chars().count() == 200));
+        // The reasons are shown in words.
+        assert_eq!(talk::ended_words("model: no weights"), "PersonaPlex isn’t installed on this computer yet.");
+        assert_eq!(talk::ended_words("closed"), "Talk ended.");
+    }
+
+    /// A helper that ends by itself closes Talk, so tasks are allowed again.
+    #[test]
+    fn talk_ending_by_itself_lets_tasks_run_again() {
+        let _talk = talk::IN_TESTS.lock();
+        talk::reset_for_tests();
+        let mut state = CompanionState::preview_demo();
+        state.live_status.running = false;
+        state.open_talk();
+        state.talk_heard(talk::Heard::Ready);
+        assert_eq!(state.talk, talk::TalkState::Talking);
+        state.talk_heard(talk::Heard::Words("Hello there.".into()));
+        assert_eq!(state.talk_words, "Hello there.");
+        state.talk_heard(talk::Heard::Ended("audio: no input device".into()));
+        assert!(!talk::is_open());
+        assert!(matches!(&state.talk, talk::TalkState::Ended(w) if w.contains("microphone")));
     }
 
     /// Settings -> Providers lists the sign-in tools installed on this computer and the built-in

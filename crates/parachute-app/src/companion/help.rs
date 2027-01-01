@@ -92,7 +92,7 @@ const KEY_HOME: &str = if cfg!(target_os = "macos") {
     "Your key isn’t saved on this computer yet. Paste it again each time you open Parachute."
 };
 
-const SECTIONS: [Section; 5] = [
+const SECTIONS: [Section; 6] = [
     Section {
         key: "help-first",
         heading: "Your first request",
@@ -113,6 +113,16 @@ const SECTIONS: [Section; 5] = [
             "It can miss a button that says it another way, such as “Purchase” or “Move to Trash”. Watch what it does.",
             ANSWER_KEYS,
             "Stop ends the task. It can’t undo a step that already happened.",
+        ],
+    },
+    Section {
+        key: "help-talk",
+        heading: "Talk out loud",
+        lines: &[
+            "Open Talk in the sidebar and choose Start talking. Parachute answers out loud, and you can interrupt it.",
+            "Talk is only a conversation. It can’t see your screen, click, type or run a task.",
+            "It runs on this computer with NVIDIA PersonaPlex, in English. Nothing you say leaves the computer.",
+            "While Talk is open, tasks and the voice shortcut wait. Choose Stop talking to use them again.",
         ],
     },
     Section {

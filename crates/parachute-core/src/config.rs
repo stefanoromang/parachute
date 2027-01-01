@@ -321,6 +321,10 @@ pub struct VoiceConfig {
     /// Optional spoken feedback mode (defaults to Silent)
     #[serde(default)]
     pub feedback_mode: VoiceFeedbackMode,
+    /// Parachute: the PersonaPlex voice Talk answers in (NATF0-3, NATM0-3, VARF0-4, VARM0-4).
+    /// Empty means the default, NATF2.
+    #[serde(default)]
+    pub talk_voice: String,
     /// Automatically unload the local STT model from RAM after this many idle seconds (0 = never unload)
     #[serde(default = "default_voice_idle_unload_secs")]
     pub idle_unload_secs: u64,
@@ -404,6 +408,7 @@ impl Default for VoiceConfig {
             speaker_filter_enabled: false,
             speaker_threshold: default_speaker_threshold(),
             feedback_mode: VoiceFeedbackMode::Silent,
+            talk_voice: String::new(),
             idle_unload_secs: default_voice_idle_unload_secs(),
         }
     }

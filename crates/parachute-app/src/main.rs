@@ -535,6 +535,8 @@ fn run_gui(rt: tokio::runtime::Runtime, start_in_background: bool) -> Result<()>
                 _ => continue,
             };
             if runner.status().running { continue; }
+            // Parachute: while Talk is open no request becomes a task.
+            if companion::talk::is_open() { continue; }
             #[cfg(target_os = "linux")]
             {
                 let enabled = settings.read().jev_voice_filter;

@@ -156,6 +156,13 @@ pub fn navigation(s: &CompanionState) -> El {
             }),
         )
         .child(
+            item("mobile-talk", "Talk", !s.menu_open && s.tab == ActiveTab::Talk)
+                .on_press(|s: &mut CompanionState| {
+                    s.menu_open = false;
+                    s.tab = ActiveTab::Talk;
+                }),
+        )
+        .child(
             item(
                 "mobile-settings",
                 "Settings",

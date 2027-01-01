@@ -66,6 +66,12 @@ Contrast is now tested on the painted pixels of the real screens, not only on th
 
 - **Adding a CollectivIQ key now brings CollectivIQ's own models.** Before, an OpenAI-compatible connection always showed five fixed OpenAI names, because Parachute never asked the server what it serves. It now asks `GET /models` when a key or address is saved, when another connection is chosen, when Refresh models is pressed, and when Parachute opens with a key saved. Only that server is asked, with the same address and key rules as every request, and nothing else is sent. Checked live: CollectivIQ lists 50 models, each once, under its own name.
 
+### Talk and NVIDIA's free key (January 1)
+
+- **Talk.** A spoken conversation with NVIDIA PersonaPlex, running on this Mac through an MLX port (goyaah, MIT, commit 15ffefb) with NVIDIA's weights under the NVIDIA Open Model License, converted to 8 bits (8.46 GB). Parachute starts the helper when Talk opens and stops it when Talk closes. While Talk is open no task starts (typed, spoken or from the shortcut), the task microphone stays off, no interface sound plays, and the helper gets no keys, no settings and no network. It never sees the screen or sends input. Tested with a recorded question: it answered out loud and said what it can't do. English only; use headphones. Not yet heard by a person.
+- **NVIDIA's free key** is a one-click connection after CollectivIQ. Its terms are shown before anything is sent: testing only, and NVIDIA records what is sent, including pictures of the screen. 16 of the 33 models NVIDIA lists can run a task and are offered. Not yet used with a real NVIDIA key.
+- **Licence to review:** PersonaPlex's weights are NVIDIA's, under the NVIDIA Open Model License (commercial use allowed; a notice is required when they are redistributed). Parachute doesn't redistribute them: each person downloads them with their own Hugging Face account. Needs review by counsel before Talk ships to others.
+
 ### Not done in this pass
 
 - **The bar is drawn dark in both appearances.** Its 60 colours are written by hand in its painter and are not tokens yet. `DESIGN.md` says the bar follows the appearance.

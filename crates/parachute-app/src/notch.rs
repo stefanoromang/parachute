@@ -231,6 +231,10 @@ pub fn spawn_dynamic_notch(shared: Arc<NotchShared>) -> Result<()> {
 }
 
 fn toggle_mic(hwnd: Window) {
+    // Parachute: Talk has the microphone while it is open.
+    if crate::companion::talk::is_open() {
+        return;
+    }
     if let Some(st) = state_slot().lock().as_mut() {
         let on = st.shared.voice.toggle_listening();
         st.mic_until = Some(Instant::now() + Duration::from_millis(1400));
@@ -261,7 +265,7 @@ fn trigger_dive_lens_point(hwnd: Window) {
         st.shared
             .hub
             .send(parachute_core::SteerEvent::prepare_session(""));
-        if !st.shared.voice.is_listening() && st.shared.voice.ui_state().ready {
+        if !st.shared.voice.is_listening() && st.shared.voice.ui_state().ready && !crate::companion::talk::is_open() {
             st.shared.voice.start_listening();
         }
         st.last_tick = Instant::now();

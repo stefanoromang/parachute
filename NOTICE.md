@@ -21,6 +21,15 @@ The Parachute released on the `main` branch began from Opensky, and its license 
 - [Freefall](https://github.com/walidboulanouar/freefall)
 - [BUADive](https://github.com/AliSharjeell/BUADive)
 
+## Talk (NVIDIA PersonaPlex)
+
+Talk runs NVIDIA PersonaPlex on the person's own computer. Parachute does not ship its weights:
+each person downloads [nvidia/personaplex-7b-v1](https://huggingface.co/nvidia/personaplex-7b-v1)
+with their own Hugging Face account, after accepting the NVIDIA Open Model License. "Licensed by
+NVIDIA Corporation under the NVIDIA Open Model License." PersonaPlex is based on Kyutai's Moshi
+(CC-BY-4.0). The helper uses [goyaah](https://github.com/rawheel/goyaah) by Raheel Siddiqui
+(MIT), which adapts Kyutai's moshi_mlx (MIT) and Apple's mlx-examples (MIT).
+
 ## Fonts
 
 All four are under the SIL Open Font License 1.1, with their license files in `assets/fonts/`.
