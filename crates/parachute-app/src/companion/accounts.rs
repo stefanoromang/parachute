@@ -64,6 +64,14 @@ impl CompanionState {
             p.signed_in = None;
             p.models = fallback_models(kind);
         }
+        // Switching to another OpenAI-compatible connection reads that server's own list. The
+        // reset above put the fixed list back, so the pair is forgotten and read again.
+        if kind == &ProviderKind::OpenAiByok {
+            self.listed_with = None;
+            if self.openai_list_is_stale() {
+                self.list_served_models();
+            }
+        }
         // A new account must be able to sign in without waiting for every
         // provider's model catalog to connect.
         self.trigger_provider_discovery(false);

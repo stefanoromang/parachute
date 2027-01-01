@@ -479,6 +479,9 @@ pub struct CompanionState {
     adding_account: Option<ProviderKind>,
     remove_confirm: bool,
     discovery_version: u64,
+    /// The OpenAI-compatible address and key the model list was last read with. A new key or
+    /// address reads the list again from that server.
+    listed_with: Option<(String, String)>,
     connection_note: Option<String>,
     installing: Option<u8>,
     setup_error: Option<String>,
@@ -563,6 +566,7 @@ impl CompanionState {
             adding_account: None,
             remove_confirm: false,
             discovery_version: 0,
+            listed_with: None,
             connection_note: None,
             installing: None,
             setup_error: None,
@@ -714,6 +718,7 @@ impl CompanionState {
             adding_account: None,
             remove_confirm: false,
             discovery_version: 0,
+            listed_with: None,
             connection_note: None,
             installing: None,
             setup_error: None,
@@ -1438,6 +1443,55 @@ impl CompanionState {
                 Err(e) => self.toast = Some(format!("Save error: {e:#}")),
             }
         }
+        // Stefano, January 1: adding a CollectivIQ key must bring CollectivIQ's models. A new key
+        // or address for an OpenAI-compatible server reads its list at once.
+        if self.openai_list_is_stale() && self.deps.is_some() {
+            self.list_served_models();
+        }
+    }
+
+    /// Asks the OpenAI-compatible server in use what it serves, and offers that list. Only this
+    /// connection is asked: no sign-in tool is started. A refusal leaves the list as it was.
+    fn list_served_models(&mut self) {
+        let (Some(deps), Some(handle)) = (self.deps.clone(), self.app_handle.clone()) else { return };
+        let api = self.cfg_snapshot.api().clone();
+        deps.runtime.spawn(async move {
+            let Some(models) = parachute_providers::discovery::served_models(&api).await else { return };
+            handle.update(move |s, _| s.offer_served_models(&api, models));
+        });
+    }
+
+    /// Puts a server's own list in place of the fixed one, if the connection is still the one that
+    /// was asked (the person may have typed another key meanwhile).
+    fn offer_served_models(&mut self, asked: &parachute_core::ByokConfig, models: Vec<ModelInfo>) {
+        let now = self.cfg_snapshot.api();
+        if self.cfg_snapshot.provider != ProviderKind::OpenAiByok
+            || now.openai_base_url.trim() != asked.openai_base_url.trim()
+            || now.openai_api_key.trim() != asked.openai_api_key.trim()
+        {
+            return;
+        }
+        let count = models.len();
+        let Some(status) = self.providers.iter_mut().find(|p| p.kind == ProviderKind::OpenAiByok) else { return };
+        status.models = models;
+        status.source = "server".into();
+        self.toast = Some(format!("{count} model{} from your connection", if count == 1 { "" } else { "s" }));
+    }
+
+    /// Whether the OpenAI-compatible key or address changed since the model list was read.
+    /// Remembers the new pair, so one change asks once.
+    fn openai_list_is_stale(&mut self) -> bool {
+        if self.cfg_snapshot.provider != ProviderKind::OpenAiByok {
+            return false;
+        }
+        let api = self.cfg_snapshot.api();
+        let now = (api.openai_base_url.trim().to_string(), api.openai_api_key.trim().to_string());
+        if now.1.is_empty() && parachute_core::address::place(&now.0) != Ok(parachute_core::address::Place::ThisComputer) {
+            return false;
+        }
+        let stale = self.listed_with.as_ref() != Some(&now);
+        self.listed_with = Some(now);
+        stale
     }
 
     fn trigger_provider_discovery(&mut self, live: bool) {
@@ -6050,6 +6104,56 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{} things are hard to see:\n{}", failures.len(), failures.join("\n"));
+    }
+
+    /// Stefano, January 1: a new CollectivIQ key brings CollectivIQ's models. A changed key or
+    /// address asks the server once; saving the same one again does not ask again.
+    #[test]
+    fn a_new_key_or_address_reads_the_model_list_again() {
+        let mut state = CompanionState::preview_demo();
+        state.cfg_snapshot.provider = ProviderKind::OpenAiByok;
+        state.cfg_snapshot.accounts.retain(|a| a.kind != ProviderKind::OpenAiByok);
+        state.cfg_snapshot.byok.openai_base_url = parachute_core::COLLECTIVIQ_GATEWAY.into();
+        state.cfg_snapshot.byok.openai_api_key.clear();
+        assert!(!state.openai_list_is_stale(), "with no key, CollectivIQ gets no request (AI-8)");
+        state.cfg_snapshot.byok.openai_api_key = "ciq-first".into();
+        assert!(state.openai_list_is_stale(), "a new key did not read the list");
+        assert!(!state.openai_list_is_stale(), "the same key asked twice");
+        state.cfg_snapshot.byok.openai_api_key = "ciq-second".into();
+        assert!(state.openai_list_is_stale(), "a changed key did not read the list");
+        state.cfg_snapshot.byok.openai_base_url = "http://127.0.0.1:8081/v1".into();
+        state.cfg_snapshot.byok.openai_api_key.clear();
+        assert!(state.openai_list_is_stale(), "a server on this computer needs no key and is read");
+        state.cfg_snapshot.provider = ProviderKind::Codex;
+        assert!(!state.openai_list_is_stale(), "another AI is not an OpenAI-compatible server");
+    }
+
+    /// The server's answer replaces the fixed list in the model picker, and only if the connection
+    /// it answered for is still the one in use.
+    #[test]
+    fn the_servers_models_replace_the_fixed_list() {
+        let mut state = CompanionState::preview_demo();
+        state.cfg_snapshot.provider = ProviderKind::OpenAiByok;
+        state.cfg_snapshot.accounts.retain(|a| a.kind != ProviderKind::OpenAiByok);
+        state.cfg_snapshot.byok.openai_base_url = parachute_core::COLLECTIVIQ_GATEWAY.into();
+        state.cfg_snapshot.byok.openai_api_key = "ciq-key".into();
+        if !state.providers.iter().any(|p| p.kind == ProviderKind::OpenAiByok) {
+            let mut byok = state.providers[0].clone();
+            byok.kind = ProviderKind::OpenAiByok;
+            byok.models = fallback_models(&ProviderKind::OpenAiByok);
+            state.providers.push(byok);
+        }
+        let served = vec![ModelInfo { id: "claude-haiku-5-5".into(), name: "Claude Haiku 5.5".into(), description: String::new(), supported_efforts: Vec::new() }];
+        let asked = state.cfg_snapshot.byok.clone();
+        // An answer for a key that is no longer in use changes nothing.
+        let mut old = asked.clone();
+        old.openai_api_key = "ciq-old-key".into();
+        state.offer_served_models(&old, served.clone());
+        let list = |s: &CompanionState| s.providers.iter().find(|p| p.kind == ProviderKind::OpenAiByok).unwrap().models.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+        assert!(list(&state).contains(&"gpt-4o-mini".to_string()), "a stale answer replaced the list");
+        state.offer_served_models(&asked, served);
+        assert_eq!(list(&state), ["claude-haiku-5-5"]);
+        assert_eq!(state.toast.as_deref(), Some("1 model from your connection"));
     }
 
     /// Settings -> Providers lists the sign-in tools installed on this computer and the built-in

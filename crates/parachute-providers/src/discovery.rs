@@ -434,6 +434,15 @@ async fn account_status(
     let mut models = fallback_models(&kind);
     let mut source = "presets".to_string();
 
+    if live_discover && kind == ProviderKind::OpenAiByok {
+        let cfg = parachute_core::AppConfig::load();
+        let api = cfg.account(&kind).filter(|a| a.kind.is_byok()).map_or(&cfg.byok, |a| &a.api);
+        if let Some(served) = served_models(api).await {
+            models = served;
+            source = "server".to_string();
+        }
+    }
+
     if live_discover && !kind.is_byok() && outdated.is_none() && signed_in != Some(false) {
         if let Some(ref exe_path) = exe {
             if let Ok(Some(live)) = probe_live_models(&kind, exe_path, id).await {
@@ -464,6 +473,46 @@ async fn account_status(
         source,
         kind,
     }
+}
+
+/// What an OpenAI-compatible server says it serves (`GET {address}/models`), for the model list.
+/// The address and key rules are the ones every request follows (AI-8): no request to an address
+/// Parachute won't use, none elsewhere without a key, no redirect. A refusal or an empty list gives
+/// `None`, so the list on screen stays as it was. A model listed once per effort ("gpt-6-luna:high")
+/// is offered once, plain; the effort is its own setting. Speech and embedding models can't run a
+/// task and are left out.
+pub async fn served_models(byok: &parachute_core::ByokConfig) -> Option<Vec<ModelInfo>> {
+    let (base, key) = crate::byok::openai_endpoint(byok).ok()?;
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .build()
+        .ok()?;
+    let resp = crate::byok::with_key(http.get(format!("{base}/models")), key).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let body: Value = resp.json().await.ok()?;
+    let rows = body.get("data")?.as_array()?;
+    let listed: std::collections::HashSet<&str> = rows.iter().filter_map(|r| r.get("id")?.as_str()).collect();
+    const NOT_FOR_TASKS: [&str; 7] = ["whisper", "tts", "embed", "guard", "rerank", "safety", "moderation"];
+    let mut models = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for row in rows {
+        let Some(id) = row.get("id").and_then(Value::as_str) else { continue };
+        let plain = match id.rsplit_once(':') {
+            Some((name, effort)) if ["low", "mid", "medium", "high", "max", "xhigh"].contains(&effort) && listed.contains(name) => continue,
+            _ => id,
+        };
+        let low = plain.to_ascii_lowercase();
+        if NOT_FOR_TASKS.iter().any(|word| low.contains(word)) || !seen.insert(plain.to_string()) {
+            continue;
+        }
+        let name = row.get("display_name").and_then(Value::as_str).filter(|n| !n.trim().is_empty()).unwrap_or(plain);
+        models.push(ModelInfo { id: plain.to_string(), name: name.to_string(), description: String::new(), supported_efforts: Vec::new() });
+    }
+    (!models.is_empty()).then_some(models)
 }
 
 /// `last` is the previous result, or empty on first discovery. See `discover_provider`.
@@ -869,6 +918,61 @@ async fn read_rpc_response(
 
 #[cfg(test)]
 mod tests {
+    /// One stand-in server on this computer that answers one request and keeps what it was asked.
+    async fn serve_once(status: &'static str, body: &'static str) -> (String, tokio::task::JoinHandle<String>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/v1", listener.local_addr().unwrap());
+        let asked = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap();
+            let reply = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            sock.write_all(reply.as_bytes()).await.unwrap();
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        });
+        (address, asked)
+    }
+
+    /// Stefano, January 1: with a CollectivIQ key added, the model list stayed on five old OpenAI
+    /// names. An OpenAI-compatible server says what it serves at `GET {address}/models`; that list
+    /// is what is offered. CollectivIQ lists each model once plain and once per effort
+    /// ("gpt-6-luna:high"): the plain one is offered, the effort stays its own setting.
+    #[tokio::test]
+    async fn an_openai_compatible_server_lists_the_models_it_serves() {
+        let (address, asked) = serve_once("200 OK", r#"{"object":"list","data":[
+            {"id":"gpt-6-luna","display_name":"GPT 6 Luna","owned_by":"gpt"},
+            {"id":"gpt-6-luna:high","display_name":"GPT 6 Luna","owned_by":"gpt"},
+            {"id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5","owned_by":"claude"},
+            {"id":"collectiviq/auto","owned_by":"collectiviq"},
+            {"id":"us.meta.llama4-scout-17b-instruct-v1:0","display_name":"Llama 4 Scout","owned_by":"llama4"},
+            {"id":"text-embedding-3","owned_by":"gpt"},
+            {"id":"whisper-2","owned_by":"gpt"}]}"#).await;
+        let byok = parachute_core::ByokConfig { openai_base_url: address, openai_api_key: "ciq-test-key".into(), ..Default::default() };
+        let models = served_models(&byok).await.expect("the server's list is read");
+        let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["gpt-6-luna", "claude-haiku-5-5", "collectiviq/auto", "us.meta.llama4-scout-17b-instruct-v1:0"]);
+        assert_eq!(models[0].name, "GPT 6 Luna", "the server's own name for the model is shown");
+        assert_eq!(models[2].name, "collectiviq/auto", "a model with no name shows its id");
+        let request = asked.await.unwrap();
+        assert!(request.starts_with("GET /v1/models "), "{request}");
+        assert!(request.to_ascii_lowercase().contains("authorization: bearer ciq-test-key"), "the key is not sent: {request}");
+    }
+
+    /// A server that refuses, or gives nothing, leaves the list as it was: no error, no guess.
+    #[tokio::test]
+    async fn a_refusal_or_an_empty_list_changes_nothing() {
+        let (address, _) = serve_once("401 Unauthorized", r#"{"error":"bad key"}"#).await;
+        let byok = parachute_core::ByokConfig { openai_base_url: address, openai_api_key: "wrong".into(), ..Default::default() };
+        assert!(served_models(&byok).await.is_none());
+        let (address, _) = serve_once("200 OK", r#"{"data":[]}"#).await;
+        let byok = parachute_core::ByokConfig { openai_base_url: address, openai_api_key: "k".into(), ..Default::default() };
+        assert!(served_models(&byok).await.is_none());
+        // No key for a server elsewhere: nothing is asked (AI-8 sends no request without one).
+        let byok = parachute_core::ByokConfig { openai_base_url: "https://api.prod.collectiviq.ai/v1".into(), ..Default::default() };
+        assert!(served_models(&byok).await.is_none());
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn jev_key_is_excluded_from_explicit_and_inherited_cli_environments() {

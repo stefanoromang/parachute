@@ -62,6 +62,10 @@ Contrast is now tested on the painted pixels of the real screens, not only on th
 - **Installed on Stefano's Mac** as /Applications/Parachute.app (5.0.0, 60 MB, ad hoc signed, not notarized). The old Electron Parachute 0.1.0 is in the Trash. Its login item already pointed at the same place. The installed program itself passed the Dive Arena checks and the binary scan.
 - **Windows and Linux downloads** are built by GitHub after their tests pass and kept with the run for 30 days: `Parachute-Setup.exe` and `Parachute-Linux-x64.tar.gz`. Not signed and not published.
 
+### CollectivIQ's models (January 1)
+
+- **Adding a CollectivIQ key now brings CollectivIQ's own models.** Before, an OpenAI-compatible connection always showed five fixed OpenAI names, because Parachute never asked the server what it serves. It now asks `GET /models` when a key or address is saved, when another connection is chosen, when Refresh models is pressed, and when Parachute opens with a key saved. Only that server is asked, with the same address and key rules as every request, and nothing else is sent. Checked live: CollectivIQ lists 50 models, each once, under its own name.
+
 ### Not done in this pass
 
 - **The bar is drawn dark in both appearances.** Its 60 colours are written by hand in its painter and are not tokens yet. `DESIGN.md` says the bar follows the appearance.
