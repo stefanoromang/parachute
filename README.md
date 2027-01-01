@@ -4,7 +4,7 @@
 
 This branch rebuilds Parachute as a Rust desktop agent for Windows, Linux and Apple silicon Macs. You say or type what you want, and it reads the screen, points, clicks and types, using CollectivIQ or a model on your own computer.
 
-Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky), [Freefall](https://github.com/walidboulanouar/freefall) and [BUADive](https://github.com/AliSharjeell/BUADive). The code on this branch began from BUADive v5.0.0 by Ali Sharjeel, under the MIT license.
+Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky), [Freefall](https://github.com/walidboulanouar/freefall) and [BUADive](https://github.com/AliSharjeell/BUADive). We ran and tested each of them, kept the features that held up best, and brought them together in Rust with BUADive as the base: the code on this branch began from BUADive v5.0.0 by Ali Sharjeel, under the MIT license. Parachute adds CollectivIQ, where one key reaches GPT, Claude, Gemini, Grok and other models, and its own features, listed [below](#what-is-different-from-buadive-the-code-it-began-from).
 
 ## Screenshots
 
