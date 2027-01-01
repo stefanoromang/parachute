@@ -4925,6 +4925,39 @@ pub fn render_headless_snap(out_path: &str, tab: ActiveTab, screen: &str) -> any
             state.model_edit = TextEdit::new("gpt-5.4-mini");
         }
         "voice" => { state.tab = ActiveTab::Models; state.settings_page = 1; }
+        // The README picture: CollectivIQ chosen, its own model list open. The names are from
+        // CollectivIQ's list on January 1, 2027; the key field is a placeholder.
+        "collectiviq" | "collectiviq-menu" => {
+            state.tab = ActiveTab::Models;
+            state.settings_page = 0;
+            state.cfg_snapshot.provider = ProviderKind::OpenAiByok;
+            state.cfg_snapshot.byok.openai_base_url = parachute_core::COLLECTIVIQ_GATEWAY.into();
+            state.openai_url_edit = TextEdit::new(parachute_core::COLLECTIVIQ_GATEWAY);
+            state.cfg_snapshot.model = "claude-haiku-5-5".into();
+            state.model_edit = TextEdit::new("claude-haiku-5-5");
+            let served = [("claude-haiku-5-5", "Claude Haiku 5.5"), ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+                ("claude-opus-5-5", "Claude Opus 5.5"), ("gpt-6-luna", "GPT 6 Luna"), ("gpt-6.2-astra", "GPT 6.2 Astra"),
+                ("gemini-4-neon", "Gemini 4 Neon"), ("grok-4.7", "Grok 4.7"), ("kimi-k3", "Kimi K3"), ("qwen4-max", "Qwen4 Max")];
+            let models: Vec<ModelInfo> = served.iter().map(|(id, name)| ModelInfo {
+                id: (*id).into(), name: (*name).into(), description: String::new(), supported_efforts: Vec::new(),
+            }).collect();
+            match state.providers.iter_mut().find(|p| p.kind == ProviderKind::OpenAiByok) {
+                Some(p) => { p.models = models; p.source = "server".into(); }
+                None => {
+                    let mut p = state.providers[0].clone();
+                    p.kind = ProviderKind::OpenAiByok;
+                    p.id = ProviderKind::OpenAiByok.id().into();
+                    p.label = ProviderKind::OpenAiByok.display_name().into();
+                    p.short_label = ProviderKind::OpenAiByok.short_name().into();
+                    p.installed = true;
+                    p.signed_in = None;
+                    p.models = models;
+                    p.source = "server".into();
+                    state.providers.push(p);
+                }
+            }
+            if screen == "collectiviq-menu" { state.model_picker.open(); }
+        }
         _ => {}
     }
     let w_pt = 1180.0f32;
@@ -5600,6 +5633,22 @@ mod tests {
 
     /// DESIGN.md, Words: "Use the names people see." A shortcut is written with this system's key
     /// names, as the released Parachute writes them: symbols on a Mac, words joined by + elsewhere.
+    #[test]
+    fn the_timeline_names_the_shortcut_as_this_system_does() {
+        let mut state = CompanionState::preview_demo();
+        state.tab = ActiveTab::Timeline;
+        state.cfg_snapshot.hotkeys.toggle_notch = "Alt+Shift+Space".into();
+        // An empty Timeline, as the home screen shows it.
+        state.runs.clear();
+        let mut rt = preview_runtime(state, (1140., 720.), 1.);
+        rt.frame(0.);
+        let hint = rt.elements().into_iter()
+            .filter_map(|e| e.text.clone().or(e.accessible_name.clone()).or(e.label.clone()))
+            .find(|words| words.contains("to speak")).unwrap_or_default();
+        let shown = key_names("Alt+Shift+Space", cfg!(target_os = "macos"));
+        assert!(hint.contains(&shown), "the Timeline hint says {hint:?}, not {shown:?}");
+    }
+
     #[test]
     fn a_shortcut_is_written_with_this_systems_key_names() {
         assert_eq!(key_names("Alt+Shift+Space", true), "⌥ ⇧ Space");

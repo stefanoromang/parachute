@@ -6,12 +6,34 @@ This branch rebuilds Parachute as a Rust desktop agent for Windows, Linux and Ap
 
 Parachute was inspired by [Skydive](https://openai.com/index/meet-skydive/), [Opensky](https://github.com/saadkamal/opensky), [Freefall](https://github.com/walidboulanouar/freefall) and [BUADive](https://github.com/AliSharjeell/BUADive). The code on this branch began from BUADive v5.0.0 by Ali Sharjeel, under the MIT license.
 
+## Screenshots
+
+Parachute drew these itself on a Mac, with sample data (`parachute snap`). No real key or task is in them.
+
+<p align="center"><img src="docs/screenshots/welcome.png" width="720" alt="Parachute’s welcome screen: the parachute between two sound waves, the words Welcome to Parachute and a Get started button." /></p>
+
+| Timeline | CollectivIQ’s own models |
+| --- | --- |
+| <img src="docs/screenshots/timeline.png" width="400" alt="The Timeline asks What can I do for you? above a box that says Describe a task, with Voice and send buttons. The sidebar lists New session, Timeline, Settings and How to use." /> | <img src="docs/screenshots/collectiviq-models.png" width="400" alt="Settings, Model: the provider is CollectivIQ and the model menu is open, listing Claude Haiku 5.5, Claude Sonnet 5.5, Claude Opus 5.5, GPT 6 Luna, GPT 6.2 Astra and Gemini 4 Neon. The API key field is empty." /> |
+| Type a task, or press the shortcut to speak. | With a CollectivIQ key, the list comes from CollectivIQ, under each model’s own name. |
+
+| Asking before it acts | The bar at the top of the screen |
+| --- | --- |
+| <img src="docs/screenshots/allow-or-deny.png" width="400" alt="A question titled Allow this? for Delete 3 files in Finder, with Deny and Allow buttons and the hint Say Allow or Deny." /> | <img src="docs/screenshots/bar.png" width="400" alt="The bar shows the request Draw a house with a red roof, its plan, the tools in use and the reply, with a Stop button." /> |
+| Parachute’s own card, on Windows. A Mac and Linux show the system’s dialog. | What Parachute is doing. Stop ends the task. |
+
+| Settings in Light | How to use |
+| --- | --- |
+| <img src="docs/screenshots/controls-light.png" width="400" alt="Settings, Controls in Light: switches for the notch and Close to menu bar, and the choice of Light, Dark or System." /> | <img src="docs/screenshots/how-to-use.png" width="400" alt="How to use lists your first request in six steps, then when Parachute asks first." /> |
+| Light, Dark or System, Pause motion and Sound. | Six steps, when Parachute asks, the story and the license. |
+
 ## What is different from BUADive, the code it began from
 
 - **It does not update itself.** There is no update check, download or install. Settings → Updates shows the version and a link.
 - **No other program can drive it.** The MCP server and the `connect` command are removed.
 - **Asking cannot be switched off.** "Bypass all" is gone from the confirmation, from speech and from Settings. A step that needs a yes does not run when nobody can be asked.
 - **CollectivIQ is the default AI**, at `https://api.prod.collectiviq.ai/v1`. A redirect from an AI server is refused.
+- **Your AI’s own model list.** With a CollectivIQ key, or any OpenAI-compatible server, Settings lists the models that server serves. Settings → Providers shows only the sign-in tools installed on your computer.
 - **A model on your own computer.** It lists the local models from your OpenCode settings and tests one with a sample picture before using it.
 - **It contacts no one in the background.** The connection check is off unless you turn it on.
 - **It looks and sounds like Parachute.** Light, Dark and System, Pause motion, soft sounds, and a How to use page with the story and the license notice. Settings → Controls has the switches.

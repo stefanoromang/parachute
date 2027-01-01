@@ -48,13 +48,14 @@ impl Layout {
                     .truncate(),
             );
             if self.height > 275. {
-                let shortcut = &s.cfg_snapshot.hotkeys.toggle_notch;
+                // The same key names as the sidebar: ⌥ ⇧ Space on a Mac, Alt + Shift + Space elsewhere.
+                let shortcut = super::shortcut_shown(s);
                 let tip = if s.voice_ui.listening {
                     "Speak naturally or type below".to_owned()
                 } else if small {
                     format!("{shortcut} to speak")
                 } else {
-                    format!("Type a task or press {} to speak", shortcut.replace('+', " + "))
+                    format!("Type a task or press {shortcut} to speak")
                 };
                 let mut hint = row().key("home-hint").h(19.).gap(7.).items_center();
                 if s.voice_ui.listening {
